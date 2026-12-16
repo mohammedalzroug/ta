@@ -1,0 +1,66 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Currency;
+use App\Models\FiscalYear;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\Setting;
+use Illuminate\Database\Seeder;
+
+/** البيانات الأساسية اللازمة لتشغيل المنظومة (تُستخدم في التجربة والسيرفر) */
+class BaseSeeder extends Seeder
+{
+    public function run(): void
+    {
+        Currency::updateOrCreate(['code' => 'LYD'], ['name' => 'دينار ليبي', 'symbol' => 'د.ل', 'decimals' => 3, 'is_base' => true]);
+        Currency::updateOrCreate(['code' => 'USD'], ['name' => 'دولار أمريكي', 'symbol' => '$', 'decimals' => 2, 'is_base' => false]);
+
+        foreach (Permission::definitions() as $group => $items) {
+            foreach ($items as $key => $name) {
+                Permission::updateOrCreate(['key' => $key], ['name' => $name, 'group' => $group]);
+            }
+        }
+
+        $roles = [
+            'admin' => ['المدير العام', []],
+            'accountant' => ['محاسب', [
+                'branches.all', 'rates.manage', 'audit.view', 'accounts.view', 'accounts.manage',
+                'journal.view', 'journal.create', 'journal.reverse', 'reports.ledger', 'reports.trial_balance',
+            ]],
+            'cashier' => ['كاشير', []],
+            'wholesale' => ['بائع جملة', []],
+            'technician' => ['فني صيانة', []],
+        ];
+        foreach ($roles as $key => [$name, $perms]) {
+            $role = Role::updateOrCreate(['key' => $key], ['name' => $name, 'is_system' => true]);
+            if ($perms && ! $role->permissions()->exists()) {
+                $role->permissions()->sync(Permission::whereIn('key', $perms)->pluck('id'));
+            }
+        }
+
+        foreach ([
+            'company_name' => 'محل الهواتف',
+            'company_phone' => '',
+            'default_valuation_method' => 'average',
+            'locked_until' => '',
+        ] as $key => $value) {
+            if (Setting::get($key) === null) {
+                Setting::put($key, $value);
+            }
+        }
+
+        $year = (int) now()->format('Y');
+        foreach ([$year, $year + 1] as $y) {
+            FiscalYear::firstOrCreate(['name' => (string) $y], [
+                'start_date' => "{$y}-01-01",
+                'end_date' => "{$y}-12-31",
+                'status' => 'open',
+                'valuation_method' => Setting::get('default_valuation_method', 'average'),
+            ]);
+        }
+
+        $this->call(ChartOfAccountsSeeder::class);
+    }
+}

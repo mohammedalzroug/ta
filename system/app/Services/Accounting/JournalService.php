@@ -1,0 +1,236 @@
+<?php
+
+namespace App\Services\Accounting;
+
+use App\Exceptions\AccountingException;
+use App\Models\Account;
+use App\Models\AuditLog;
+use App\Models\FiscalYear;
+use App\Models\JournalEntry;
+use App\Models\JournalLine;
+use App\Models\Setting;
+use App\Services\NumberSequence;
+use App\Support\Money;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * محرك القيود: كل عملية في المنظومة تمر من هنا.
+ * يضمن: توازن المدين والدائن، السنة المالية مفتوحة، عدم الترحيل على حساب تجميعي،
+ * وتسجيل مبلغ العملة الأجنبية وسعر الصرف لحسابات الدولار.
+ */
+class JournalService
+{
+    /**
+     * @param array{
+     *   entry_date:string, description:string, reference?:string|null, branch_id?:int|null,
+     *   source_type?:string, source_id?:int|null,
+     *   lines: array<int, array{account_id?:int, account?:string|Account, debit?:mixed, credit?:mixed,
+     *     fx_debit?:mixed, fx_credit?:mixed, fx_rate?:mixed, branch_id?:int|null, memo?:string|null}>
+     * } $data
+     * @param array{manual?:bool, allow_base_only?:bool} $options
+     */
+    public function post(array $data, array $options = []): JournalEntry
+    {
+        $date = Carbon::parse($data['entry_date'])->toDateString();
+        $fiscalYear = $this->assertDateIsOpen($date);
+        $branchId = $data['branch_id'] ?? null;
+
+        $lines = [];
+        $totalDebit = 0;
+        $totalCredit = 0;
+        foreach (array_values($data['lines'] ?? []) as $i => $line) {
+            $prepared = $this->prepareLine($line, $i + 1, $branchId, $date, $options);
+            if ($prepared === null) {
+                continue; // سطر فارغ
+            }
+            $totalDebit += Money::toMinor($prepared['debit']);
+            $totalCredit += Money::toMinor($prepared['credit']);
+            $lines[] = $prepared;
+        }
+
+        if (count($lines) < 2) {
+            throw new AccountingException('القيد يحتاج سطرين على الأقل.');
+        }
+        if ($totalDebit !== $totalCredit) {
+            throw new AccountingException(sprintf(
+                'القيد غير متوازن: مجموع المدين %s ومجموع الدائن %s (الفرق %s).',
+                Money::fromMinor($totalDebit), Money::fromMinor($totalCredit), Money::fromMinor($totalDebit - $totalCredit)
+            ));
+        }
+        if ($totalDebit === 0) {
+            throw new AccountingException('لا يمكن ترحيل قيد قيمته صفر.');
+        }
+
+        return DB::transaction(function () use ($data, $date, $fiscalYear, $branchId, $lines, $totalDebit) {
+            $seq = NumberSequence::next('journal.'.$fiscalYear->id);
+            $entry = JournalEntry::create([
+                'number' => sprintf('JV-%s-%05d', Carbon::parse($fiscalYear->start_date)->format('Y'), $seq),
+                'entry_date' => $date,
+                'fiscal_year_id' => $fiscalYear->id,
+                'branch_id' => $branchId,
+                'description' => $data['description'],
+                'reference' => $data['reference'] ?? null,
+                'source_type' => $data['source_type'] ?? 'manual',
+                'source_id' => $data['source_id'] ?? null,
+                'reversal_of_id' => $data['reversal_of_id'] ?? null,
+                'status' => 'posted',
+                'total' => Money::fromMinor($totalDebit),
+                'created_by' => auth()->id(),
+            ]);
+            foreach ($lines as $line) {
+                $entry->lines()->create($line);
+            }
+            AuditLog::record('journal.post', "ترحيل القيد {$entry->number}: {$entry->description}", $entry, ['total' => $entry->total]);
+
+            return $entry->load('lines.account');
+        });
+    }
+
+    /** عكس قيد مرحّل بقيد جديد مدينه دائن ودائنه مدين */
+    public function reverse(JournalEntry $entry, string $date, ?string $reason = null): JournalEntry
+    {
+        if ($entry->isReversed()) {
+            throw new AccountingException("القيد {$entry->number} معكوس مسبقاً.");
+        }
+        if ($entry->source_type === 'reversal') {
+            throw new AccountingException('لا يمكن عكس قيد عكسي.');
+        }
+
+        $lines = $entry->lines->map(fn (JournalLine $l) => [
+            'account_id' => $l->account_id,
+            'branch_id' => $l->branch_id,
+            'debit' => $l->credit,
+            'credit' => $l->debit,
+            'fx_debit' => $l->fx_credit,
+            'fx_credit' => $l->fx_debit,
+            'fx_rate' => $l->fx_rate,
+            'memo' => $l->memo,
+        ])->all();
+
+        return DB::transaction(function () use ($entry, $date, $reason, $lines) {
+            $reversal = $this->post([
+                'entry_date' => $date,
+                'description' => "عكس القيد {$entry->number}".($reason ? " — {$reason}" : ''),
+                'reference' => $entry->number,
+                'branch_id' => $entry->branch_id,
+                'source_type' => 'reversal',
+                'reversal_of_id' => $entry->id,
+                'lines' => $lines,
+            ], ['allow_base_only' => true, 'exact' => true]);
+
+            $entry->update(['status' => 'reversed', 'reversed_by_id' => $reversal->id]);
+
+            return $reversal;
+        });
+    }
+
+    public function assertDateIsOpen(string $date): FiscalYear
+    {
+        $year = FiscalYear::forDate($date);
+        if (! $year) {
+            throw new AccountingException("لا توجد سنة مالية تشمل التاريخ {$date}. أضفها من الإعدادات.");
+        }
+        if (! $year->isOpen()) {
+            throw new AccountingException("التاريخ {$date} يقع في السنة المالية {$year->name} وهي مقفلة.");
+        }
+        $lockedUntil = Setting::get('locked_until');
+        if ($lockedUntil && $date <= $lockedUntil) {
+            throw new AccountingException("الفترة حتى {$lockedUntil} مقفلة، لا يمكن الترحيل بتاريخ {$date}.");
+        }
+
+        return $year;
+    }
+
+    private function prepareLine(array $line, int $no, ?int $defaultBranch, string $date, array $options): ?array
+    {
+        $account = $this->resolveAccount($line);
+        $debit = Money::toMinor($line['debit'] ?? 0);
+        $credit = Money::toMinor($line['credit'] ?? 0);
+        $fxDebit = Money::toMinor($line['fx_debit'] ?? 0);
+        $fxCredit = Money::toMinor($line['fx_credit'] ?? 0);
+
+        if (! $account && $debit === 0 && $credit === 0 && $fxDebit === 0 && $fxCredit === 0) {
+            return null;
+        }
+        if (! $account) {
+            throw new AccountingException("السطر {$no}: اختر الحساب.");
+        }
+        $label = "السطر {$no} ({$account->fullName()})";
+        if ($account->is_group) {
+            throw new AccountingException("{$label}: حساب تجميعي، لا يمكن الترحيل عليه مباشرة. اختر حساباً فرعياً.");
+        }
+        if (! $account->is_active) {
+            throw new AccountingException("{$label}: الحساب موقوف.");
+        }
+        if (($options['manual'] ?? false) && ! $account->allow_manual) {
+            throw new AccountingException("{$label}: هذا الحساب لا يقبل القيود اليدوية، تتم الحركة عليه من شاشاته الخاصة.");
+        }
+        if ($debit < 0 || $credit < 0 || $fxDebit < 0 || $fxCredit < 0) {
+            throw new AccountingException("{$label}: المبالغ يجب أن تكون موجبة.");
+        }
+
+        $fxRate = null;
+        $currency = null;
+        if ($account->isForeign()) {
+            $currency = $account->currency_code;
+            $hasFx = $fxDebit > 0 || $fxCredit > 0;
+            if ($hasFx) {
+                if ($fxDebit > 0 && $fxCredit > 0) {
+                    throw new AccountingException("{$label}: أدخل المبلغ في المدين أو الدائن فقط.");
+                }
+                $fxRate = $line['fx_rate'] ?? null;
+                if (! $fxRate || (float) $fxRate <= 0) {
+                    throw new AccountingException("{$label}: أدخل سعر الصرف.");
+                }
+                if (! ($options['exact'] ?? false)) {
+                    // المبلغ بالدينار = المبلغ بالدولار × سعر الصرف
+                    $base = Money::toMinor(Money::multiply(Money::fromMinor($fxDebit ?: $fxCredit), $fxRate));
+                    $debit = $fxDebit > 0 ? $base : 0;
+                    $credit = $fxCredit > 0 ? $base : 0;
+                }
+            } elseif (! ($options['allow_base_only'] ?? false)) {
+                throw new AccountingException("{$label}: حساب بالدولار، أدخل المبلغ بالدولار وسعر الصرف.");
+            }
+        } elseif ($fxDebit > 0 || $fxCredit > 0) {
+            throw new AccountingException("{$label}: الحساب بالدينار، لا يُدخل له مبلغ بالدولار.");
+        }
+
+        if ($debit > 0 && $credit > 0) {
+            throw new AccountingException("{$label}: السطر الواحد إما مدين أو دائن، وليس الاثنين.");
+        }
+        if ($debit === 0 && $credit === 0) {
+            throw new AccountingException("{$label}: أدخل المبلغ.");
+        }
+
+        return [
+            'line_no' => $no,
+            'account_id' => $account->id,
+            'branch_id' => $line['branch_id'] ?? $account->branch_id ?? $defaultBranch,
+            'entry_date' => $date,
+            'debit' => Money::fromMinor($debit),
+            'credit' => Money::fromMinor($credit),
+            'currency_code' => $currency,
+            'fx_rate' => $fxRate,
+            'fx_debit' => Money::fromMinor($fxDebit),
+            'fx_credit' => Money::fromMinor($fxCredit),
+            'memo' => $line['memo'] ?? null,
+        ];
+    }
+
+    private function resolveAccount(array $line): ?Account
+    {
+        if (isset($line['account']) && $line['account'] instanceof Account) {
+            return $line['account'];
+        }
+        if (! empty($line['account'])) {
+            return Account::query()->where('system_key', $line['account'])->orWhere('code', $line['account'])->first()
+                ?? throw new AccountingException("الحساب {$line['account']} غير موجود.");
+        }
+        if (! empty($line['account_id'])) {
+            return Account::find($line['account_id']) ?? throw new AccountingException('الحساب المحدد غير موجود.');
+        }
+
+        return null;
+    }
+}

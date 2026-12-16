@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Models;
+
+use App\Exceptions\AccountingException;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class JournalEntry extends Model
+{
+    public const SOURCES = [
+        'manual' => 'قيد يدوي',
+        'reversal' => 'قيد عكسي',
+        'opening' => 'أرصدة افتتاحية',
+    ];
+
+    protected $fillable = [
+        'number', 'entry_date', 'fiscal_year_id', 'branch_id', 'description', 'reference',
+        'source_type', 'source_id', 'status', 'reversal_of_id', 'reversed_by_id', 'total', 'created_by',
+    ];
+
+    protected $casts = ['entry_date' => 'date', 'total' => 'decimal:3'];
+
+    protected static function booted(): void
+    {
+        // القيود المرحّلة لا تُعدّل ولا تُحذف — التصحيح بقيد عكسي فقط
+        static::updating(function (self $entry) {
+            $allowed = ['status', 'reversed_by_id', 'updated_at'];
+            if (array_diff(array_keys($entry->getDirty()), $allowed)) {
+                throw new AccountingException('لا يمكن تعديل قيد مرحّل. استخدم القيد العكسي للتصحيح.');
+            }
+        });
+        static::deleting(function () {
+            throw new AccountingException('لا يمكن حذف قيد مرحّل. استخدم القيد العكسي للتصحيح.');
+        });
+    }
+
+    public function lines(): HasMany
+    {
+        return $this->hasMany(JournalLine::class)->orderBy('line_no');
+    }
+
+    public function fiscalYear(): BelongsTo
+    {
+        return $this->belongsTo(FiscalYear::class);
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function reversalOf(): BelongsTo
+    {
+        return $this->belongsTo(JournalEntry::class, 'reversal_of_id');
+    }
+
+    public function reversedBy(): BelongsTo
+    {
+        return $this->belongsTo(JournalEntry::class, 'reversed_by_id');
+    }
+
+    public function isReversed(): bool
+    {
+        return $this->status === 'reversed';
+    }
+
+    public function sourceLabel(): string
+    {
+        return self::SOURCES[$this->source_type] ?? $this->source_type;
+    }
+}

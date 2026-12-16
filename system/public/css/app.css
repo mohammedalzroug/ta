@@ -1,0 +1,50 @@
+:root {
+  --brand: #0f5e6e;
+  --brand-dark: #0a4651;
+  --sidebar-w: 250px;
+  --bs-body-font-family: "Segoe UI", Tahoma, "Noto Sans Arabic", "Noto Kufi Arabic", Arial, sans-serif;
+}
+body { background: #f3f5f7; font-size: .95rem; }
+.navbar-brand-bar { background: var(--brand); }
+.btn-brand { --bs-btn-bg: var(--brand); --bs-btn-border-color: var(--brand); --bs-btn-hover-bg: var(--brand-dark); --bs-btn-hover-border-color: var(--brand-dark); --bs-btn-color: #fff; --bs-btn-hover-color: #fff; --bs-btn-active-bg: var(--brand-dark); }
+.text-brand { color: var(--brand) !important; }
+
+/* القائمة الجانبية */
+.sidebar { width: var(--sidebar-w); }
+@media (min-width: 992px) {
+  .sidebar { position: fixed; top: 56px; bottom: 0; right: 0; overflow-y: auto; background: #fff; border-left: 1px solid #e3e6ea; }
+  .main { margin-right: var(--sidebar-w); }
+}
+.sidebar .nav-link { color: #333; border-radius: .5rem; padding: .55rem .8rem; display: flex; gap: .6rem; align-items: center; }
+.sidebar .nav-link:hover { background: #eef4f5; }
+.sidebar .nav-link.active { background: var(--brand); color: #fff; }
+.sidebar .menu-title { font-size: .75rem; color: #8a939c; margin: 1rem .8rem .3rem; }
+
+.card { border: 0; box-shadow: 0 1px 3px rgba(0,0,0,.06); border-radius: .8rem; }
+.stat-card .value { font-size: 1.35rem; font-weight: 700; }
+.num { direction: ltr; unicode-bidi: embed; white-space: nowrap; font-variant-numeric: tabular-nums; }
+td.num, th.num { text-align: left; }
+.table thead th { background: #f0f3f5; font-weight: 600; font-size: .85rem; white-space: nowrap; }
+.table-sm td, .table-sm th { padding: .4rem .5rem; }
+.row-group td { font-weight: 600; background: #fafbfc; }
+.row-total td { font-weight: 700; background: #eef4f5; }
+.indent-1 { padding-right: .5rem !important; } .indent-2 { padding-right: 1.5rem !important; }
+.indent-3 { padding-right: 2.5rem !important; } .indent-4 { padding-right: 3.5rem !important; } .indent-5 { padding-right: 4.5rem !important; }
+.form-label { font-weight: 600; font-size: .88rem; margin-bottom: .25rem; }
+.page-title { font-size: 1.25rem; font-weight: 700; margin: 0; }
+
+/* سطور القيد على الهاتف */
+.jline { background: #fff; border: 1px solid #e3e6ea; border-radius: .6rem; padding: .6rem; margin-bottom: .6rem; }
+.jline .fx-only { display: none; }
+.jline.is-fx .fx-only { display: block; }
+.jline.is-fx .lyd-only { display: none; }
+.totals-bar { position: sticky; bottom: 0; z-index: 5; background: #fff; border-top: 2px solid var(--brand); }
+
+.login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(160deg, var(--brand), #173f4a); }
+
+@media print {
+  .no-print, .sidebar, nav.navbar { display: none !important; }
+  .main { margin: 0 !important; }
+  body { background: #fff; }
+  .card { box-shadow: none; }
+}
