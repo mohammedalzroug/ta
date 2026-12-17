@@ -27,6 +27,10 @@ class DashboardController extends Controller
     public function __invoke(Request $request, LedgerService $ledger)
     {
         $user = $request->user();
+        // موظف المبيعات يدخل مباشرة إلى نقطة البيع
+        if ($user->can('sales.pos') && ! $user->canAny(['sales.view', 'journal.view', 'purchases.view', 'inventory.view', 'reports.ledger'])) {
+            return redirect()->route('sales.create', 'pos');
+        }
         $branchIds = $user->allowedBranchIds();
         $today = now()->toDateString();
 

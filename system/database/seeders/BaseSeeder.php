@@ -36,16 +36,16 @@ class BaseSeeder extends Seeder
                 'stock.transfer', 'reports.stock',
                 'suppliers.view', 'suppliers.manage', 'purchases.view', 'purchases.local', 'purchases.import', 'purchases.return', 'purchases.cancel',
                 'supplier_payments.create', 'currency.exchange', 'reports.purchases',
-                'customers.view', 'customers.manage', 'sales.view', 'sales.pos', 'sales.wholesale', 'sales.price_edit',
+                'customers.view', 'customers.manage', 'sales.view', 'sales.review_shift', 'sales.pos', 'sales.wholesale', 'sales.price_edit',
                 'sales.credit_override', 'sales.return', 'customer_receipts.create', 'reports.sales',
             ]],
             'purchaser' => ['مسؤول مشتريات', [
                 'inventory.view', 'inventory.costs', 'reports.stock', 'items.manage',
                 'suppliers.view', 'suppliers.manage', 'purchases.view', 'purchases.local', 'purchases.import', 'purchases.return', 'reports.purchases',
             ]],
-            'cashier' => ['كاشير', ['inventory.view', 'customers.view', 'customers.manage', 'sales.view', 'sales.pos', 'customer_receipts.create']],
-            'wholesale' => ['بائع جملة', ['inventory.view', 'customers.view', 'customers.manage', 'sales.view', 'sales.pos', 'sales.wholesale',
-                'sales.price_edit', 'customer_receipts.create']],
+            // موظف المبيعات: نقطة البيع والعملاء وديونهم فقط. مراجعة فواتير الوردية صلاحية يمنحها المدير
+            'cashier' => ['كاشير', ['customers.view', 'customers.manage', 'sales.pos']],
+            'wholesale' => ['بائع جملة', ['customers.view', 'customers.manage', 'sales.pos', 'sales.wholesale', 'sales.price_edit']],
             'technician' => ['فني صيانة', []],
         ];
         foreach ($roles as $key => [$name, $perms]) {

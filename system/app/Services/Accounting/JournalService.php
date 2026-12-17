@@ -81,6 +81,7 @@ class JournalService
             foreach ($lines as $line) {
                 $entry->lines()->create($line);
             }
+            $this->assertCashNotNegative($lines, $date);
             AuditLog::record('journal.post', "ترحيل القيد {$entry->number}: {$entry->description}", $entry, ['total' => $entry->total]);
 
             return $entry->load('lines.account');
@@ -123,6 +124,64 @@ class JournalService
 
             return $reversal;
         });
+    }
+
+    /**
+     * لا يُصرف من صندوق نقدي (دينار أو خزنة الدولار) أكثر من رصيده:
+     * يُفحص الرصيد بتاريخ القيد وبآخر رصيد، بالدينار وبالدولار.
+     */
+    private function assertCashNotNegative(array $lines, string $date): void
+    {
+        $net = [];
+        foreach ($lines as $l) {
+            $net[$l['account_id']] = ($net[$l['account_id']] ?? 0) + Money::toMinor($l['debit']) - Money::toMinor($l['credit']);
+        }
+        foreach ($net as $accountId => $n) {
+            if ($n >= 0) {
+                continue; // القيد لا يُخرج منه شيئاً
+            }
+            $account = Account::find($accountId);
+            if (! $this->isCashBox($account)) {
+                continue;
+            }
+            foreach ([$date, null] as $asOf) {
+                $row = JournalLine::query()->where('account_id', $accountId)
+                    ->when($asOf, fn ($q) => $q->whereHas('entry', fn ($e) => $e->whereDate('entry_date', '<=', $asOf)))
+                    ->selectRaw('COALESCE(SUM(debit - credit), 0) base, COALESCE(SUM(fx_debit - fx_credit), 0) fx')->first();
+                $base = Money::toMinor($row->base);
+                $fx = Money::toMinor($row->fx);
+                $usd = $account->currency_code === 'USD';
+                if ($base < 0 || ($usd && $fx < 0)) {
+                    $shown = $usd ? number_format(($fx - $this->lineFx($lines, $accountId)) / 1000, 2).' $' : number_format(($base - $n) / 1000, 3).' د.ل';
+                    throw new AccountingException(sprintf('لا يمكن الصرف من «%s» بأكثر من رصيده%s. الرصيد المتاح: %s.',
+                        $account->name, $asOf ? " بتاريخ {$asOf}" : '', $shown));
+                }
+            }
+        }
+    }
+
+    private function lineFx(array $lines, int $accountId): int
+    {
+        $t = 0;
+        foreach ($lines as $l) {
+            if ($l['account_id'] === $accountId) {
+                $t += Money::toMinor($l['fx_debit'] ?? 0) - Money::toMinor($l['fx_credit'] ?? 0);
+            }
+        }
+
+        return $t;
+    }
+
+    /** هل الحساب صندوق نقدي؟ (تحت «الصناديق» أو «خزائن الدولار») */
+    private function isCashBox(?Account $account): bool
+    {
+        for ($a = $account, $i = 0; $a && $i < 10; $a = $a->parent_id ? Account::find($a->parent_id) : null, $i++) {
+            if (in_array($a->system_key, ['cash_lyd', 'usd_safes'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function assertDateIsOpen(string $date): FiscalYear

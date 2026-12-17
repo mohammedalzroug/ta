@@ -53,7 +53,7 @@ class AccessTest extends TestCase
     public function test_cashier_cannot_open_accounting_screens(): void
     {
         $this->actingAs($this->user('cashier', $this->b1));
-        $this->get('/')->assertOk();
+        $this->get('/')->assertRedirect('/sales/new/pos'); // موظف المبيعات يدخل مباشرة إلى نقطة البيع
         foreach (['/journal', '/journal/create', '/accounts', '/reports/trial-balance', '/settings', '/users'] as $url) {
             $this->get($url)->assertForbidden();
         }
@@ -79,11 +79,20 @@ class AccessTest extends TestCase
             'lines' => [['account_id' => $rent, 'debit' => '900'], ['account_id' => $cash, 'credit' => '800']],
         ])->assertSessionHasErrors('accounting');
 
-        $this->post('/journal', [
-            'entry_date' => now()->toDateString(), 'description' => 'إيجار', 'branch_id' => $this->b1->id,
-            'lines' => [['account_id' => $rent, 'debit' => '900'], ['account_id' => $cash, 'credit' => '900']],
-        ])->assertRedirect()->assertSessionHas('success');
-        $this->assertDatabaseCount('journal_entries', 1);
+        // لا يُصرف من الصندوق أكثر من رصيده
+        $rentEntry = ['entry_date' => now()->toDateString(), 'description' => 'إيجار', 'branch_id' => $this->b1->id,
+            'lines' => [['account_id' => $rent, 'debit' => '900'], ['account_id' => $cash, 'credit' => '900']]];
+        $this->post('/journal', $rentEntry)->assertSessionHasErrors('accounting');
+        $this->assertStringContainsString('لا يمكن الصرف', session('errors')->first('accounting'));
+        $this->assertDatabaseCount('journal_entries', 0);
+
+        app(\App\Services\Accounting\JournalService::class)->post(['entry_date' => now()->toDateString(), 'description' => 'تمويل', 'branch_id' => $this->b1->id,
+            'lines' => [['account_id' => $cash, 'debit' => '1000'], ['account' => 'capital', 'credit' => '1000']]]);
+        $this->post('/journal', $rentEntry)->assertRedirect()->assertSessionHas('success');
+        $this->assertDatabaseCount('journal_entries', 2);
+        // تاريخ سابق للتمويل: الرصيد في ذلك اليوم صفر
+        $this->post('/journal', array_merge($rentEntry, ['entry_date' => now()->subDay()->toDateString(),
+            'lines' => [['account_id' => $rent, 'debit' => '50'], ['account_id' => $cash, 'credit' => '50']]]))->assertSessionHasErrors('accounting');
     }
 
     public function test_branch_user_cannot_post_to_another_branch(): void
@@ -110,7 +119,7 @@ class AccessTest extends TestCase
 
         $cash = "cash_lyd.branch.{$this->b1->id}";
         app(\App\Services\Accounting\JournalService::class)->post(['entry_date' => now()->toDateString(), 'description' => 'x',
-            'lines' => [['account' => 'exp_rent', 'debit' => '1'], ['account' => $cash, 'credit' => '1']]]);
+            'lines' => [['account' => 'exp_rent', 'debit' => '1'], ['account' => 'capital', 'credit' => '1']]]);
         $this->put("/settings/years/{$year->id}", ['valuation_method' => 'average'])->assertSessionHasErrors('valuation_method');
         $this->assertSame('fifo', $year->fresh()->valuation_method);
     }

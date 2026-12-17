@@ -114,3 +114,7 @@ td.num, th.num { text-align: left; }
   .pos-tile { min-height: 86px; }
 }
 @media (min-width: 1400px) { .pos-products .pos-tiles { grid-template-columns: repeat(5, 1fr); } }
+
+/* وضع التركيز (نقطة البيع): بدون القائمة الجانبية، وتُفتح من زر ☰ */
+@media (min-width: 992px) { .focus-mode .main { margin-right: 0; } }
+.focus-mode .sidebar.offcanvas { top: 0; width: 280px; }

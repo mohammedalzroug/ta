@@ -75,7 +75,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/audit', [AuditLogController::class, 'index'])->name('audit.index')->middleware('can:audit.view');
 
     // المخزون
-    Route::get('/items/search', ItemSearchController::class)->name('items.search')->middleware('can:inventory.view');
+    Route::get('/items/search', ItemSearchController::class)->name('items.search');
     Route::get('/items', [ItemController::class, 'index'])->name('items.index')->middleware('can:inventory.view');
     Route::resource('items', ItemController::class)->except(['index', 'show'])->middleware('can:items.manage');
     Route::get('/items/{item}', [ItemController::class, 'show'])->name('items.show')->middleware('can:inventory.view');
@@ -133,11 +133,11 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
     Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('customers.show')->middleware('can:customers.view');
 
-    Route::get('/sales', [SalesController::class, 'index'])->name('sales.index')->middleware('can:sales.view');
+    Route::get('/sales', [SalesController::class, 'index'])->name('sales.index');
     Route::get('/sales/new/{kind}', [SalesController::class, 'create'])->name('sales.create');
     Route::post('/sales/new/{kind}', [SalesController::class, 'store'])->name('sales.store');
-    Route::get('/sales/{sale}', [SalesController::class, 'show'])->name('sales.show')->middleware('can:sales.view');
-    Route::get('/sales/{sale}/receipt', [SalesController::class, 'receipt'])->name('sales.receipt')->middleware('can:sales.view');
+    Route::get('/sales/{sale}', [SalesController::class, 'show'])->name('sales.show');
+    Route::get('/sales/{sale}/receipt', [SalesController::class, 'receipt'])->name('sales.receipt');
 
     Route::middleware('can:sales.return')->group(function () {
         Route::get('/sales-returns/create', [SalesReturnController::class, 'create'])->name('sales-returns.create');

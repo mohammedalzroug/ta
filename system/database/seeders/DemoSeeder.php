@@ -50,11 +50,11 @@ class DemoSeeder extends Seeder
         $journal->post([
             'entry_date' => $d(28), 'description' => 'إيداع رأس المال (بيانات تجريبية)', 'branch_id' => $main->id,
             'lines' => [
-                ['account' => "cash_lyd.branch.{$main->id}", 'debit' => 30000],
+                ['account' => "cash_lyd.branch.{$main->id}", 'debit' => 80000],
                 ['account' => "cash_lyd.branch.{$second->id}", 'debit' => 15000, 'branch_id' => $second->id],
                 ['account' => 'usd_safe', 'fx_debit' => 5000, 'fx_rate' => $rate(28)],
                 ['account' => '110301', 'debit' => 20000],
-                ['account' => 'capital', 'credit' => 65000 + round(5000 * $rate(28), 3)],
+                ['account' => 'capital', 'credit' => 115000 + round(5000 * $rate(28), 3)],
             ],
         ]);
         $fx = app(\App\Services\Purchasing\CurrencyExchangeService::class);

@@ -80,7 +80,20 @@ class SalesHttpTest extends TestCase
         $this->assertNull($inv->payments->firstWhere('method', 'cash')->reference);
         $this->get('/sales/'.$inv->id)->assertSee('رقم التفويض: AUTH-7731');
         $this->get('/sales/'.$inv->id.'/receipt')->assertSee('AUTH-7731');
-        $this->get('/sales?q=AUTH-7731')->assertSee($inv->number);
+        // مراجعة الفواتير: ممنوعة افتراضياً، وبعد منح «مراجعة فواتير الوردية» يرى فواتيره اليوم فقط
+        $this->get('/sales')->assertForbidden();
+        $this->get('/sales/new/pos')->assertDontSee('فواتيري اليوم');
+        $other = SalesInvoice::where('created_by', '!=', $u->id)->first();
+        $this->get('/sales/'.$other->id)->assertForbidden();
+        $u->role->permissions()->syncWithoutDetaching(\App\Models\Permission::where('key', 'sales.review_shift')->pluck('id'));
+        $this->actingAs($u = User::find($u->id));
+        $this->get('/sales?q=AUTH-7731')->assertOk()->assertSee($inv->number);
+        $this->get('/sales')->assertSee('فواتيري اليوم')->assertSee($inv->number)->assertDontSee($other->number);
+        $this->get('/sales/new/pos')->assertSee('فواتيري اليوم');
+        $this->get('/sales/'.$other->id)->assertForbidden();
+        $this->get('/')->assertRedirect('/sales/new/pos');
+        $this->get('/items')->assertForbidden(); // لا يرى شاشات المخزون
+        $this->get('/customer-receipts/create')->assertForbidden();
         // الكاشير لا يبيع آجلاً لعميل عليه دين متأخر أكثر من 90 يوماً
         $rayan = Customer::where('name', 'شركة الريان للاتصالات')->first();
         $this->post('/sales/new/pos', ['invoice_date' => now()->toDateString(), 'warehouse_id' => $wh->id, 'customer_id' => $rayan->id,
@@ -122,7 +135,11 @@ class SalesHttpTest extends TestCase
         $this->as('cashier1');
         $this->postJson('/customers', ['name' => 'زبون جديد', 'phone' => '0911112222'])->assertOk()->assertJsonPath('name', 'زبون جديد');
         $c = Customer::where('name', 'محمد علي')->first();
+        $this->get('/customers/'.$c->id)->assertOk()->assertSee('محمد علي'); // يرى العميل ودينه
+        // القبض صلاحية يمنحها المدير
         $u = User::where('username', 'cashier1')->first();
+        $u->role->permissions()->syncWithoutDetaching(\App\Models\Permission::where('key', 'customer_receipts.create')->pluck('id'));
+        $this->actingAs($u = User::find($u->id));
         $cash = Account::where('system_key', 'cash_lyd.branch.'.$u->branch_id)->first();
         $this->post('/customer-receipts', ['receipt_date' => now()->toDateString(), 'customer_id' => $c->id, 'account_id' => $cash->id, 'amount' => '100'])
             ->assertRedirect()->assertSessionHas('success');

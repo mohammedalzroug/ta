@@ -27,6 +27,11 @@ class InventoryHttpTest extends TestCase
     private function as(string $username): User
     {
         $u = User::where('username', $username)->firstOrFail();
+        if ($u->role?->key === 'cashier') {
+            // الكاشير بلا صلاحية المخزون افتراضياً؛ هنا يمنحه المدير «عرض الأصناف» دون التكلفة
+            $u->role->permissions()->syncWithoutDetaching(\App\Models\Permission::where('key', 'inventory.view')->pluck('id'));
+            $u->unsetRelation('role');
+        }
         $this->actingAs($u);
 
         return $u;

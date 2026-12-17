@@ -14,6 +14,7 @@ class ItemSearchController extends Controller
     public function __invoke(Request $request)
     {
         $user = $request->user();
+        abort_unless($user->canAny(['inventory.view', 'sales.pos', 'sales.wholesale', 'sales.return', 'purchases.local', 'purchases.import', 'purchases.return']), 403);
         $wh = $request->query('warehouse_id') ? Warehouse::allowedFor($user)->find($request->query('warehouse_id')) : null;
         $q = Item::query()->where('is_active', true);
 

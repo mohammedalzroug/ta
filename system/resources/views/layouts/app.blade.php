@@ -10,10 +10,11 @@
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
     @stack('head')
 </head>
-<body>
+@php $focus = trim($__env->yieldContent('focus')) !== ''; @endphp
+<body class="{{ $focus ? 'focus-mode' : '' }}">
 <nav class="navbar navbar-dark navbar-brand-bar fixed-top no-print" style="height:56px">
     <div class="container-fluid">
-        <button class="btn btn-link text-white d-lg-none p-0 ms-2" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-label="القائمة">
+        <button class="btn btn-link text-white {{ $focus ? '' : 'd-lg-none' }} p-0 ms-2" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-label="القائمة">
             <i class="bi bi-list fs-3"></i>
         </button>
         <a class="navbar-brand me-auto ms-2 fw-bold" href="{{ route('dashboard') }}">
@@ -37,8 +38,8 @@
     </div>
 </nav>
 
-<div class="offcanvas-lg offcanvas-end sidebar p-2 no-print" tabindex="-1" id="sidebar">
-    <div class="offcanvas-header d-lg-none">
+<div class="{{ $focus ? 'offcanvas' : 'offcanvas-lg' }} offcanvas-end sidebar p-2 no-print" tabindex="-1" id="sidebar">
+    <div class="offcanvas-header {{ $focus ? '' : 'd-lg-none' }}">
         <h5 class="offcanvas-title">القائمة</h5>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#sidebar"></button>
     </div>
@@ -55,9 +56,10 @@
                     ['sales.create', 'bi-cart-check', 'نقطة البيع', 'sales.pos', 'sales.create:pos', ['kind' => 'pos']],
                     ['sales.create', 'bi-truck', 'فاتورة جملة', 'sales.wholesale', 'sales.create:wholesale', ['kind' => 'wholesale']],
                     ['sales.index', 'bi-receipt-cutoff', 'فواتير المبيعات', 'sales.view', 'sales.index|sales.show'],
+                    auth()->user()->can('sales.view') ? null : ['sales.index', 'bi-receipt-cutoff', 'فواتيري اليوم', 'sales.review_shift', 'sales.index|sales.show'],
                     ['sales-returns.index', 'bi-arrow-return-right', 'مرتجعات المبيعات', 'sales.view', 'sales-returns.*'],
                     ['customers.index', 'bi-people', 'العملاء', 'customers.view', 'customers.*'],
-                    ['customer-receipts.index', 'bi-wallet2', 'القبض من العملاء', 'customers.view', 'customer-receipts.*'],
+                    ['customer-receipts.index', 'bi-wallet2', 'القبض من العملاء', 'customer_receipts.create', 'customer-receipts.*'],
                     ['reports.customer-aging', 'bi-hourglass-split', 'أعمار ديون العملاء', 'reports.sales', 'reports.customer-aging'],
                     ['reports.sales', 'bi-graph-up-arrow', 'تقرير المبيعات والأرباح', 'reports.sales', 'reports.sales'],
                 ]],
@@ -98,7 +100,7 @@
             ];
         @endphp
         @foreach ($menu as [$title, $items])
-            @php $visible = array_filter($items, fn ($i) => ! $i[3] || auth()->user()->can($i[3])); @endphp
+            @php $visible = array_filter($items, fn ($i) => $i && (! $i[3] || auth()->user()->can($i[3]))); @endphp
             @if ($visible)
                 @if ($title)<div class="menu-title">{{ $title }}</div>@endif
                 <nav class="nav flex-column gap-1">

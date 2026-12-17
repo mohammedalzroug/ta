@@ -20,7 +20,11 @@ class SalesController extends Controller
 
     public function index(Request $request)
     {
-        $invoices = SalesInvoice::with(['customer', 'payments', 'seller'])->allowedFor($request->user())
+        $user = $request->user();
+        $shiftOnly = ! $user->can('sales.view');
+        abort_if($shiftOnly && ! $user->can('sales.review_shift'), 403);
+        $invoices = SalesInvoice::with(['customer', 'payments', 'seller'])->allowedFor($user)
+            ->when($shiftOnly, fn ($q) => $q->where('created_by', $user->id)->whereDate('invoice_date', now()->toDateString()))
             ->when($request->query('kind'), fn ($q, $v) => $q->where('kind', $v))
             ->when($request->query('customer_id'), fn ($q, $v) => $q->where('customer_id', $v))
             ->when($request->query('date'), fn ($q, $v) => $q->whereDate('invoice_date', $v))
@@ -31,7 +35,7 @@ class SalesController extends Controller
                 ->orWhereHas('payments', fn ($p) => $p->where('reference', 'like', "%{$v}%"))))
             ->orderByDesc('invoice_date')->orderByDesc('id')->paginate(25)->withQueryString();
 
-        return view('sales.invoices.index', compact('invoices'));
+        return view('sales.invoices.index', compact('invoices', 'shiftOnly'));
     }
 
     public function create(Request $request, string $kind, TreasuryService $treasury, DocumentCopier $copier)
@@ -54,7 +58,9 @@ class SalesController extends Controller
             'rate' => ExchangeRate::rateFor('USD', now()->toDateString()),
             'tiles' => $this->tiles($user),
             'categories' => \App\Models\ItemCategory::where('is_active', true)->whereHas('items', fn ($q) => $q->where('is_active', true))->orderBy('sort')->orderBy('name')->get(['id', 'name']),
-            'recent' => SalesInvoice::where('created_by', $user->id)->where('kind', $kind)->latest('id')->limit(10)->get(),
+            'recent' => $user->canAny(['sales.view', 'sales.review_shift'])
+                ? SalesInvoice::where('created_by', $user->id)->where('kind', $kind)->whereDate('invoice_date', now()->toDateString())->latest('id')->limit(20)->get()
+                : null,
             'customer' => ($id = $request->old('customer_id', $request->query('customer_id'))) ? Customer::find($id) : null,
             'copy' => $copy,
             'oldLines' => $old->map(fn ($l) => isset($items[$l['item_id'] ?? 0]) ? $l + ['item' => $this->itemJson($items[$l['item_id']])] : null)->filter()->values(),
@@ -98,7 +104,7 @@ class SalesController extends Controller
 
     public function show(Request $request, SalesInvoice $sale)
     {
-        $this->authorizeBranch($sale);
+        $this->authorizeView($sale);
 
         return view('sales.invoices.show', ['inv' => $sale->load(['lines.item', 'payments.account', 'customer', 'warehouse.branch', 'seller', 'journalEntry', 'returns.lines'])]);
     }
@@ -106,7 +112,7 @@ class SalesController extends Controller
     /** إيصال حراري 80 ملم */
     public function receipt(SalesInvoice $sale)
     {
-        $this->authorizeBranch($sale);
+        $this->authorizeView($sale);
 
         return view('sales.invoices.receipt', ['inv' => $sale->load(['lines.item', 'payments', 'customer', 'branch', 'seller']),
             'company' => Setting::get('company_name', 'محل الهواتف'), 'phone' => Setting::get('company_phone')]);
@@ -139,6 +145,18 @@ class SalesController extends Controller
     {
         abort_unless(isset(self::PERMS[$kind]), 404);
         abort_unless(auth()->user()->can(self::PERMS[$kind]), 403);
+    }
+
+    /**
+     * من يرى الفاتورة: صاحب صلاحية «كل الفواتير»، أو منشئها في نفس اليوم
+     * (لطباعة الإيصال بعد البيع، ولمراجعة فواتير الوردية).
+     */
+    private function authorizeView(SalesInvoice $inv): void
+    {
+        $user = auth()->user();
+        abort_unless($user->can('sales.view')
+            || ($inv->created_by === $user->id && $inv->created_at?->isToday()), 403);
+        $this->authorizeBranch($inv);
     }
 
     private function authorizeBranch(SalesInvoice $inv): void

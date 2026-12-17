@@ -43,7 +43,7 @@
         @if ($showCost)<th class="num d-none d-md-table-cell">التكلفة</th><th class="num d-none d-md-table-cell">الربح</th>@endif</tr></thead>
     <tbody>
     @foreach ($inv->lines as $l)
-        <tr><td><a href="{{ route('items.show', $l->item) }}" data-item-quick="{{ $l->item_id }}">{{ $l->item->name }}</a> <span class="small text-muted">{{ $l->item->code }}</span>
+        <tr><td>@can('inventory.view')<a href="{{ route('items.show', $l->item) }}" data-item-quick="{{ $l->item_id }}">{{ $l->item->name }}</a>@else{{ $l->item->name }}@endcan <span class="small text-muted">{{ $l->item->code }}</span>
                 @if ($l->imei)<div class="small text-muted num">IMEI: {{ $l->imei }}</div>@endif</td>
             <td class="num">{{ $l->qty }}</td><td class="num">{{ amount($l->unit_price, $d) }}</td><td class="num">{{ amount($l->line_total, $d) }}</td>
             @if ($showCost)<td class="num d-none d-md-table-cell">{{ amount($l->cost_total) }}</td>

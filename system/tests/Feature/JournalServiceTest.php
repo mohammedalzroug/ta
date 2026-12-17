@@ -48,8 +48,8 @@ class JournalServiceTest extends TestCase
 
     public function test_posts_balanced_entry_with_sequential_number(): void
     {
-        $e1 = $this->postEntry([['account' => 'exp_rent', 'debit' => '1500'], ['account' => $this->cash(), 'credit' => '1500']]);
-        $e2 = $this->postEntry([['account' => 'exp_misc', 'debit' => '10.5'], ['account' => $this->cash(), 'credit' => '10.5']]);
+        $e1 = $this->postEntry([['account' => 'exp_rent', 'debit' => '1500'], ['account' => 'capital', 'credit' => '1500']]);
+        $e2 = $this->postEntry([['account' => 'exp_misc', 'debit' => '10.5'], ['account' => 'capital', 'credit' => '10.5']]);
 
         $this->assertSame('1500.000', $e1->total);
         $this->assertStringEndsWith('-00001', $e1->number);
@@ -61,7 +61,7 @@ class JournalServiceTest extends TestCase
     {
         $this->expectException(AccountingException::class);
         $this->expectExceptionMessage('غير متوازن');
-        $this->postEntry([['account' => 'exp_rent', 'debit' => '100'], ['account' => $this->cash(), 'credit' => '99.999']]);
+        $this->postEntry([['account' => 'exp_rent', 'debit' => '100'], ['account' => 'capital', 'credit' => '99.999']]);
     }
 
     public function test_rejects_group_account(): void
@@ -73,7 +73,7 @@ class JournalServiceTest extends TestCase
     public function test_rejects_line_with_both_debit_and_credit(): void
     {
         $this->expectExceptionMessage('إما مدين أو دائن');
-        $this->postEntry([['account' => 'exp_rent', 'debit' => '100', 'credit' => '100'], ['account' => $this->cash(), 'credit' => '0']]);
+        $this->postEntry([['account' => 'exp_rent', 'debit' => '100', 'credit' => '100'], ['account' => 'capital', 'credit' => '0']]);
     }
 
     public function test_rejects_non_manual_account_in_manual_entry(): void
@@ -85,7 +85,7 @@ class JournalServiceTest extends TestCase
     public function test_rejects_dates_outside_open_fiscal_year_or_locked_period(): void
     {
         try {
-            $this->postEntry([['account' => 'exp_rent', 'debit' => '1'], ['account' => $this->cash(), 'credit' => '1']], ['entry_date' => '2001-01-01']);
+            $this->postEntry([['account' => 'exp_rent', 'debit' => '1'], ['account' => 'capital', 'credit' => '1']], ['entry_date' => '2001-01-01']);
             $this->fail('expected exception');
         } catch (AccountingException $e) {
             $this->assertStringContainsString('لا توجد سنة مالية', $e->getMessage());
@@ -93,21 +93,21 @@ class JournalServiceTest extends TestCase
 
         Setting::put('locked_until', now()->toDateString());
         $this->expectExceptionMessage('مقفلة');
-        $this->postEntry([['account' => 'exp_rent', 'debit' => '1'], ['account' => $this->cash(), 'credit' => '1']]);
+        $this->postEntry([['account' => 'exp_rent', 'debit' => '1'], ['account' => 'capital', 'credit' => '1']]);
     }
 
     public function test_rejects_closed_fiscal_year(): void
     {
         FiscalYear::current()->update(['status' => 'closed']);
         $this->expectExceptionMessage('مقفلة');
-        $this->postEntry([['account' => 'exp_rent', 'debit' => '1'], ['account' => $this->cash(), 'credit' => '1']]);
+        $this->postEntry([['account' => 'exp_rent', 'debit' => '1'], ['account' => 'capital', 'credit' => '1']]);
     }
 
     public function test_usd_line_converts_at_rate_and_tracks_dollars(): void
     {
         $entry = $this->postEntry([
             ['account' => 'usd_safe', 'fx_debit' => '100', 'fx_rate' => '7.32'],
-            ['account' => $this->cash(), 'credit' => '732'],
+            ['account' => 'capital', 'credit' => '732'],
         ]);
         $line = $entry->lines[0];
         $this->assertSame('732.000', $line->debit);
@@ -122,14 +122,14 @@ class JournalServiceTest extends TestCase
     public function test_usd_account_requires_dollar_amount(): void
     {
         $this->expectExceptionMessage('حساب بالدولار');
-        $this->postEntry([['account' => 'usd_safe', 'debit' => '732'], ['account' => $this->cash(), 'credit' => '732']]);
+        $this->postEntry([['account' => 'usd_safe', 'debit' => '732'], ['account' => 'capital', 'credit' => '732']]);
     }
 
     public function test_reversal_cancels_effect_and_cannot_repeat(): void
     {
         $entry = $this->postEntry([
             ['account' => 'usd_safe', 'fx_debit' => '50', 'fx_rate' => '7.1'],
-            ['account' => $this->cash(), 'credit' => '355'],
+            ['account' => 'capital', 'credit' => '355'],
         ]);
         $reversal = $this->journal->reverse($entry, now()->toDateString(), 'خطأ');
 
@@ -145,7 +145,7 @@ class JournalServiceTest extends TestCase
 
     public function test_posted_entries_cannot_be_edited_or_deleted(): void
     {
-        $entry = $this->postEntry([['account' => 'exp_rent', 'debit' => '100'], ['account' => $this->cash(), 'credit' => '100']]);
+        $entry = $this->postEntry([['account' => 'exp_rent', 'debit' => '100'], ['account' => 'capital', 'credit' => '100']]);
 
         try {
             $entry->update(['description' => 'تغيير']);
@@ -185,7 +185,7 @@ class JournalServiceTest extends TestCase
     {
         $year = FiscalYear::current();
         $this->assertFalse($year->valuationLocked());
-        $this->postEntry([['account' => 'exp_rent', 'debit' => '1'], ['account' => $this->cash(), 'credit' => '1']]);
+        $this->postEntry([['account' => 'exp_rent', 'debit' => '1'], ['account' => 'capital', 'credit' => '1']]);
         $this->assertTrue($year->valuationLocked());
     }
 }

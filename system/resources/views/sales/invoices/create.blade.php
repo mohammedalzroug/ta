@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('title', $label)
+@section('focus', '1')
 @section('content')
 @php
     $pos = $kind === 'pos';
@@ -11,7 +12,7 @@
     <button type="button" class="btn btn-outline-secondary btn-sm" id="hold" title="تعليق الفاتورة"><i class="bi bi-pause-circle"></i><span class="d-none d-lg-inline"> تعليق</span></button>
     <button type="button" class="btn btn-outline-secondary btn-sm position-relative" data-bs-toggle="offcanvas" data-bs-target="#heldBox" title="الفواتير المعلقة"><i class="bi bi-hourglass"></i><span class="d-none d-lg-inline"> المعلقة</span>
         <span class="position-absolute top-0 start-0 translate-middle badge rounded-pill text-bg-warning d-none" id="held-count">0</span></button>
-    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="offcanvas" data-bs-target="#recentBox" title="آخر الفواتير"><i class="bi bi-clock-history"></i><span class="d-none d-lg-inline"> آخر الفواتير</span></button>
+    @if ($recent !== null)<button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="offcanvas" data-bs-target="#recentBox" title="فواتيري اليوم"><i class="bi bi-clock-history"></i><span class="d-none d-lg-inline"> فواتيري اليوم</span></button>@endif
     @can('sales.return')<a href="{{ route('sales-returns.create') }}" class="btn btn-outline-secondary btn-sm" title="مرتجع"><i class="bi bi-arrow-return-right"></i><span class="d-none d-lg-inline"> مرتجع</span></a>@endcan
 </x-page-header>
 @if ($last)
@@ -153,8 +154,9 @@
     <div class="offcanvas-body p-0"><div class="list-group list-group-flush" id="held-list"></div>
         <div class="small text-muted p-3">الفاتورة المعلقة تُحفظ على هذا الجهاز فقط ولا تُرحَّل ولا تخصم من المخزون حتى تستعيدها وترحّلها.</div></div>
 </div>
+@if ($recent !== null)
 <div class="offcanvas offcanvas-start" tabindex="-1" id="recentBox">
-    <div class="offcanvas-header"><h6 class="offcanvas-title"><i class="bi bi-clock-history"></i> آخر فواتيري</h6><button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button></div>
+    <div class="offcanvas-header"><h6 class="offcanvas-title"><i class="bi bi-clock-history"></i> فواتيري اليوم <span class="badge text-bg-light num">{{ $recent->count() }} · {{ money($recent->sum('total_base')) }}</span></h6><button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button></div>
     <div class="offcanvas-body p-0"><div class="list-group list-group-flush">
         @forelse ($recent as $r)
             <div class="list-group-item d-flex justify-content-between align-items-center">
@@ -162,10 +164,11 @@
                 <div class="text-end"><div class="num fw-bold">{{ money($r->total, $r->currency_code) }}</div><a href="{{ route('sales.receipt', $r) }}" target="_blank" class="small"><i class="bi bi-printer"></i> إيصال</a></div>
             </div>
         @empty
-            <div class="p-3 text-muted small">لا توجد فواتير بعد.</div>
+            <div class="p-3 text-muted small">لا توجد فواتير اليوم بعد.</div>
         @endforelse
     </div></div>
 </div>
+@endif
 
 @can('customers.manage')
 <div class="modal fade" id="newCust" tabindex="-1"><div class="modal-dialog"><div class="modal-content">

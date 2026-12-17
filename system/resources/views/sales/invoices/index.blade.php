@@ -1,13 +1,14 @@
 @extends('layouts.app')
-@section('title', 'فواتير المبيعات')
+@section('title', $shiftOnly ? 'فواتيري اليوم' : 'فواتير المبيعات')
 @section('content')
-<x-page-header title="فواتير المبيعات">
+<x-page-header :title="$shiftOnly ? 'فواتيري اليوم' : 'فواتير المبيعات'">
     @can('sales.pos')<a href="{{ route('sales.create', 'pos') }}" class="btn btn-brand"><i class="bi bi-cart-check"></i> نقطة البيع</a>@endcan
     @can('sales.wholesale')<a href="{{ route('sales.create', 'wholesale') }}" class="btn btn-outline-secondary"><i class="bi bi-truck"></i> جملة</a>@endcan
 </x-page-header>
+@if ($shiftOnly)<div class="alert alert-light small py-2">تعرض فواتيرك في الوردية الحالية فقط (اليوم): <b class="num">{{ $invoices->total() }}</b> فاتورة.</div>@endif
 <form class="card p-2 mb-2"><div class="row g-2">
     <div class="col-12 col-md-4"><input class="form-control form-control-sm" name="q" value="{{ request('q') }}" placeholder="رقم الفاتورة، اسم أو هاتف الزبون، IMEI"></div>
-    <div class="col-5 col-md-2"><input type="date" class="form-control form-control-sm" name="date" value="{{ request('date') }}"></div>
+    @unless ($shiftOnly)<div class="col-5 col-md-2"><input type="date" class="form-control form-control-sm" name="date" value="{{ request('date') }}"></div>@endunless
     <div class="col-5 col-md-2"><select class="form-select form-select-sm" name="kind"><option value="">الكل</option>@foreach (\App\Models\SalesInvoice::KINDS as $k => [$l])<option value="{{ $k }}" @selected(request('kind') === $k)>{{ $l }}</option>@endforeach</select></div>
     <div class="col-2 col-md-1"><button class="btn btn-sm btn-brand w-100"><i class="bi bi-search"></i></button></div>
 </div></form>
