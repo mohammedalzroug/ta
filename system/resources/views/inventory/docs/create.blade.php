@@ -1,0 +1,195 @@
+@extends('layouts.app')
+@section('title', $label)
+@section('content')
+@php $canCost = auth()->user()->can('inventory.costs'); @endphp
+<x-page-header :title="$label" />
+@if ($type === 'adjustment')
+    <div class="alert alert-info small py-2">اكتب <b>الكمية الفعلية</b> التي عددتها. الفائض يُقيَّد إيراداً أخرى، والعجز مصروفاً، بتكلفة الصنف. يمكنك مسح الباركود لكل قطعة: كل مسح يزيد العدد واحداً.</div>
+@elseif ($type === 'transfer')
+    <div class="alert alert-info small py-2">تُنقل البضاعة <b>بسعر التكلفة</b>. بين فرعين يُنشأ قيد من مخزون فرع إلى آخر، وداخل نفس الفرع تتحرك الكميات فقط.</div>
+@else
+    <div class="alert alert-info small py-2">للبضاعة الموجودة يوم بدء العمل بالمنظومة: الكمية وتكلفة الوحدة. القيد: مدين المخزون / دائن الأرصدة الافتتاحية.</div>
+@endif
+<form method="POST" action="{{ route('stock-docs.store', $type) }}" id="docform" autocomplete="off">
+    @csrf
+    <div class="card p-3 mb-3">
+        <div class="row g-2">
+            <div class="col-6 col-md-3"><label class="form-label">التاريخ</label><input type="date" class="form-control" name="doc_date" value="{{ old('doc_date', now()->toDateString()) }}" required></div>
+            <div class="col-6 col-md-3"><label class="form-label">{{ $type === 'transfer' ? 'من مستودع' : 'المستودع' }}</label>
+                <select class="form-select" name="warehouse_id" id="wh" required>
+                    @foreach ($warehouses as $w)<option value="{{ $w->id }}" @selected(old('warehouse_id') == $w->id)>{{ $w->name }}</option>@endforeach
+                </select></div>
+            @if ($type === 'transfer')
+                <div class="col-12 col-md-3"><label class="form-label">إلى مستودع</label>
+                    <select class="form-select" name="to_warehouse_id" required>
+                        <option value="">— اختر —</option>
+                        @foreach ($allWarehouses as $w)<option value="{{ $w->id }}" @selected(old('to_warehouse_id') == $w->id)>{{ $w->name }} ({{ $w->branch->name }})</option>@endforeach
+                    </select></div>
+            @endif
+            <div class="col-12 {{ $type === 'transfer' ? 'col-md-3' : 'col-md-6' }}"><label class="form-label">ملاحظات</label><input class="form-control" name="notes" value="{{ old('notes') }}" maxlength="500"></div>
+        </div>
+    </div>
+
+    <div class="card p-3 mb-3 position-relative">
+        <label class="form-label" for="search"><i class="bi bi-upc-scan"></i> أضف صنفاً: اكتب الاسم أو امسح الباركود</label>
+        <input class="form-control form-control-lg" id="search" placeholder="بحث..." autocomplete="off">
+        <div class="list-group position-absolute shadow" id="results" style="z-index:20; left:1rem; right:1rem; top:100%; max-height:320px; overflow:auto"></div>
+        @if ($type === 'adjustment')
+            <div class="d-flex gap-2 mt-2">
+                <select class="form-select form-select-sm" id="cat"><option value="">— جرد قسم كامل —</option>@foreach ($categories as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select>
+                <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="loadcat">تحميل أصناف القسم</button>
+            </div>
+        @endif
+    </div>
+
+    <div id="lines"></div>
+    <div id="empty" class="text-center text-muted py-4">لم تُضف أصناف بعد</div>
+
+    <div class="totals-bar card p-2 px-3">
+        <div class="d-flex flex-wrap align-items-center gap-3">
+            <div>الأصناف: <b class="num" id="cnt">0</b></div>
+            <div id="sumbox" class="small"></div>
+            <button class="btn btn-brand ms-auto" id="submit" disabled><i class="bi bi-check2-circle"></i> ترحيل المستند</button>
+        </div>
+    </div>
+</form>
+
+<template id="tpl">
+    <div class="jline">
+        <input type="hidden" data-name="item_id">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+            <div><div class="fw-semibold item-name"></div><div class="small text-muted"><span class="item-code"></span> · <span class="avail"></span></div></div>
+            <button type="button" class="btn btn-sm btn-outline-danger remove"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="row g-2 mt-1">
+            @if ($type === 'adjustment')
+                <div class="col-6"><label class="small text-muted">الكمية الفعلية</label><input class="form-control num counted" data-name="counted_qty" inputmode="numeric"></div>
+                <div class="col-6 d-flex align-items-end"><div class="diff fw-bold fs-5 num"></div></div>
+                @if ($canCost)<div class="col-12 surplus-cost d-none"><label class="small text-muted">تكلفة وحدة الفائض</label><input class="form-control num cost" data-name="unit_cost" inputmode="decimal"></div>@endif
+            @else
+                <div class="col-6"><label class="small text-muted">الكمية</label><input class="form-control num qty" data-name="qty" inputmode="numeric"></div>
+                @if ($type === 'opening')
+                    <div class="col-6"><label class="small text-muted">تكلفة الوحدة (د.ل)</label><input class="form-control num cost" data-name="unit_cost" inputmode="decimal"></div>
+                @endif
+                <div class="col-12 imei-box d-none"><input class="form-control form-control-sm num" data-name="imei" placeholder="IMEI (اختياري، افصل بفاصلة لأكثر من جهاز)"></div>
+            @endif
+        </div>
+    </div>
+</template>
+@push('scripts')
+<script>
+(() => {
+    const TYPE = @json($type), CAN_COST = @json($canCost), URL = @json(route('items.search'));
+    const old = @json($oldLines);
+    const box = document.getElementById('lines'), tpl = document.getElementById('tpl');
+    const search = document.getElementById('search'), results = document.getElementById('results'), wh = document.getElementById('wh');
+    const rows = new Map(); // item_id → element
+    const toNum = v => { const n = parseFloat(String(v || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫]/g, '.').replace(/[,\s]/g, '')); return isNaN(n) ? 0 : n; };
+    const fmt = n => n.toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3});
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+    function renumber() {
+        [...box.children].forEach((el, i) => el.querySelectorAll('[data-name]').forEach(inp => inp.name = `lines[${i}][${inp.dataset.name}]`));
+        document.getElementById('cnt').textContent = box.children.length;
+        document.getElementById('empty').style.display = box.children.length ? 'none' : '';
+        update();
+    }
+    function setInfo(el, it) {
+        el.dataset.qty = it.qty; el.dataset.cost = it.unit_cost ?? '';
+        el.querySelector('.avail').textContent = (TYPE === 'opening' ? 'الرصيد الحالي: ' : TYPE === 'adjustment' ? 'في النظام: ' : 'المتاح: ') + it.qty;
+        const cost = el.querySelector('.cost');
+        if (cost && TYPE === 'adjustment' && it.unit_cost) cost.placeholder = toNum(it.unit_cost).toFixed(3);
+        if (cost && TYPE === 'opening' && !cost.value && it.unit_cost && toNum(it.unit_cost) > 0) cost.value = toNum(it.unit_cost).toFixed(3);
+    }
+    function addItem(it, data = {}) {
+        if (rows.has(it.id)) { // مسح نفس الصنف مرة أخرى يزيد الكمية
+            const el = rows.get(it.id), inp = el.querySelector(TYPE === 'adjustment' ? '.counted' : '.qty');
+            inp.value = (parseInt(inp.value) || 0) + 1; update(); el.scrollIntoView({block: 'center'}); return;
+        }
+        const el = tpl.content.firstElementChild.cloneNode(true);
+        el.querySelector('[data-name=item_id]').value = it.id;
+        el.querySelector('.item-name').textContent = it.name;
+        el.querySelector('.item-code').textContent = it.code;
+        el.querySelectorAll('[data-name]').forEach(inp => { if (data[inp.dataset.name] != null && inp.dataset.name !== 'item_id') inp.value = data[inp.dataset.name]; });
+        const qtyInp = el.querySelector(TYPE === 'adjustment' ? '.counted' : '.qty');
+        if (!qtyInp.value) qtyInp.value = TYPE === 'adjustment' ? '' : 1;
+        if (it.track_imei) el.querySelector('.imei-box')?.classList.remove('d-none');
+        setInfo(el, it);
+        el.querySelector('.remove').onclick = () => { rows.delete(it.id); el.remove(); renumber(); };
+        el.addEventListener('input', update);
+        box.prepend(el); rows.set(it.id, el); renumber();
+        return el;
+    }
+    function update() {
+        let total = 0, sur = 0, sho = 0, bad = false;
+        for (const el of box.children) {
+            const avail = parseInt(el.dataset.qty) || 0, cost = toNum(el.dataset.cost);
+            if (TYPE === 'adjustment') {
+                const c = el.querySelector('.counted').value, d = c === '' ? null : (parseInt(c) - avail);
+                const dEl = el.querySelector('.diff');
+                dEl.textContent = d === null ? '' : (d > 0 ? '+' + d : d);
+                dEl.className = 'diff fw-bold fs-5 num ' + (d > 0 ? 'text-success' : d < 0 ? 'text-danger' : 'text-muted');
+                el.querySelector('.surplus-cost')?.classList.toggle('d-none', !(d > 0));
+                if (c === '') bad = true;
+                if (d > 0) sur += d * (toNum(el.querySelector('.cost')?.value) || cost); else if (d < 0) sho += -d * cost;
+            } else {
+                const q = parseInt(el.querySelector('.qty').value) || 0;
+                if (q <= 0) bad = true;
+                const over = TYPE === 'transfer' && q > avail;
+                el.querySelector('.qty').classList.toggle('is-invalid', over || q <= 0);
+                if (over) bad = true;
+                total += q * (TYPE === 'opening' ? toNum(el.querySelector('.cost').value) : cost);
+            }
+        }
+        const s = document.getElementById('sumbox');
+        if (CAN_COST) s.innerHTML = TYPE === 'adjustment'
+            ? `فائض: <b class="num text-success">${fmt(sur)}</b> — عجز: <b class="num text-danger">${fmt(sho)}</b> <span class="text-muted">(تقديري)</span>`
+            : `القيمة: <b class="num">${fmt(total)}</b>${TYPE === 'transfer' ? ' <span class="text-muted">(تقديرية)</span>' : ''}`;
+        document.getElementById('submit').disabled = bad || !box.children.length;
+    }
+    async function fetchItems(params) {
+        const r = await fetch(URL + '?' + new URLSearchParams({...params, warehouse_id: wh.value}), {headers: {Accept: 'application/json'}});
+        return r.ok ? r.json() : [];
+    }
+    let timer, last = [];
+    function show(list) {
+        last = list;
+        results.innerHTML = list.map((it, i) => `<button type="button" class="list-group-item list-group-item-action d-flex justify-content-between" data-i="${i}">
+            <span>${esc(it.name)} <small class="text-muted">${esc(it.code)}</small></span><span class="small text-muted">رصيد ${it.qty}</span></button>`).join('')
+            || (search.value.trim() ? '<div class="list-group-item text-muted small">لا توجد نتائج</div>' : '');
+    }
+    search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(async () => show(search.value.trim() ? await fetchItems({q: search.value.trim()}) : []), 250); });
+    search.addEventListener('keydown', async e => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault(); clearTimeout(timer);
+        const list = await fetchItems({q: search.value.trim()});
+        if (list.length === 1) { addItem(list[0]); search.value = ''; show([]); } else show(list);
+    });
+    results.addEventListener('click', e => {
+        const b = e.target.closest('[data-i]'); if (!b) return;
+        addItem(last[b.dataset.i]); search.value = ''; show([]); search.focus();
+    });
+    document.getElementById('loadcat')?.addEventListener('click', async () => {
+        const c = document.getElementById('cat').value; if (!c) return;
+        (await fetchItems({category_id: c})).reverse().forEach(it => { if (!rows.has(it.id)) addItem(it); });
+    });
+    wh.addEventListener('change', async () => {
+        if (!rows.size) return;
+        (await fetchItems({ids: [...rows.keys()].join(',')})).forEach(it => rows.get(it.id) && setInfo(rows.get(it.id), it));
+        update();
+    });
+    document.getElementById('docform').addEventListener('submit', e => {
+        if (!confirm('ترحيل المستند؟ لا يمكن تعديله بعد الترحيل.')) { e.preventDefault(); return; }
+        document.getElementById('submit').disabled = true;
+    });
+    // إعادة السطور بعد خطأ في الحفظ
+    (async () => {
+        if (!old.length) return;
+        const info = new Map((await fetchItems({ids: old.map(l => l.item_id).join(',')})).map(i => [i.id, i]));
+        old.slice().reverse().forEach(l => addItem(info.get(+l.item_id) || {id: +l.item_id, name: l.name, code: l.code, qty: 0, track_imei: l.track_imei}, l));
+    })();
+    renumber();
+})();
+</script>
+@endpush
+@endsection

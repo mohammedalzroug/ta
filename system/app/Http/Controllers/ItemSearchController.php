@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Item;
+use App\Models\StockBalance;
+use App\Models\Warehouse;
+use App\Support\Money;
+use Illuminate\Http\Request;
+
+/** بحث الأصناف لشاشات المستندات: بالاسم أو الكود أو الباركود، مع الرصيد في المستودع المختار */
+class ItemSearchController extends Controller
+{
+    public function __invoke(Request $request)
+    {
+        $user = $request->user();
+        $wh = $request->query('warehouse_id') ? Warehouse::allowedFor($user)->find($request->query('warehouse_id')) : null;
+        $q = Item::query()->where('is_active', true);
+
+        if ($ids = $request->query('ids')) {
+            $q->whereIn('id', array_filter(array_map('intval', explode(',', $ids))));
+        } elseif ($cat = $request->query('category_id')) {
+            $q->where('category_id', $cat);
+        } else {
+            $term = trim((string) $request->query('q'));
+            if ($term === '') {
+                return response()->json([]);
+            }
+            // تطابق تام للباركود أو الكود أولاً (قارئ الباركود)
+            $exact = (clone $q)->where(fn ($w) => $w->where('barcode', $term)->orWhere('code', $term))->first();
+            if ($exact) {
+                $q->whereKey($exact->id);
+            } else {
+                $q->search($term);
+            }
+        }
+        $items = $q->orderBy('name')->limit($request->query('category_id') || $request->query('ids') ? 500 : 20)->get();
+
+        $balances = $wh ? StockBalance::where('warehouse_id', $wh->id)->whereIn('item_id', $items->pluck('id'))->get()->keyBy('item_id') : collect();
+        $showCost = $user->can('inventory.costs');
+
+        return response()->json($items->map(function (Item $i) use ($balances, $showCost) {
+            $b = $balances->get($i->id);
+            $qty = $b?->qty ?? 0;
+
+            return [
+                'id' => $i->id,
+                'code' => $i->code,
+                'name' => $i->name,
+                'barcode' => $i->barcode,
+                'unit' => $i->unit,
+                'track_imei' => $i->track_imei,
+                'image' => $i->imageUrl(),
+                'qty' => $qty,
+                'unit_cost' => $showCost ? ($qty > 0 ? Money::fromMinor((int) round(Money::toMinor($b->avg_value) / $qty)) : ($i->last_cost ?? '0.000')) : null,
+                'sale_price' => $i->sale_price,
+            ];
+        })->values());
+    }
+}

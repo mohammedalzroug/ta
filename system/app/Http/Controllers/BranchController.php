@@ -27,12 +27,13 @@ class BranchController extends Controller
         $branch = DB::transaction(function () use ($data, $accounts) {
             $branch = Branch::create($data);
             $accounts->ensureBranchAccounts($branch);
+            \App\Models\Warehouse::ensureDefaultFor($branch);
             AuditLog::record('branch.create', "إضافة الفرع {$branch->name}", $branch);
 
             return $branch;
         });
 
-        return redirect()->route('branches.index')->with('success', "تمت إضافة الفرع {$branch->name} وإنشاء صندوقه ومخزونه في دليل الحسابات.");
+        return redirect()->route('branches.index')->with('success', "تمت إضافة الفرع {$branch->name} وإنشاء صندوقه ومخزونه في دليل الحسابات ومستودعه الافتراضي.");
     }
 
     public function edit(Branch $branch)

@@ -30,6 +30,16 @@ class Permission extends Model
                 'journal.create' => 'إنشاء قيد يدوي',
                 'journal.reverse' => 'عكس القيود',
             ],
+            'المخزون' => [
+                'inventory.view' => 'عرض الأصناف والأرصدة',
+                'inventory.costs' => 'رؤية تكلفة الأصناف وقيمة المخزون',
+                'items.manage' => 'إضافة وتعديل الأصناف والأقسام',
+                'warehouses.manage' => 'إدارة المستودعات',
+                'stock.opening' => 'إدخال أرصدة افتتاحية للمخزون',
+                'stock.adjust' => 'تسوية المخزون (الجرد)',
+                'stock.transfer' => 'نقل بضاعة بين المستودعات',
+                'reports.stock' => 'تقرير المخزون وكرت الصنف',
+            ],
             'التقارير' => [
                 'reports.ledger' => 'دفتر الأستاذ',
                 'reports.trial_balance' => 'ميزان المراجعة',

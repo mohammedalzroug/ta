@@ -16,7 +16,8 @@
     <div class="row g-2 small">
         <div class="col-6 col-md-3"><span class="text-muted">التاريخ:</span> <b class="num">{{ $entry->entry_date->format('Y-m-d') }}</b></div>
         <div class="col-6 col-md-3"><span class="text-muted">الفرع:</span> <b>{{ $entry->branch?->name ?? '—' }}</b></div>
-        <div class="col-6 col-md-3"><span class="text-muted">النوع:</span> <b>{{ $entry->sourceLabel() }}</b></div>
+        <div class="col-6 col-md-3"><span class="text-muted">النوع:</span> <b>{{ $entry->sourceLabel() }}</b>
+            @if ($entry->sourceUrl())<a href="{{ $entry->sourceUrl() }}" class="ms-1"><i class="bi bi-box-arrow-up-left"></i> المستند</a>@endif</div>
         <div class="col-6 col-md-3"><span class="text-muted">السنة المالية:</span> <b>{{ $entry->fiscalYear->name }}</b></div>
         <div class="col-12"><span class="text-muted">البيان:</span> <b>{{ $entry->description }}</b></div>
         @if ($entry->reference)<div class="col-12"><span class="text-muted">المرجع:</span> {{ $entry->reference }}</div>@endif

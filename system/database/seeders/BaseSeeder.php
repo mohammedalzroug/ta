@@ -28,8 +28,10 @@ class BaseSeeder extends Seeder
             'accountant' => ['محاسب', [
                 'branches.all', 'rates.manage', 'audit.view', 'accounts.view', 'accounts.manage',
                 'journal.view', 'journal.create', 'journal.reverse', 'reports.ledger', 'reports.trial_balance',
+                'inventory.view', 'inventory.costs', 'items.manage', 'warehouses.manage', 'stock.opening', 'stock.adjust',
+                'stock.transfer', 'reports.stock',
             ]],
-            'cashier' => ['كاشير', []],
+            'cashier' => ['كاشير', ['inventory.view']],
             'wholesale' => ['بائع جملة', []],
             'technician' => ['فني صيانة', []],
         ];

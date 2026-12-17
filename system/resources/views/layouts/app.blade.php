@@ -51,12 +51,22 @@
                     ['journal.index', 'bi-journal-text', 'دفتر اليومية', 'journal.view', 'journal.index|journal.show'],
                     ['accounts.index', 'bi-diagram-3', 'دليل الحسابات', 'accounts.view', 'accounts.*'],
                 ]],
+                ['المخزون', [
+                    ['items.index', 'bi-box-seam', 'الأصناف', 'inventory.view', 'items.*'],
+                    ['categories.index', 'bi-tags', 'الأقسام', 'items.manage', 'categories.*'],
+                    ['stock-docs.create', 'bi-arrow-left-right', 'نقل بضاعة', 'stock.transfer', 'stock-docs.create:transfer', ['type' => 'transfer']],
+                    ['stock-docs.create', 'bi-clipboard-check', 'تسوية جرد', 'stock.adjust', 'stock-docs.create:adjustment', ['type' => 'adjustment']],
+                    ['stock-docs.create', 'bi-box-arrow-in-down', 'أرصدة افتتاحية', 'stock.opening', 'stock-docs.create:opening', ['type' => 'opening']],
+                    ['stock-docs.index', 'bi-files', 'مستندات المخزون', 'inventory.view', 'stock-docs.index|stock-docs.show'],
+                    ['reports.stock', 'bi-clipboard-data', 'تقرير المخزون', 'reports.stock', 'reports.stock'],
+                ]],
                 ['التقارير', [
                     ['reports.ledger', 'bi-book', 'دفتر الأستاذ', 'reports.ledger', 'reports.ledger'],
                     ['reports.trial-balance', 'bi-scale', 'ميزان المراجعة', 'reports.trial_balance', 'reports.trial-balance'],
                 ]],
                 ['الإعدادات', [
                     ['rates.index', 'bi-currency-exchange', 'أسعار الصرف', 'rates.manage', 'rates.*'],
+                    ['warehouses.index', 'bi-buildings', 'المستودعات', 'warehouses.manage', 'warehouses.*'],
                     ['branches.index', 'bi-shop', 'الفروع', 'branches.manage', 'branches.*'],
                     ['users.index', 'bi-people', 'المستخدمون', 'users.manage', 'users.*'],
                     ['roles.index', 'bi-shield-lock', 'الأدوار والصلاحيات', 'roles.manage', 'roles.*'],
@@ -70,8 +80,14 @@
             @if ($visible)
                 @if ($title)<div class="menu-title">{{ $title }}</div>@endif
                 <nav class="nav flex-column gap-1">
-                    @foreach ($visible as [$route, $icon, $label, $perm, $pattern])
-                        <a class="nav-link {{ request()->routeIs(...explode('|', $pattern)) ? 'active' : '' }}" href="{{ route($route) }}">
+                    @foreach ($visible as $mi)
+                        @php
+                            [$route, $icon, $label, $perm, $pattern] = $mi;
+                            $params = $mi[5] ?? [];
+                            [$pat, $typeParam] = array_pad(explode(':', $pattern), 2, null);
+                            $active = request()->routeIs(...explode('|', $pat)) && (! $typeParam || request()->route('type') === $typeParam);
+                        @endphp
+                        <a class="nav-link {{ $active ? 'active' : '' }}" href="{{ route($route, $params) }}">
                             <i class="bi {{ $icon }}"></i> {{ $label }}
                         </a>
                     @endforeach

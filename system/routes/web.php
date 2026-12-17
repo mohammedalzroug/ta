@@ -6,6 +6,12 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExchangeRateController;
+use App\Http\Controllers\ItemCategoryController;
+use App\Http\Controllers\ItemController;
+use App\Http\Controllers\ItemSearchController;
+use App\Http\Controllers\StockDocumentController;
+use App\Http\Controllers\StockReportController;
+use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\JournalEntryController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
@@ -55,4 +61,21 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
 
     Route::get('/audit', [AuditLogController::class, 'index'])->name('audit.index')->middleware('can:audit.view');
+
+    // المخزون
+    Route::get('/items/search', ItemSearchController::class)->name('items.search')->middleware('can:inventory.view');
+    Route::get('/items', [ItemController::class, 'index'])->name('items.index')->middleware('can:inventory.view');
+    Route::resource('items', ItemController::class)->except(['index', 'show'])->middleware('can:items.manage');
+    Route::get('/items/{item}', [ItemController::class, 'show'])->name('items.show')->middleware('can:inventory.view');
+    Route::middleware('can:items.manage')->group(function () {
+        Route::get('/categories', [ItemCategoryController::class, 'index'])->name('categories.index');
+        Route::post('/categories', [ItemCategoryController::class, 'store'])->name('categories.store');
+        Route::put('/categories/{category}', [ItemCategoryController::class, 'update'])->name('categories.update');
+    });
+    Route::resource('warehouses', WarehouseController::class)->except(['show', 'destroy'])->middleware('can:warehouses.manage');
+    Route::get('/stock-docs', [StockDocumentController::class, 'index'])->name('stock-docs.index')->middleware('can:inventory.view');
+    Route::get('/stock-docs/new/{type}', [StockDocumentController::class, 'create'])->name('stock-docs.create');
+    Route::post('/stock-docs/new/{type}', [StockDocumentController::class, 'store'])->name('stock-docs.store');
+    Route::get('/stock-docs/{doc}', [StockDocumentController::class, 'show'])->name('stock-docs.show')->middleware('can:inventory.view');
+    Route::get('/reports/stock', StockReportController::class)->name('reports.stock')->middleware('can:reports.stock');
 });

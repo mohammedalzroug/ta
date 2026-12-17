@@ -52,6 +52,7 @@ class ChartOfAccountsSeeder extends Seeder
                 ['3102', 'جاري المالك', 'owner_current', false],
                 ['3103', 'أرباح مرحلة', 'retained_earnings', false],
                 ['3104', 'أرباح وخسائر العام', 'current_year_pl', false, ['allow_manual' => false]],
+                ['3105', 'الأرصدة الافتتاحية', 'opening_balances', false],
             ]],
             ['4', 'الإيرادات', 'revenues', true, ['type' => 'revenue'], [
                 ['41', 'إيرادات المبيعات', 'sales_revenues', true, [], [

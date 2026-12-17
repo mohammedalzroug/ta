@@ -13,7 +13,18 @@ class JournalEntry extends Model
         'manual' => 'قيد يدوي',
         'reversal' => 'قيد عكسي',
         'opening' => 'أرصدة افتتاحية',
+        'stock_opening' => 'أرصدة افتتاحية للمخزون',
+        'stock_adjustment' => 'تسوية مخزون',
+        'stock_transfer' => 'نقل بضاعة',
     ];
+
+    /** رابط المستند الذي ولّد القيد (فاتورة، مستند مخزون...) */
+    public function sourceUrl(): ?string
+    {
+        return str_starts_with($this->source_type, 'stock_') && $this->source_id
+            ? route('stock-docs.show', $this->source_id)
+            : null;
+    }
 
     protected $fillable = [
         'number', 'entry_date', 'fiscal_year_id', 'branch_id', 'description', 'reference',
