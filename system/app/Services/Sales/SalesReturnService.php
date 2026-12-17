@@ -133,6 +133,7 @@ class SalesReturnService
                 'warehouse_id' => $wh->id, 'branch_id' => $wh->branch_id, 'refund_type' => $refund, 'refund_account_id' => $refundAccount?->id,
                 'currency_code' => $currency, 'fx_rate' => $rate, 'total' => Money::fromMinor($total), 'total_base' => Money::fromMinor($base),
                 'cost_total' => Money::fromMinor($cost), 'notes' => $data['notes'] ?? null, 'created_by' => $user->id,
+                'shift_id' => \App\Models\Shift::openFor($user)?->id,
             ]);
             foreach ($lines as $l) {
                 $ret->lines()->create([

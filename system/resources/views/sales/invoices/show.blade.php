@@ -30,7 +30,7 @@
         <div class="col-6 col-md-3"><span class="text-muted">التاريخ:</span> <b class="num">{{ $inv->invoice_date->format('Y-m-d') }}</b></div>
         <div class="col-6 col-md-3"><span class="text-muted">الزبون:</span> @if ($inv->customer)<a href="{{ route('customers.show', $inv->customer) }}"><b>{{ $inv->customer->name }}</b></a>@else<b>{{ $inv->partyName() }}</b> <span class="num">{{ $inv->customer_phone }}</span>@endif</div>
         <div class="col-6 col-md-3"><span class="text-muted">المستودع:</span> {{ $inv->warehouse->name }}</div>
-        <div class="col-6 col-md-3"><span class="text-muted">البائع:</span> {{ $inv->seller?->name }}</div>
+        <div class="col-6 col-md-3"><span class="text-muted">البائع:</span> {{ $inv->seller?->name }}@if ($inv->shift) · <span class="num">{{ $inv->shift->number }}</span>@endif</div>
         @if ($inv->due_date)<div class="col-6 col-md-3"><span class="text-muted">استحقاق الآجل:</span> <b class="num">{{ $inv->due_date->format('Y-m-d') }}</b></div>@endif
         @if ($inv->notes)<div class="col-12"><span class="text-muted">ملاحظات:</span> {{ $inv->notes }}</div>@endif
         @if ($inv->journalEntry)<div class="col-12"><span class="text-muted">القيد:</span> @can('journal.view')<a href="{{ route('journal.show', $inv->journalEntry) }}" class="num">{{ $inv->journalEntry->number }}</a>@else<span class="num">{{ $inv->journalEntry->number }}</span>@endcan</div>@endif
@@ -48,6 +48,13 @@
             <td class="num">{{ $l->qty }}</td><td class="num">{{ amount($l->unit_price, $d) }}</td><td class="num">{{ amount($l->line_total, $d) }}</td>
             @if ($showCost)<td class="num d-none d-md-table-cell">{{ amount($l->cost_total) }}</td>
                 <td class="num d-none d-md-table-cell">{{ amount(\App\Support\Money::fromMinor(\App\Support\Money::toMinor($l->line_base) - \App\Support\Money::toMinor($l->cost_total))) }}</td>@endif</tr>
+    @endforeach
+    @foreach ($inv->services as $sv)
+        <tr><td><i class="bi bi-tools text-brand"></i> {{ $sv->description }} <span class="badge text-bg-light border">{{ $sv->typeLabel() }}</span>
+                @if ($sv->employee)<div class="small text-muted">الفني: {{ $sv->employee->name }}@if ((float) $sv->share_amount > 0) — نصيبه <span class="num">{{ amount($sv->share_amount) }}</span> ({{ (float) $sv->share_rate }}%)@endif</div>@endif</td>
+            <td class="num">1</td><td class="num">{{ amount($sv->amount, $d) }}</td><td class="num">{{ amount($sv->amount, $d) }}</td>
+            @if ($showCost)<td class="num d-none d-md-table-cell">{{ amount($sv->share_amount) }}</td>
+                <td class="num d-none d-md-table-cell">{{ amount(\App\Support\Money::fromMinor(\App\Support\Money::toMinor($sv->net_total) - \App\Support\Money::toMinor($sv->share_amount))) }}</td>@endif</tr>
     @endforeach
     <tr class="row-total"><td>المجموع</td><td class="num">{{ $inv->totalQty() }}</td><td></td><td class="num">{{ amount($inv->subtotal, $d) }}</td>
         @if ($showCost)<td class="num d-none d-md-table-cell">{{ amount($inv->cost_total) }}</td><td class="num d-none d-md-table-cell">{{ amount(\App\Support\Money::fromMinor(\App\Support\Money::toMinor($inv->total_base) - \App\Support\Money::toMinor($inv->cost_total))) }}</td>@endif</tr>

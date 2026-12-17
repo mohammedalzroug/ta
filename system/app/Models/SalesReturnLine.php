@@ -17,4 +17,9 @@ class SalesReturnLine extends Model
     {
         return $this->belongsTo(Item::class);
     }
+
+    public function salesReturn(): BelongsTo
+    {
+        return $this->belongsTo(SalesReturn::class);
+    }
 }

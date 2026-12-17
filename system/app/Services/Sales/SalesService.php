@@ -6,15 +6,18 @@ use App\Exceptions\AccountingException;
 use App\Models\Account;
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\Employee;
 use App\Models\ExchangeRate;
 use App\Models\Item;
 use App\Models\SalesInvoice;
+use App\Models\SalesInvoiceService;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\Accounting\JournalService;
 use App\Services\Inventory\InventoryService;
 use App\Services\NumberSequence;
 use App\Services\Purchasing\TreasuryService;
+use App\Services\Staff\ShiftService;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -26,12 +29,13 @@ use Illuminate\Support\Facades\DB;
  */
 class SalesService
 {
-    public function __construct(private JournalService $journal, private InventoryService $inventory, private TreasuryService $treasury, private CustomerService $customers) {}
+    public function __construct(private JournalService $journal, private InventoryService $inventory, private TreasuryService $treasury, private CustomerService $customers, private ShiftService $shifts) {}
 
     /**
      * @param array{invoice_date?:string, warehouse_id:int, customer_id?:int|null, customer_name?:string|null, customer_phone?:string|null,
      *   currency_code?:string, fx_rate?:mixed, discount?:mixed, due_date?:string|null, notes?:string|null,
      *   lines:list<array{item_id:int, qty:mixed, unit_price?:mixed, imei?:string|null}>,
+     *   services?:list<array{type:string, description?:string, amount:mixed, employee_id?:int|null}>,
      *   payments:list<array{method:string, amount:mixed, account_id?:int|null, reference?:string|null}>} $data
      */
     public function post(string $kind, array $data, User $user): SalesInvoice
@@ -79,10 +83,39 @@ class SalesService
             }
             $lines[] = ['item' => $item, 'qty' => (int) $q, 'unit' => $price, 'total' => $price * (int) $q, 'imei' => ($l['imei'] ?? null) ?: null];
         }
-        if (! $lines) {
-            throw new AccountingException('أضف صنفاً واحداً على الأقل.');
+        // الخدمات: تركيب، صيانة بدون قطع، برمجة — بالدينار فقط
+        $services = [];
+        foreach ($data['services'] ?? [] as $sv) {
+            $amount = Money::toMinor(($sv['amount'] ?? 0) ?: 0);
+            $desc = trim((string) ($sv['description'] ?? ''));
+            if ($amount === 0 && $desc === '') {
+                continue;
+            }
+            $type = $sv['type'] ?? '';
+            if (! isset(SalesInvoiceService::TYPES[$type])) {
+                throw new AccountingException('نوع خدمة غير معروف.');
+            }
+            if ($usd) {
+                throw new AccountingException('الخدمات تُباع بالدينار فقط.');
+            }
+            if ($amount <= 0) {
+                throw new AccountingException('أدخل قيمة الخدمة «'.($desc ?: SalesInvoiceService::TYPES[$type][0]).'».');
+            }
+            $tech = null;
+            if (! empty($sv['employee_id'])) {
+                $tech = Employee::technicians()->find($sv['employee_id']) ?? throw new AccountingException('الفني غير موجود أو موقوف.');
+            }
+            if (SalesInvoiceService::TYPES[$type][2] && ! $tech && Employee::technicians()->exists()) {
+                throw new AccountingException('اختر الفني الذي نفّذ خدمة «'.($desc ?: SalesInvoiceService::TYPES[$type][0]).'».');
+            }
+            $services[] = ['type' => $type, 'description' => $desc ?: SalesInvoiceService::TYPES[$type][0], 'total' => $amount, 'tech' => $tech,
+                'rate' => $tech && SalesInvoiceService::TYPES[$type][2] ? (string) $tech->technician_rate : '0'];
         }
-        $subtotal = array_sum(array_column($lines, 'total'));
+        if (! $lines && ! $services) {
+            throw new AccountingException('أضف صنفاً أو خدمة واحدة على الأقل.');
+        }
+        $itemsSubtotal = array_sum(array_column($lines, 'total'));
+        $subtotal = $itemsSubtotal + array_sum(array_column($services, 'total'));
         $discount = Money::toMinor($data['discount'] ?? 0);
         if ($discount !== 0 && ! $canPrice) {
             throw new AccountingException('الخصم يحتاج صلاحية تعديل الأسعار والخصم.');
@@ -98,18 +131,28 @@ class SalesService
         $totalBase = $toBase($total);
         $discountBase = $toBase($discount);
 
-        // توزيع الخصم على الأسطر حسب قيمتها (للمرتجعات وتقرير الربح)
+        // توزيع الخصم على الأسطر والخدمات حسب قيمتها (للمرتجعات وتقرير الربح ونسبة الفني)
         $left = $discount;
         $baseLeft = $totalBase;
-        foreach ($lines as $i => &$l) {
-            $last = $i === array_key_last($lines);
-            $share = $last ? $left : (int) round($discount * $l['total'] / $subtotal);
+        $alloc = function (array &$row, bool $last) use (&$left, &$baseLeft, $discount, $subtotal, $toBase) {
+            $share = $last ? $left : (int) round($discount * $row['total'] / $subtotal);
             $left -= $share;
-            $l['net'] = $l['total'] - $share;
-            $l['base'] = $last ? $baseLeft : $toBase($l['net']);
-            $baseLeft -= $l['base'];
+            $row['net'] = $row['total'] - $share;
+            $row['base'] = $last ? $baseLeft : $toBase($row['net']);
+            $baseLeft -= $row['base'];
+        };
+        foreach ($lines as $i => &$l) {
+            $alloc($l, ! $services && $i === array_key_last($lines));
         }
         unset($l);
+        foreach ($services as $i => &$sv) {
+            $alloc($sv, $i === array_key_last($services));
+        }
+        unset($sv);
+        foreach ($services as &$sv) {
+            $sv['share'] = (int) round($sv['net'] * (float) $sv['rate'] / 100);
+        }
+        unset($sv);
 
         // الدفعات
         $payments = [];
@@ -156,7 +199,8 @@ class SalesService
         }
         unset($p);
 
-        return DB::transaction(function () use ($kind, $data, $date, $year, $wh, $currency, $usd, $rate, $customer, $lines, $subtotal, $discount, $total, $totalBase, $discountBase, $payments, $credit, $user) {
+        return DB::transaction(function () use ($kind, $data, $date, $year, $wh, $currency, $usd, $rate, $customer, $lines, $services, $subtotal, $discount, $total, $totalBase, $discountBase, $payments, $credit, $user) {
+            $shift = $this->shifts->ensureOpen($user, $wh->branch_id);
             $due = $credit > 0 ? (($data['due_date'] ?? null) ?: Carbon::parse($date)->addDays($customer->payment_days)->toDateString()) : null;
             $inv = SalesInvoice::create([
                 'number' => sprintf('%s-%s-%05d', SalesInvoice::KINDS[$kind][1], $year->start_date->format('Y'), NumberSequence::next("sale.{$kind}.{$year->id}")),
@@ -166,8 +210,12 @@ class SalesService
                 'currency_code' => $currency, 'fx_rate' => $rate, 'warehouse_id' => $wh->id, 'branch_id' => $wh->branch_id,
                 'subtotal' => Money::fromMinor($subtotal), 'discount' => Money::fromMinor($discount), 'total' => Money::fromMinor($total),
                 'total_base' => Money::fromMinor($totalBase), 'credit_amount' => Money::fromMinor($credit),
-                'seller_id' => $user->id, 'notes' => $data['notes'] ?? null, 'created_by' => $user->id,
+                'seller_id' => $user->id, 'notes' => $data['notes'] ?? null, 'created_by' => $user->id, 'shift_id' => $shift->id,
             ]);
+            foreach ($services as $sv) {
+                $inv->services()->create(['service_type' => $sv['type'], 'description' => $sv['description'], 'amount' => Money::fromMinor($sv['total']),
+                    'net_total' => Money::fromMinor($sv['net']), 'employee_id' => $sv['tech']?->id, 'share_rate' => $sv['rate'], 'share_amount' => Money::fromMinor($sv['share'])]);
+            }
 
             $cost = 0;
             foreach ($lines as $l) {
@@ -197,7 +245,22 @@ class SalesService
             if ($discountBase > 0) {
                 $journal[] = ['account' => 'sales_discount', 'debit' => Money::fromMinor($discountBase)];
             }
-            $journal[] = ['account' => $kind === 'wholesale' ? 'sales_wholesale' : 'sales_retail', 'credit' => Money::fromMinor($totalBase + $discountBase)];
+            // الإيراد بالإجمالي قبل الخصم: الأصناف إلى المبيعات، والخدمات إلى حساب إيرادها
+            $servicesGross = 0;
+            foreach ($services as $sv) {
+                $servicesGross += $sv['total'];
+                $journal[] = ['account' => SalesInvoiceService::TYPES[$sv['type']][1], 'credit' => Money::fromMinor($sv['total']), 'memo' => $sv['description']];
+            }
+            if ($totalBase + $discountBase - $servicesGross > 0) {
+                $journal[] = ['account' => $kind === 'wholesale' ? 'sales_wholesale' : 'sales_retail', 'credit' => Money::fromMinor($totalBase + $discountBase - $servicesGross)];
+            }
+            // نصيب الفني: مصروف أجور فنيين / مستحقات الفني (تُصرف مع المرتب)
+            foreach ($services as $sv) {
+                if ($sv['share'] > 0) {
+                    $journal[] = ['account' => 'exp_technicians', 'debit' => Money::fromMinor($sv['share']), 'memo' => "نصيب {$sv['tech']->name} — {$sv['description']}"];
+                    $journal[] = ['account_id' => $sv['tech']->payable_account_id, 'credit' => Money::fromMinor($sv['share']), 'memo' => "نصيب الفني — {$sv['description']}"];
+                }
+            }
             if ($cost > 0) {
                 $journal[] = ['account' => 'cogs', 'debit' => Money::fromMinor($cost)];
                 $journal[] = ['account' => "inventory.branch.{$wh->branch_id}", 'credit' => Money::fromMinor($cost)];
@@ -210,7 +273,7 @@ class SalesService
             $inv->update(['cost_total' => Money::fromMinor($cost), 'journal_entry_id' => $entry->id]);
             AuditLog::record('sale.post', "{$inv->kindLabel()} {$inv->number}", $inv, ['total' => $inv->total, 'currency' => $currency]);
 
-            return $inv->load('lines.item', 'payments');
+            return $inv->load('lines.item', 'payments', 'services');
         });
     }
 

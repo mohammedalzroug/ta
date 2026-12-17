@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\Employee;
+use App\Models\Shift;
 use App\Models\ExchangeRate;
 use App\Models\Item;
 use App\Models\SalesInvoice;
@@ -24,7 +26,9 @@ class SalesController extends Controller
         $shiftOnly = ! $user->can('sales.view');
         abort_if($shiftOnly && ! $user->can('sales.review_shift'), 403);
         $invoices = SalesInvoice::with(['customer', 'payments', 'seller'])->allowedFor($user)
-            ->when($shiftOnly, fn ($q) => $q->where('created_by', $user->id)->whereDate('invoice_date', now()->toDateString()))
+            ->when($shiftOnly, fn ($q) => ($shift = Shift::openFor($user))
+                ? $q->where('shift_id', $shift->id)
+                : $q->where('created_by', $user->id)->whereDate('invoice_date', now()->toDateString()))
             ->when($request->query('kind'), fn ($q, $v) => $q->where('kind', $v))
             ->when($request->query('customer_id'), fn ($q, $v) => $q->where('customer_id', $v))
             ->when($request->query('date'), fn ($q, $v) => $q->whereDate('invoice_date', $v))
@@ -65,6 +69,8 @@ class SalesController extends Controller
             'copy' => $copy,
             'oldLines' => $old->map(fn ($l) => isset($items[$l['item_id'] ?? 0]) ? $l + ['item' => $this->itemJson($items[$l['item_id']])] : null)->filter()->values(),
             'last' => session('last_invoice') ? SalesInvoice::find(session('last_invoice')) : null,
+            'technicians' => $user->can('sales.services') ? Employee::technicians()->when($user->allowedBranchIds(), fn ($q, $ids) => $q->where(fn ($w) => $w->whereNull('branch_id')->orWhereIn('branch_id', $ids)))->orderBy('name')->get(['id', 'name', 'technician_rate']) : collect(),
+            'shift' => Shift::openFor($user),
         ]);
     }
 
@@ -82,8 +88,13 @@ class SalesController extends Controller
             'discount' => 'nullable|string|max:30',
             'due_date' => 'nullable|date',
             'notes' => 'nullable|string|max:500',
-            'lines' => 'required|array|min:1',
-            'lines.*.item_id' => 'required|integer',
+            'lines' => 'nullable|array',
+            'lines.*.item_id' => 'nullable|integer',
+            'services' => 'nullable|array',
+            'services.*.type' => 'nullable|in:installation,maintenance,software',
+            'services.*.description' => 'nullable|string|max:200',
+            'services.*.amount' => 'nullable|string|max:30',
+            'services.*.employee_id' => 'nullable|integer',
             'lines.*.qty' => 'nullable',
             'lines.*.unit_price' => 'nullable|string|max:30',
             'lines.*.imei' => 'nullable|string|max:1000',
@@ -93,6 +104,8 @@ class SalesController extends Controller
             'payments.*.account_id' => 'nullable|integer',
             'payments.*.reference' => 'nullable|string|max:60',
         ]);
+        $data['services'] = array_values(array_filter($data['services'] ?? [], fn ($sv) => ($sv['amount'] ?? '') !== '' || ($sv['description'] ?? '') !== ''));
+        abort_if($data['services'] && ! $request->user()->can('sales.services'), 403);
         $inv = $service->post($kind, $data, $request->user());
 
         if ($kind === 'pos') {
@@ -106,7 +119,7 @@ class SalesController extends Controller
     {
         $this->authorizeView($sale);
 
-        return view('sales.invoices.show', ['inv' => $sale->load(['lines.item', 'payments.account', 'customer', 'warehouse.branch', 'seller', 'journalEntry', 'returns.lines'])]);
+        return view('sales.invoices.show', ['inv' => $sale->load(['lines.item', 'payments.account', 'customer', 'warehouse.branch', 'seller', 'journalEntry', 'returns.lines', 'services.employee', 'shift'])]);
     }
 
     /** إيصال حراري 80 ملم */
@@ -114,7 +127,7 @@ class SalesController extends Controller
     {
         $this->authorizeView($sale);
 
-        return view('sales.invoices.receipt', ['inv' => $sale->load(['lines.item', 'payments', 'customer', 'branch', 'seller']),
+        return view('sales.invoices.receipt', ['inv' => $sale->load(['lines.item', 'payments', 'customer', 'branch', 'seller', 'services']),
             'company' => Setting::get('company_name', 'محل الهواتف'), 'phone' => Setting::get('company_phone')]);
     }
 
@@ -155,7 +168,7 @@ class SalesController extends Controller
     {
         $user = auth()->user();
         abort_unless($user->can('sales.view')
-            || ($inv->created_by === $user->id && $inv->created_at?->isToday()), 403);
+            || ($inv->created_by === $user->id && ($inv->created_at?->isToday() || ($inv->shift_id && $inv->shift_id === Shift::openFor($user)?->id))), 403);
         $this->authorizeBranch($inv);
     }
 

@@ -55,7 +55,7 @@ class CustomerReceiptService
                 'receipt_date' => $date, 'customer_id' => $customer->id, 'account_id' => $account->id, 'currency_code' => $customer->currency_code,
                 'amount' => Money::fromMinor($amount), 'fx_rate' => $rate, 'received_base' => Money::fromMinor($receivedBase),
                 'customer_base' => Money::fromMinor($customerBase), 'fx_diff' => Money::fromMinor($diff),
-                'branch_id' => $account->branch_id ?? $user->branch_id, 'notes' => $data['notes'] ?? null, 'created_by' => $user->id,
+                'branch_id' => $account->branch_id ?? $user->branch_id, 'notes' => $data['notes'] ?? null, 'created_by' => $user->id, 'shift_id' => \App\Models\Shift::openFor($user)?->id,
             ]);
             $fx = fn ($base) => $usd ? ['fx_rate' => TreasuryService::rateOf($base, $amount)] : [];
             $lines = [

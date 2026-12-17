@@ -38,15 +38,19 @@ class BaseSeeder extends Seeder
                 'supplier_payments.create', 'currency.exchange', 'reports.purchases',
                 'customers.view', 'customers.manage', 'sales.view', 'sales.review_shift', 'sales.pos', 'sales.wholesale', 'sales.price_edit',
                 'sales.credit_override', 'sales.return', 'customer_receipts.create', 'reports.sales',
+                'sales.services', 'shifts.close', 'shifts.manage', 'employees.view', 'employees.manage', 'reports.staff',
+                'vouchers.view', 'vouchers.payment', 'vouchers.receipt', 'vouchers.transfer', 'reports.expenses',
+                'payroll.advances', 'payroll.manage', 'payroll.pay', 'reports.payroll', 'fx.revalue', 'reports.financial', 'reports.analytics',
             ]],
             'purchaser' => ['مسؤول مشتريات', [
                 'inventory.view', 'inventory.costs', 'reports.stock', 'items.manage',
                 'suppliers.view', 'suppliers.manage', 'purchases.view', 'purchases.local', 'purchases.import', 'purchases.return', 'reports.purchases',
             ]],
             // موظف المبيعات: نقطة البيع والعملاء وديونهم فقط. مراجعة فواتير الوردية صلاحية يمنحها المدير
-            'cashier' => ['كاشير', ['customers.view', 'customers.manage', 'sales.pos']],
-            'wholesale' => ['بائع جملة', ['customers.view', 'customers.manage', 'sales.pos', 'sales.wholesale', 'sales.price_edit']],
-            'technician' => ['فني صيانة', []],
+            'cashier' => ['كاشير', ['customers.view', 'customers.manage', 'sales.pos', 'sales.services', 'shifts.close']],
+            'wholesale' => ['بائع جملة', ['customers.view', 'customers.manage', 'sales.pos', 'sales.wholesale', 'sales.price_edit', 'shifts.close']],
+            // الفني يبيع خدماته من نقطة البيع ويقفل ورديته
+            'technician' => ['فني صيانة', ['customers.view', 'sales.pos', 'sales.services', 'shifts.close']],
         ];
         foreach ($roles as $key => [$name, $perms]) {
             $role = Role::updateOrCreate(['key' => $key], ['name' => $name, 'is_system' => true]);

@@ -6,6 +6,7 @@
     $pos = $kind === 'pos';
     $canPrice = auth()->user()->can('sales.price_edit');
     $branchCash = $lydAccounts->first(fn ($a) => $a->branch_id === $defaultWarehouse?->branch_id) ?? $lydAccounts->first();
+    $canServices = auth()->user()->can('sales.services');
 @endphp
 <x-page-header :title="$pos ? 'نقطة البيع' : $label">
     <button type="button" class="btn btn-outline-danger btn-sm" id="clear-cart" title="إلغاء الفاتورة"><i class="bi bi-trash3"></i><span class="d-none d-lg-inline"> إلغاء</span></button>
@@ -14,6 +15,8 @@
         <span class="position-absolute top-0 start-0 translate-middle badge rounded-pill text-bg-warning d-none" id="held-count">0</span></button>
     @if ($recent !== null)<button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="offcanvas" data-bs-target="#recentBox" title="فواتيري اليوم"><i class="bi bi-clock-history"></i><span class="d-none d-lg-inline"> فواتيري اليوم</span></button>@endif
     @can('sales.return')<a href="{{ route('sales-returns.create') }}" class="btn btn-outline-secondary btn-sm" title="مرتجع"><i class="bi bi-arrow-return-right"></i><span class="d-none d-lg-inline"> مرتجع</span></a>@endcan
+    @if ($canServices)<button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#svcModal" title="إضافة خدمة"><i class="bi bi-tools"></i><span class="d-none d-lg-inline"> خدمة</span></button>@endif
+    @can('shifts.close')<a href="{{ route('shifts.current') }}" class="btn btn-outline-secondary btn-sm" title="الوردية وإقفالها"><i class="bi bi-door-closed"></i><span class="d-none d-lg-inline"> {{ $shift ? 'الوردية '.$shift->number : 'الوردية' }}</span></a>@endcan
 </x-page-header>
 @if ($last)
     <div class="alert alert-success py-2 d-flex flex-wrap gap-2 align-items-center no-print">
@@ -48,8 +51,9 @@
 
 {{-- 3) السلة --}}
 <div class="pos-cart">
+    <div id="svcs"></div>
     <div id="lines"></div>
-    <div id="empty" class="text-center text-muted py-3 small">السلة فارغة — اختر صنفاً أو امسح الباركود</div>
+    <div id="empty" class="text-center text-muted py-3 small">السلة فارغة — اختر صنفاً أو امسح الباركود{{ $canServices ? '، أو أضف خدمة' : '' }}</div>
 </div>
 
 {{-- 4) الدفع --}}
@@ -134,6 +138,16 @@
         <div class="imei-box d-none mt-1"><input class="form-control form-control-sm num" data-name="imei" placeholder="IMEI (اختياري)"></div>
     </div>
 </template>
+<template id="svctpl">
+    <div class="jline cart-line svc-line">
+        <input type="hidden" data-sname="type"><input type="hidden" data-sname="description"><input type="hidden" data-sname="amount"><input type="hidden" data-sname="employee_id">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+            <div class="flex-grow-1 lh-sm"><div class="fw-semibold"><i class="bi bi-tools text-brand"></i> <span class="svc-desc"></span></div><div class="small text-muted svc-meta"></div></div>
+            <div class="fw-bold num svc-amount"></div>
+            <button type="button" class="btn btn-sm btn-link text-danger p-0 svc-remove"><i class="bi bi-x-lg"></i></button>
+        </div>
+    </div>
+</template>
 <template id="paytpl">
     <div class="mb-1 pay-row">
         <select class="form-select form-select-sm pmethod" data-pname="method" style="max-width:120px">
@@ -183,6 +197,29 @@
 </div></div></div>
 @endcan
 
+@if ($canServices)
+<div class="modal fade" id="svcModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header"><h6 class="modal-title"><i class="bi bi-tools"></i> إضافة خدمة</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <div class="btn-group w-100 mb-2" role="group" id="svc-types">
+            @foreach (\App\Models\SalesInvoiceService::TYPES as $t => [$tl, $acc, $hasTech])
+                <input type="radio" class="btn-check" name="svc_type_pick" id="svc-{{ $t }}" value="{{ $t }}" data-tech="{{ $hasTech ? 1 : 0 }}" @checked($loop->first)>
+                <label class="btn btn-outline-primary" for="svc-{{ $t }}">{{ $tl }}</label>
+            @endforeach
+        </div>
+        <div class="mb-2"><label class="form-label">الوصف</label><input class="form-control" id="svc-desc" maxlength="200" placeholder="مثال: تركيب شاشة — تفليش — تبديل سوكت شحن"></div>
+        <div class="mb-2"><label class="form-label">القيمة (د.ل)</label><input class="form-control num" id="svc-amount" inputmode="decimal"></div>
+        <div class="mb-2" id="svc-tech-box"><label class="form-label">الفني</label>
+            <select class="form-select" id="svc-tech"><option value="">— اختر الفني —</option>
+                @foreach ($technicians as $t)<option value="{{ $t->id }}" data-rate="{{ (float) $t->technician_rate }}">{{ $t->name }} ({{ (float) $t->technician_rate }}%)</option>@endforeach
+            </select>
+            <div class="form-text" id="svc-share"></div></div>
+        <div class="small text-danger" id="svc-err"></div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-brand" id="svc-add"><i class="bi bi-plus-lg"></i> إضافة للفاتورة</button></div>
+</div></div></div>
+@endif
+
 <div class="modal fade" id="camModal" tabindex="-1"><div class="modal-dialog modal-fullscreen-sm-down"><div class="modal-content">
     <div class="modal-header"><h6 class="modal-title">مسح الباركود</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
     <div class="modal-body p-0 bg-black"><video id="camvideo" playsinline muted style="width:100%;max-height:70vh"></video></div>
@@ -191,7 +228,8 @@
 <script>
 (() => {
     const POS = @json($pos), CAN_PRICE = @json($canPrice), SEARCH = @json(route('items.search')), CUST = @json(route('customers.search'));
-    const old = @json($oldLines), oldPays = @json(old('payments', []));
+    const old = @json($oldLines), oldPays = @json(old('payments', [])), oldSvcs = @json(array_values(old('services', [])));
+    const svcBox = document.getElementById('svcs'), TECHS = @json($technicians->pluck('name', 'id')), SVC_TYPES = @json(collect(\App\Models\SalesInvoiceService::TYPES)->map(fn ($t) => $t[0]));
     const box = document.getElementById('lines'), tpl = document.getElementById('tpl'), wh = document.getElementById('wh');
     const search = document.getElementById('search'), results = document.getElementById('results'), payBox = document.getElementById('payments');
     const curSel = document.getElementById('cur');
@@ -208,8 +246,41 @@
     // ===== السلة =====
     function renumber() {
         [...box.children].forEach((el, i) => el.querySelectorAll('[data-name]').forEach(inp => inp.name = `lines[${i}][${inp.dataset.name}]`));
-        document.getElementById('empty').style.display = box.children.length ? 'none' : '';
+        [...svcBox.children].forEach((el, i) => el.querySelectorAll('[data-sname]').forEach(inp => inp.name = `services[${i}][${inp.dataset.sname}]`));
+        document.getElementById('empty').style.display = box.children.length || svcBox.children.length ? 'none' : '';
         update();
+    }
+    function addService(d) {
+        const el = document.getElementById('svctpl').content.firstElementChild.cloneNode(true);
+        for (const k of ['type', 'description', 'amount', 'employee_id']) el.querySelector(`[data-sname=${k}]`).value = d[k] ?? '';
+        el.dataset.svc = JSON.stringify(d);
+        el.querySelector('.svc-desc').textContent = d.description || SVC_TYPES[d.type];
+        el.querySelector('.svc-meta').textContent = SVC_TYPES[d.type] + (d.employee_id ? ' · الفني: ' + (TECHS[d.employee_id] || '') : '');
+        el.querySelector('.svc-amount').textContent = fmt(toNum(d.amount));
+        el.querySelector('.svc-remove').onclick = () => { el.remove(); renumber(); };
+        svcBox.append(el); renumber(); flash(el);
+    }
+    const svcData = () => [...svcBox.children].map(el => JSON.parse(el.dataset.svc));
+    if (document.getElementById('svcModal')) {
+        const typeOf = () => document.querySelector('[name=svc_type_pick]:checked');
+        const syncSvc = () => {
+            const t = typeOf(), tech = document.getElementById('svc-tech');
+            document.getElementById('svc-tech-box').classList.toggle('d-none', t.dataset.tech !== '1');
+            const rate = parseFloat(tech.selectedOptions[0]?.dataset.rate || 0), amt = toNum(document.getElementById('svc-amount').value);
+            document.getElementById('svc-share').textContent = t.dataset.tech === '1' && tech.value && amt ? `نصيب الفني ${rate}% ≈ ${fmt(amt * rate / 100)} د.ل (يُضاف لمستحقاته ويُصرف مع المرتب)` : '';
+        };
+        document.getElementById('svcModal').addEventListener('input', syncSvc);
+        document.getElementById('svcModal').addEventListener('change', syncSvc);
+        document.getElementById('svcModal').addEventListener('shown.bs.modal', () => { syncSvc(); document.getElementById('svc-desc').focus(); });
+        document.getElementById('svc-add').onclick = () => {
+            const t = typeOf(), amt = toNum(document.getElementById('svc-amount').value), tech = document.getElementById('svc-tech').value, err = document.getElementById('svc-err');
+            if (!(amt > 0)) { err.textContent = 'أدخل قيمة الخدمة.'; return; }
+            if (t.dataset.tech === '1' && !tech && Object.keys(TECHS).length) { err.textContent = 'اختر الفني.'; return; }
+            err.textContent = '';
+            addService({type: t.value, description: document.getElementById('svc-desc').value.trim(), amount: amt, employee_id: t.dataset.tech === '1' ? tech : ''});
+            document.getElementById('svc-desc').value = ''; document.getElementById('svc-amount').value = '';
+            bootstrap.Modal.getInstance(document.getElementById('svcModal')).hide();
+        };
     }
     function addItem(it, data = {}) {
         const same = [...box.children].find(el => el.querySelector('[data-name=item_id]').value == it.id);
@@ -243,6 +314,7 @@
             el.querySelector('.line-total').textContent = fmt(q * p);
             sub += q * p; qty += q;
         }
+        for (const el of svcBox.children) sub += toNum(el.querySelector('[data-sname=amount]').value);
         const disc = toNum(document.getElementById('discount')?.value);
         return {sub: round(sub), qty, disc, total: round(sub - disc)};
     }
@@ -257,7 +329,7 @@
         const credit = [...payBox.children].some(r => r.querySelector('.pmethod').value === 'credit' && toNum(r.querySelector('.pamount').value) > 0);
         const diff = round(t.total - paid);
         const st = document.getElementById('paystate');
-        let ok = box.children.length > 0 && t.total > 0 && diff === 0 && t.disc >= 0 && t.disc <= t.sub && ![...box.querySelectorAll('.qty')].some(q => !(parseInt(q.value) > 0));
+        let ok = (box.children.length > 0 || svcBox.children.length > 0) && t.total > 0 && diff === 0 && t.disc >= 0 && t.disc <= t.sub && ![...box.querySelectorAll('.qty')].some(q => !(parseInt(q.value) > 0));
         st.innerHTML = diff > 0 ? `<span class="text-danger">متبقٍ <b class="num">${fmt(diff)}</b> — أضفه لطريقة دفع</span>` : diff < 0 ? `<span class="text-danger">الدفعات تزيد عن الفاتورة بـ <b class="num">${fmt(-diff)}</b></span>` : '';
         const over = [...box.children].filter(el => el.dataset.stock !== '' && el.dataset.stock != null && (parseInt(el.querySelector('.qty').value) || 0) > parseFloat(el.dataset.stock));
         box.querySelectorAll('.jline').forEach(el => el.classList.toggle('over-stock', over.includes(el)));
@@ -407,7 +479,7 @@
         return [...box.children].map(el => ({item: JSON.parse(el.dataset.item), qty: el.querySelector('.qty').value, unit_price: el.querySelector('.price').value, imei: el.querySelector('[data-name=imei]').value}));
     }
     function resetCart() {
-        box.innerHTML = ''; payBox.innerHTML = ''; autoPay = true; addPay({method: 'cash'});
+        box.innerHTML = ''; svcBox.innerHTML = ''; payBox.innerHTML = ''; autoPay = true; addPay({method: 'cash'});
         setCustomer(null); document.getElementById('tendered').value = '';
         if (document.getElementById('discount')) document.getElementById('discount').value = '';
         renumber();
@@ -421,12 +493,12 @@
             || '<div class="p-3 text-muted small">لا توجد فواتير معلقة.</div>';
     }
     document.getElementById('hold').onclick = () => {
-        if (!box.children.length) { alert('السلة فارغة.'); return; }
+        if (!box.children.length && !svcBox.children.length) { alert('السلة فارغة.'); return; }
         const list = held();
-        list.unshift({at: new Date().toLocaleString('en-GB', {hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'}), customer, lines: cartData(), total: totals().total});
+        list.unshift({at: new Date().toLocaleString('en-GB', {hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'}), customer, lines: cartData(), services: svcData(), total: totals().total});
         saveHeld(list); resetCart();
     };
-    document.getElementById('clear-cart').onclick = () => { if (box.children.length && confirm('إلغاء الفاتورة الحالية وتفريغ السلة؟')) resetCart(); };
+    document.getElementById('clear-cart').onclick = () => { if ((box.children.length || svcBox.children.length) && confirm('إلغاء الفاتورة الحالية وتفريغ السلة؟')) resetCart(); };
     document.getElementById('held-list').addEventListener('click', e => {
         const r = e.target.closest('[data-restore]'), d = e.target.closest('[data-drop]'), list = held();
         if (d && confirm('حذف الفاتورة المعلقة؟')) { list.splice(+d.dataset.drop, 1); saveHeld(list); }
@@ -435,6 +507,7 @@
             const h = list.splice(+r.dataset.restore, 1)[0]; saveHeld(list); resetCart();
             if (h.customer) setCustomer(h.customer);
             h.lines.slice().reverse().forEach(l => addItem(l.item, {...l, force: true}));
+            (h.services || []).forEach(addService);
             bootstrap.Offcanvas.getInstance(document.getElementById('heldBox'))?.hide();
         }
     });
@@ -484,6 +557,7 @@
             const info = new Map((await fetchItems({ids: old.map(l => l.item_id).join(',')})).map(i => [i.id, i]));
             old.slice().reverse().forEach(l => addItem(info.get(+l.item_id) || l.item, {...l, force: true}));
         }
+        oldSvcs.forEach(addService);
         if (oldPays.length) { autoPay = false; oldPays.forEach(p => addPay(p)); } else addPay({method: 'cash'});
         curSel?.dispatchEvent(new Event('change'));
         renumber();

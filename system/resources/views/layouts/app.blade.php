@@ -63,6 +63,12 @@
                     ['reports.customer-aging', 'bi-hourglass-split', 'أعمار ديون العملاء', 'reports.sales', 'reports.customer-aging'],
                     ['reports.sales', 'bi-graph-up-arrow', 'تقرير المبيعات والأرباح', 'reports.sales', 'reports.sales'],
                 ]],
+                ['الموظفون والورديات', [
+                    ['shifts.current', 'bi-door-closed', 'ورديتي وإقفالها', 'shifts.close', 'shifts.current'],
+                    ['shifts.index', 'bi-clock-history', 'الورديات', 'shifts.manage', 'shifts.index|shifts.show'],
+                    ['employees.index', 'bi-person-badge', 'الموظفون والفنيون', 'employees.view', 'employees.*'],
+                    ['commission-rules.index', 'bi-percent', 'قواعد عمولة البيع', 'employees.manage', 'commission-rules.*'],
+                ]],
                 ['المخزون', [
                     ['items.index', 'bi-box-seam', 'الأصناف', 'inventory.view', 'items.*'],
                     ['categories.index', 'bi-tags', 'الأقسام', 'items.manage', 'categories.*'],

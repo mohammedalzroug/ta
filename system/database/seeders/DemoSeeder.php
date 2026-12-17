@@ -31,6 +31,7 @@ class DemoSeeder extends Seeder
         User::updateOrCreate(['username' => 'purchaser1'], ['name' => 'مشتريات الفرع الرئيسي', 'password' => '123456', 'role_id' => $role('purchaser'), 'branch_id' => $main->id]);
         User::updateOrCreate(['username' => 'wholesale1'], ['name' => 'بائع الجملة', 'password' => '123456', 'role_id' => $role('wholesale'), 'branch_id' => $main->id]);
         User::updateOrCreate(['username' => 'cashier2'], ['name' => 'كاشير الفرع الثاني', 'password' => '123456', 'role_id' => $role('cashier'), 'branch_id' => $second->id]);
+        User::updateOrCreate(['username' => 'tech1'], ['name' => 'فني الصيانة', 'password' => '123456', 'role_id' => $role('technician'), 'branch_id' => $main->id]);
 
         // أسعار صرف وهمية لآخر 30 يوماً
         for ($i = 30; $i >= 0; $i--) {
@@ -85,6 +86,7 @@ class DemoSeeder extends Seeder
         $this->seedInventory($wMain, $wSecond, $d);
         $this->seedPurchasing($admin, $main, $second, $wMain, $wSecond, $d, $rate);
         $this->seedSales($admin, $main, $second, $wMain, $wSecond, $d, $rate);
+        $this->seedStaff($admin, $main, $second, $wMain);
         Auth::logout();
     }
 
@@ -261,5 +263,47 @@ class DemoSeeder extends Seeder
         app(\App\Services\Purchasing\PurchaseReturnService::class)->post(['return_date' => $d(2), 'warehouse_id' => $wMain->id,
             'supplier_id' => \App\Models\Supplier::where('name', 'مؤسسة النور للإكسسوارات')->value('id'), 'refund_type' => 'supplier', 'notes' => 'كابلات تالفة',
             'lines' => [['item_id' => $item('P00006'), 'qty' => 5, 'unit_price' => 7.5]]], $admin);
+    }
+
+    /** المرحلة 5: الموظفون والفنيون، قاعدة عمولة، خدمات صيانة وبرمجة، وإقفال وردية */
+    private function seedStaff(User $admin, Branch $main, Branch $second, \App\Models\Warehouse $wMain): void
+    {
+        $emp = app(\App\Services\Staff\EmployeeService::class);
+        $user = fn ($u) => User::where('username', $u)->value('id');
+        $emp->create(['name' => 'علي الكاشير', 'phone' => '0911230001', 'job_title' => 'كاشير', 'branch_id' => $main->id, 'user_id' => $user('cashier1'), 'base_salary' => 1500, 'hired_at' => now()->subYear()->toDateString()]);
+        $emp->create(['name' => 'خالد الكاشير', 'phone' => '0921230002', 'job_title' => 'كاشير', 'branch_id' => $second->id, 'user_id' => $user('cashier2'), 'base_salary' => 1400]);
+        $emp->create(['name' => 'مراد بائع الجملة', 'phone' => '0911230003', 'job_title' => 'بائع جملة', 'branch_id' => $main->id, 'user_id' => $user('wholesale1'), 'base_salary' => 1800]);
+        $tech = $emp->create(['name' => 'أسامة الفني', 'phone' => '0911230004', 'job_title' => 'فني صيانة', 'branch_id' => $main->id, 'user_id' => $user('tech1'),
+            'base_salary' => 1000, 'is_technician' => true, 'technician_rate' => 40]);
+        $soft = $emp->create(['name' => 'يوسف فني البرمجة', 'phone' => '0911230005', 'job_title' => 'فني برمجة وتركيب', 'branch_id' => $main->id,
+            'base_salary' => 900, 'is_technician' => true, 'technician_rate' => 30]);
+
+        $cat = fn ($n) => \App\Models\ItemCategory::where('name', $n)->value('id');
+        \App\Models\CommissionRule::create(['name' => 'عمولة الإكسسوارات والحمايات', 'category_ids' => [$cat('كفرات وحمايات'), $cat('شواحن وكوابل'), $cat('إكسسوارات')],
+            'daily_target' => 100, 'rate' => 5, 'basis' => 'all']);
+
+        // إقفال وردية الفرع الثاني بعجز 5 دينار على الكاشير
+        $shifts = app(\App\Services\Staff\ShiftService::class);
+        $c2 = User::find($user('cashier2'));
+        if ($open = \App\Models\Shift::openFor($c2)) {
+            $expected = app(\App\Services\Purchasing\TreasuryService::class)->balance($open->cashAccount)['base'];
+            $shifts->close($open, ['counted_cash' => \App\Support\Money::fromMinor($expected - 5000), 'notes' => 'عجز بسيط'], $c2);
+        }
+
+        // خدمات اليوم: تركيب شاشة مع القطعة، تبديل منفذ شحن، تفليش
+        $sales = app(\App\Services\Sales\SalesService::class);
+        $cash = \App\Models\Account::where('system_key', "cash_lyd.branch.{$main->id}")->value('id');
+        $item = fn ($code) => \App\Models\Item::where('code', $code)->value('id');
+        $t1 = User::find($user('tech1'));
+        $today = now()->toDateString();
+        $sales->post('pos', ['invoice_date' => $today, 'warehouse_id' => $wMain->id, 'customer_name' => 'زبون صيانة', 'customer_phone' => '0917001100',
+            'lines' => [['item_id' => $item('P00012'), 'qty' => 1]], 'services' => [['type' => 'installation', 'description' => 'تركيب شاشة A15', 'amount' => 80, 'employee_id' => $tech->id]],
+            'payments' => [['method' => 'cash', 'amount' => 300, 'account_id' => $cash]]], $t1);
+        $sales->post('pos', ['invoice_date' => $today, 'warehouse_id' => $wMain->id,
+            'services' => [['type' => 'maintenance', 'description' => 'تنظيف وإصلاح منفذ الشحن', 'amount' => 50, 'employee_id' => $tech->id]],
+            'payments' => [['method' => 'cash', 'amount' => 50, 'account_id' => $cash]]], $t1);
+        $sales->post('pos', ['invoice_date' => $today, 'warehouse_id' => $wMain->id,
+            'services' => [['type' => 'software', 'description' => 'تفليش وتحديث نظام', 'amount' => 40]],
+            'payments' => [['method' => 'card', 'amount' => 40, 'reference' => '771203']]], User::find($user('cashier1')));
     }
 }

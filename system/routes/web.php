@@ -2,6 +2,9 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\CommissionRuleController;
+use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\CurrencyExchangeController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReturnController;
@@ -178,4 +181,24 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/reports/supplier-aging', [PurchaseReportController::class, 'aging'])->name('reports.supplier-aging');
         Route::get('/reports/purchases', [PurchaseReportController::class, 'purchases'])->name('reports.purchases');
     });
+    // المرحلة 5: الموظفون والورديات والعمولات
+    Route::get('/employees', [EmployeeController::class, 'index'])->name('employees.index')->middleware('can:employees.view');
+    Route::middleware('can:employees.manage')->group(function () {
+        Route::get('/employees/create', [EmployeeController::class, 'create'])->name('employees.create');
+        Route::post('/employees', [EmployeeController::class, 'store'])->name('employees.store');
+        Route::get('/employees/{employee}/edit', [EmployeeController::class, 'edit'])->name('employees.edit');
+        Route::put('/employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
+        Route::get('/commission-rules', [CommissionRuleController::class, 'index'])->name('commission-rules.index');
+        Route::post('/commission-rules', [CommissionRuleController::class, 'store'])->name('commission-rules.store');
+        Route::put('/commission-rules/{rule}', [CommissionRuleController::class, 'update'])->name('commission-rules.update');
+    });
+    Route::get('/employees/{employee}', [EmployeeController::class, 'show'])->name('employees.show')->middleware('can:employees.view');
+
+    Route::middleware('can:shifts.close')->group(function () {
+        Route::get('/shift', [ShiftController::class, 'current'])->name('shifts.current');
+        Route::post('/shift/open', [ShiftController::class, 'open'])->name('shifts.open');
+    });
+    Route::get('/shifts', [ShiftController::class, 'index'])->name('shifts.index');
+    Route::get('/shifts/{shift}', [ShiftController::class, 'show'])->name('shifts.show');
+    Route::post('/shifts/{shift}/close', [ShiftController::class, 'close'])->name('shifts.close');
 });

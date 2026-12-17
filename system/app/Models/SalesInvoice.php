@@ -15,7 +15,7 @@ class SalesInvoice extends Model
     protected $fillable = [
         'number', 'kind', 'status', 'invoice_date', 'due_date', 'customer_id', 'customer_name', 'customer_phone', 'currency_code', 'fx_rate',
         'warehouse_id', 'branch_id', 'subtotal', 'discount', 'total', 'total_base', 'credit_amount', 'cost_total', 'seller_id', 'notes',
-        'journal_entry_id', 'created_by',
+        'journal_entry_id', 'created_by', 'shift_id',
     ];
 
     protected $casts = [
@@ -26,6 +26,16 @@ class SalesInvoice extends Model
     public function lines(): HasMany
     {
         return $this->hasMany(SalesInvoiceLine::class);
+    }
+
+    public function services(): HasMany
+    {
+        return $this->hasMany(SalesInvoiceService::class);
+    }
+
+    public function shift(): BelongsTo
+    {
+        return $this->belongsTo(Shift::class);
     }
 
     public function payments(): HasMany

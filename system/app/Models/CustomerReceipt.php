@@ -9,7 +9,7 @@ class CustomerReceipt extends Model
 {
     protected $fillable = [
         'number', 'receipt_date', 'customer_id', 'account_id', 'currency_code', 'amount', 'fx_rate', 'received_base', 'customer_base', 'fx_diff',
-        'branch_id', 'notes', 'journal_entry_id', 'created_by',
+        'branch_id', 'notes', 'journal_entry_id', 'created_by', 'shift_id',
     ];
 
     protected $casts = [

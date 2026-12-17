@@ -32,6 +32,9 @@
         <tr><td class="num">{{ $l->qty }} × {{ amount($l->unit_price, $inv->isUsd() ? 2 : 3) }}</td><td class="r num">{{ amount($l->line_total, $inv->isUsd() ? 2 : 3) }}</td></tr>
         @if ($l->imei)<tr><td colspan="2" class="num" style="font-size:10px">IMEI: {{ $l->imei }}</td></tr>@endif
     @endforeach
+    @foreach ($inv->services as $sv)
+        <tr><td>{{ $sv->description }} ({{ $sv->typeLabel() }})</td><td class="r num">{{ amount($sv->amount, 3) }}</td></tr>
+    @endforeach
 </table>
 <hr>
 <table>
