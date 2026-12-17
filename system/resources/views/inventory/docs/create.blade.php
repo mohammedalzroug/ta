@@ -10,6 +10,9 @@
 @else
     <div class="alert alert-info small py-2">للبضاعة الموجودة يوم بدء العمل بالمنظومة: الكمية وتكلفة الوحدة. القيد: مدين المخزون / دائن الأرصدة الافتتاحية.</div>
 @endif
+@if ($copy)
+    <div class="alert alert-secondary small py-2"><i class="bi bi-copy"></i> منسوخ من {{ $copy['source_label'] }} — راجع الأصناف والكميات{{ $type === 'adjustment' ? ' واكتب الكميات الفعلية' : '' }} قبل الترحيل.</div>
+@endif
 <form method="POST" action="{{ route('stock-docs.store', $type) }}" id="docform" autocomplete="off">
     @csrf
     <div class="card p-3 mb-3">
@@ -17,16 +20,16 @@
             <div class="col-6 col-md-3"><label class="form-label">التاريخ</label><input type="date" class="form-control" name="doc_date" value="{{ old('doc_date', now()->toDateString()) }}" required></div>
             <div class="col-6 col-md-3"><label class="form-label">{{ $type === 'transfer' ? 'من مستودع' : 'المستودع' }}</label>
                 <select class="form-select" name="warehouse_id" id="wh" required>
-                    @foreach ($warehouses as $w)<option value="{{ $w->id }}" @selected(old('warehouse_id') == $w->id)>{{ $w->name }}</option>@endforeach
+                    @foreach ($warehouses as $w)<option value="{{ $w->id }}" @selected(old('warehouse_id', $copy['warehouse_id'] ?? null) == $w->id)>{{ $w->name }}</option>@endforeach
                 </select></div>
             @if ($type === 'transfer')
                 <div class="col-12 col-md-3"><label class="form-label">إلى مستودع</label>
                     <select class="form-select" name="to_warehouse_id" required>
                         <option value="">— اختر —</option>
-                        @foreach ($allWarehouses as $w)<option value="{{ $w->id }}" @selected(old('to_warehouse_id') == $w->id)>{{ $w->name }} ({{ $w->branch->name }})</option>@endforeach
+                        @foreach ($allWarehouses as $w)<option value="{{ $w->id }}" @selected(old('to_warehouse_id', $copy['to_warehouse_id'] ?? null) == $w->id)>{{ $w->name }} ({{ $w->branch->name }})</option>@endforeach
                     </select></div>
             @endif
-            <div class="col-12 {{ $type === 'transfer' ? 'col-md-3' : 'col-md-6' }}"><label class="form-label">ملاحظات</label><input class="form-control" name="notes" value="{{ old('notes') }}" maxlength="500"></div>
+            <div class="col-12 {{ $type === 'transfer' ? 'col-md-3' : 'col-md-6' }}"><label class="form-label">ملاحظات</label><input class="form-control" name="notes" value="{{ old('notes', $copy['notes'] ?? '') }}" maxlength="500"></div>
         </div>
     </div>
 
@@ -109,6 +112,7 @@
         const el = tpl.content.firstElementChild.cloneNode(true);
         el.querySelector('[data-name=item_id]').value = it.id;
         el.querySelector('.item-name').textContent = it.name;
+        el.querySelector('.item-name').dataset.itemQuick = it.id;
         el.querySelector('.item-code').textContent = it.code;
         el.querySelectorAll('[data-name]').forEach(inp => { if (data[inp.dataset.name] != null && inp.dataset.name !== 'item_id') inp.value = data[inp.dataset.name]; });
         const qtyInp = el.querySelector(TYPE === 'adjustment' ? '.counted' : '.qty');

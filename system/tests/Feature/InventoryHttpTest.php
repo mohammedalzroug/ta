@@ -119,4 +119,51 @@ class InventoryHttpTest extends TestCase
             'lines' => [['item_id' => $item->id, 'qty' => 999]]])->assertRedirect('/stock-docs/new/transfer')->assertSessionHasErrors('accounting');
         $this->get('/stock-docs/new/transfer')->assertSee($item->name);
     }
+
+    public function test_item_quick_view_shows_balance_and_movements(): void
+    {
+        $this->as('admin');
+        $item = Item::where('code', 'P00003')->first();
+        $this->get("/items/{$item->id}/quick")->assertOk()
+            ->assertSee($item->name)->assertSee('نقل — صادر')->assertSee('رصيد افتتاحي')->assertSee('كرت الصنف الكامل');
+        $this->get('/stock-docs/'.StockDocument::where('type', 'transfer')->value('id'))->assertSee('data-item-quick', false);
+    }
+
+    public function test_cashier_quick_view_hides_cost(): void
+    {
+        $this->as('cashier1');
+        $item = Item::where('code', 'P00003')->first();
+        $this->get("/items/{$item->id}/quick")->assertOk()->assertDontSee('آخر تكلفة');
+    }
+
+    public function test_copy_document_prefills_new_document(): void
+    {
+        $this->as('admin');
+        $transfer = StockDocument::where('type', 'transfer')->first();
+        $res = $this->get("/stock-docs/new/transfer?copy=stock:{$transfer->id}")->assertOk()->assertSee('منسوخ من')->assertSee('نسخة من '.$transfer->number);
+        $lines = $res->viewData('oldLines');
+        $this->assertCount($transfer->lines->count(), $lines);
+        $this->assertSame($transfer->lines[0]->qty, $lines[0]['qty']);
+        $this->assertArrayNotHasKey('unit_cost', $lines[0]);
+
+        // إلى الجرد: الأصناف فقط بدون كميات
+        $lines = $this->get("/stock-docs/new/adjustment?copy=stock:{$transfer->id}")->assertOk()->viewData('oldLines');
+        $this->assertArrayNotHasKey('qty', $lines[0]);
+
+        // إلى الأرصدة الافتتاحية: مع التكلفة
+        $opening = StockDocument::where('type', 'opening')->first();
+        $lines = $this->get("/stock-docs/new/opening?copy=stock:{$opening->id}")->assertOk()->viewData('oldLines');
+        $this->assertSame($opening->lines->count(), $lines->count());
+        $this->assertSame($opening->lines[0]->unit_cost, $lines[0]['unit_cost']);
+    }
+
+    public function test_copy_from_another_branch_document_is_forbidden(): void
+    {
+        $opening = StockDocument::where('type', 'opening')->where('branch_id', Warehouse::where('code', 'WB2')->value('branch_id'))->first();
+        $role = Role::create(['key' => 'keeper2', 'name' => 'أمين']);
+        $role->permissions()->sync(\App\Models\Permission::whereIn('key', ['inventory.view', 'stock.transfer'])->pluck('id'));
+        $this->actingAs(User::create(['name' => 'x', 'username' => 'k1', 'password' => 'secret12', 'role_id' => $role->id,
+            'branch_id' => Warehouse::where('code', 'WB1')->value('branch_id')]));
+        $this->get("/stock-docs/new/transfer?copy=stock:{$opening->id}")->assertForbidden();
+    }
 }

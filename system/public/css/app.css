@@ -48,3 +48,7 @@ td.num, th.num { text-align: left; }
   body { background: #fff; }
   .card { box-shadow: none; }
 }
+
+/* اسم صنف قابل للضغط لعرض حركته */
+[data-item-quick] { cursor: pointer; color: inherit; text-decoration: underline dotted #8a939c; text-underline-offset: 4px; }
+[data-item-quick]:hover { color: var(--brand); }

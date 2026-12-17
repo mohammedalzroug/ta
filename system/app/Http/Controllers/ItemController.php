@@ -61,6 +61,19 @@ class ItemController extends Controller
         ]);
     }
 
+    /** نافذة سريعة بحركة الصنف تُفتح من أي مستند أو فاتورة */
+    public function quick(Item $item)
+    {
+        $whIds = Warehouse::allowedFor(auth()->user())->pluck('id');
+
+        return view('inventory.items.quick', [
+            'item' => $item->load('category'),
+            'balances' => StockBalance::with('warehouse')->where('item_id', $item->id)->whereIn('warehouse_id', $whIds)->get(),
+            'movements' => StockMovement::with('warehouse')->where('item_id', $item->id)->whereIn('warehouse_id', $whIds)->orderByDesc('id')->limit(15)->get(),
+            'method' => \App\Models\FiscalYear::current()?->valuation_method ?? 'average',
+        ]);
+    }
+
     public function edit(Item $item)
     {
         return view('inventory.items.form', ['item' => $item, 'categories' => ItemCategory::orderBy('sort')->get()]);

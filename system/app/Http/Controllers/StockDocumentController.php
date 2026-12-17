@@ -29,7 +29,14 @@ class StockDocumentController extends Controller
     public function create(Request $request, string $type)
     {
         $this->authorizeType($type);
+        $copy = $request->old('lines') ? null : app(\App\Services\Inventory\DocumentCopier::class)->fromRef($request->query('copy'), $request->user());
         $old = collect($request->old('lines', []));
+        if ($copy) {
+            // للجرد: الأصناف فقط، والكمية الفعلية تُعدّ من جديد
+            $old = collect($copy['lines'])->map(fn ($l) => $type === 'adjustment'
+                ? ['item_id' => $l['item_id']]
+                : ($type === 'opening' ? $l : array_diff_key($l, ['unit_cost' => 1])));
+        }
         $oldItems = Item::whereIn('id', $old->pluck('item_id')->filter())->get()->keyBy('id');
 
         return view('inventory.docs.create', [
@@ -38,6 +45,7 @@ class StockDocumentController extends Controller
             'warehouses' => Warehouse::active()->allowedFor(auth()->user())->with('branch')->orderBy('branch_id')->get(),
             'allWarehouses' => Warehouse::active()->with('branch')->orderBy('branch_id')->get(),
             'categories' => ItemCategory::where('is_active', true)->orderBy('sort')->get(),
+            'copy' => $copy,
             'oldLines' => $old->map(fn ($l) => isset($oldItems[$l['item_id'] ?? 0]) ? $l + [
                 'name' => $oldItems[$l['item_id']]->name, 'code' => $oldItems[$l['item_id']]->code, 'track_imei' => $oldItems[$l['item_id']]->track_imei,
             ] : null)->filter()->values(),

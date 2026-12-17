@@ -104,7 +104,30 @@
     </div>
 </main>
 
+<div class="modal fade" id="itemQuick" tabindex="-1">
+    <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down">
+        <div class="modal-content">
+            <div class="modal-header py-2"><h5 class="modal-title fs-6"><i class="bi bi-box-seam"></i> حركة الصنف</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body" id="itemQuickBody"></div>
+        </div>
+    </div>
+</div>
 <script src="{{ asset('vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
+@can('inventory.view')
+<script>
+// الضغط على اسم أي صنف في أي مستند يفتح حركته بدون مغادرة الصفحة
+document.addEventListener('click', async e => {
+    const el = e.target.closest('[data-item-quick]');
+    if (!el) return;
+    e.preventDefault();
+    const body = document.getElementById('itemQuickBody');
+    body.innerHTML = '<div class="text-center py-4"><div class="spinner-border text-secondary"></div></div>';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('itemQuick')).show();
+    const r = await fetch(@json(url('/items')) + '/' + el.dataset.itemQuick + '/quick');
+    body.innerHTML = r.ok ? await r.text() : '<div class="text-danger">تعذر التحميل</div>';
+});
+</script>
+@endcan
 @stack('scripts')
 </body>
 </html>

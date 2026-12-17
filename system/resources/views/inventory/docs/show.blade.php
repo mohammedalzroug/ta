@@ -3,6 +3,17 @@
 @section('content')
 @php $showCost = auth()->user()->can('inventory.costs'); $adj = $doc->type === 'adjustment'; @endphp
 <x-page-header :title="$doc->typeLabel().' — '.$doc->number">
+    @php $copyTargets = collect(['transfer' => 'stock.transfer', 'adjustment' => 'stock.adjust', 'opening' => 'stock.opening'])->filter(fn ($p) => auth()->user()->can($p)); @endphp
+    @if ($copyTargets->isNotEmpty())
+        <div class="dropdown">
+            <button class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-copy"></i> نسخ إلى</button>
+            <ul class="dropdown-menu">
+                @foreach ($copyTargets as $t => $p)
+                    <li><a class="dropdown-item" href="{{ route('stock-docs.create', ['type' => $t, 'copy' => 'stock:'.$doc->id]) }}">{{ \App\Models\StockDocument::TYPES[$t][0] }}</a></li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
     <button onclick="print()" class="btn btn-outline-secondary"><i class="bi bi-printer"></i> طباعة</button>
 </x-page-header>
 <div class="card p-3 mb-3">
@@ -34,7 +45,7 @@
     <tbody>
     @foreach ($doc->lines as $l)
         <tr>
-            <td><a href="{{ route('items.show', $l->item) }}" class="text-reset">{{ $l->item->name }}</a> <span class="small text-muted">{{ $l->item->code }}</span>
+            <td><a href="{{ route('items.show', $l->item) }}" data-item-quick="{{ $l->item_id }}">{{ $l->item->name }}</a> <span class="small text-muted">{{ $l->item->code }}</span>
                 @if ($l->imei)<div class="small text-muted num">IMEI: {{ $l->imei }}</div>@endif
                 @if ($l->notes)<div class="small text-muted">{{ $l->notes }}</div>@endif</td>
             @if ($adj)

@@ -67,6 +67,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/items', [ItemController::class, 'index'])->name('items.index')->middleware('can:inventory.view');
     Route::resource('items', ItemController::class)->except(['index', 'show'])->middleware('can:items.manage');
     Route::get('/items/{item}', [ItemController::class, 'show'])->name('items.show')->middleware('can:inventory.view');
+    Route::get('/items/{item}/quick', [ItemController::class, 'quick'])->name('items.quick')->middleware('can:inventory.view');
     Route::middleware('can:items.manage')->group(function () {
         Route::get('/categories', [ItemCategoryController::class, 'index'])->name('categories.index');
         Route::post('/categories', [ItemCategoryController::class, 'store'])->name('categories.store');
