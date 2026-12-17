@@ -10,7 +10,7 @@ php -r "exit(version_compare(PHP_VERSION, '8.2.0', '<') ? 1 : 0);" || (echo [ERR
 
 set MISSING=
 for %%e in (pdo_sqlite mbstring openssl fileinfo zip dom xmlreader tokenizer ctype) do (
-    php -m | findstr /i /x "%%e" >nul || call set MISSING=%%MISSING%% %%e
+    php -r "exit(extension_loaded($argv[1]) ? 0 : 1);" %%e || call set MISSING=%%MISSING%% %%e
 )
 if defined MISSING (
     echo [ERROR] These PHP extensions are off:%MISSING%
