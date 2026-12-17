@@ -29,6 +29,7 @@ class DemoSeeder extends Seeder
         User::updateOrCreate(['username' => 'accountant'], ['name' => 'المحاسب', 'password' => '123456', 'role_id' => $role('accountant'), 'branch_id' => null]);
         User::updateOrCreate(['username' => 'cashier1'], ['name' => 'كاشير الفرع الرئيسي', 'password' => '123456', 'role_id' => $role('cashier'), 'branch_id' => $main->id]);
         User::updateOrCreate(['username' => 'purchaser1'], ['name' => 'مشتريات الفرع الرئيسي', 'password' => '123456', 'role_id' => $role('purchaser'), 'branch_id' => $main->id]);
+        User::updateOrCreate(['username' => 'wholesale1'], ['name' => 'بائع الجملة', 'password' => '123456', 'role_id' => $role('wholesale'), 'branch_id' => $main->id]);
         User::updateOrCreate(['username' => 'cashier2'], ['name' => 'كاشير الفرع الثاني', 'password' => '123456', 'role_id' => $role('cashier'), 'branch_id' => $second->id]);
 
         // أسعار صرف وهمية لآخر 30 يوماً
@@ -83,6 +84,7 @@ class DemoSeeder extends Seeder
 
         $this->seedInventory($wMain, $wSecond, $d);
         $this->seedPurchasing($admin, $main, $second, $wMain, $wSecond, $d, $rate);
+        $this->seedSales($admin, $main, $second, $wMain, $wSecond, $d, $rate);
         Auth::logout();
     }
 
@@ -177,8 +179,8 @@ class DemoSeeder extends Seeder
         $purchases->addCost($transit, ['cost_date' => $d(3), 'description' => 'شحن جوي', 'currency_code' => 'USD', 'amount' => 120, 'pay_account_id' => $safe], $admin);
 
         // مردود: هاتف واحد معيب على فاتورة الأمل (يُخصم من حسابها، ونصيب النقل خسارة)
-        app(\App\Services\Purchasing\PurchaseReturnService::class)->post($amalInv, ['return_date' => $d(10), 'refund_type' => 'supplier', 'notes' => 'جهاز معيب — شاشة لا تعمل',
-            'lines' => [$amalInv->lines->firstWhere('item_id', $item('P00003'))->id => ['qty' => 1]]], $admin);
+        app(\App\Services\Purchasing\PurchaseReturnService::class)->post(['purchase_invoice_id' => $amalInv->id, 'return_date' => $d(10), 'refund_type' => 'supplier', 'notes' => 'جهاز معيب — شاشة لا تعمل',
+            'lines' => [['invoice_line_id' => $amalInv->lines->firstWhere('item_id', $item('P00003'))->id, 'qty' => 1]]], $admin);
 
         // استيراد أُلغي قبل الوصول (عكس الفاتورة وتكلفة الشحن)
         $dubai = \App\Models\Supplier::where('name', 'Dubai Phones LLC')->first();
@@ -195,5 +197,69 @@ class DemoSeeder extends Seeder
         // شراء دولار: دُفع الدينار ولم يُستلم الدولار بعد
         app(\App\Services\Purchasing\CurrencyExchangeService::class)->create(['exchange_date' => $d(1), 'exchanger' => 'صرافة الميدان',
             'pay_account_id' => $cashMain, 'safe_account_id' => $safe, 'usd_amount' => 1500, 'rate' => $rate(1)], $admin);
+    }
+
+    /** المرحلة 4: عملاء، مبيعات نقطة البيع بالدفع المتعدد، جملة بالدولار، قبض، ومرتجعات حرة ومن فاتورة */
+    private function seedSales(User $admin, Branch $main, Branch $second, \App\Models\Warehouse $wMain, \App\Models\Warehouse $wSecond, callable $d, callable $rate): void
+    {
+        $customers = app(\App\Services\Sales\CustomerService::class);
+        $sales = app(\App\Services\Sales\SalesService::class);
+        $acc = fn ($key) => \App\Models\Account::where('system_key', $key)->orWhere('code', $key)->first()->id;
+        $item = fn ($code) => \App\Models\Item::where('code', $code)->value('id');
+        $cashMain = $acc("cash_lyd.branch.{$main->id}");
+        $cashSecond = $acc("cash_lyd.branch.{$second->id}");
+        $c1 = User::where('username', 'cashier1')->first();
+        $c2 = User::where('username', 'cashier2')->first();
+        $ws = User::where('username', 'wholesale1')->first();
+
+        $mohamed = $customers->create(['name' => 'محمد علي', 'phone' => '0917778899', 'payment_days' => 30, 'credit_limit' => 3000, 'opening_balance' => 350, 'opening_date' => $d(27)]);
+        $rayan = $customers->create(['name' => 'شركة الريان للاتصالات', 'phone' => '0213334455', 'payment_days' => 45, 'address' => 'مصراتة',
+            'opening_balance' => 1500, 'opening_date' => $d(95)]);
+        $benghazi = $customers->create(['name' => 'Benghazi Mobile Center', 'phone' => '0612223344', 'currency_code' => 'USD', 'payment_days' => 30, 'address' => 'بنغازي']);
+        $customers->create(['name' => 'سالم الورفلي', 'phone' => '0945551122']);
+
+        $pos = function (User $u, int $days, int $wh, array $lines, array $payments, array $extra = []) use ($sales, $d) {
+            return $sales->post('pos', ['invoice_date' => $d($days), 'warehouse_id' => $wh, 'lines' => $lines, 'payments' => $payments] + $extra, $u);
+        };
+        // مبيعات يومية في الفرعين
+        foreach ([9, 7, 5, 3, 2, 1, 0] as $i => $days) {
+            $pos($c1, $days, $wMain->id, [['item_id' => $item('P00011'), 'qty' => 2 + $i % 3], ['item_id' => $item('P00006'), 'qty' => 1 + $i % 2]],
+                [['method' => 'cash', 'amount' => (2 + $i % 3) * 10 + (1 + $i % 2) * 20, 'account_id' => $cashMain]]);
+            $pos($c2, $days, $wSecond->id, [['item_id' => $item('P00010'), 'qty' => 1], ['item_id' => $item('P00005'), 'qty' => 1]],
+                [['method' => $i % 2 ? 'card' : 'cash', 'amount' => 60, 'account_id' => $cashSecond]]);
+        }
+        // هاتف بالدفع المتعدد: كاش + بطاقة + آجل على محمد
+        $phoneSale = $pos($c1, 6, $wMain->id, [['item_id' => $item('P00001'), 'qty' => 1, 'imei' => '356789100000011'], ['item_id' => $item('P00010'), 'qty' => 1]],
+            [['method' => 'cash', 'amount' => 500, 'account_id' => $cashMain], ['method' => 'card', 'amount' => 300], ['method' => 'credit', 'amount' => 365]], ['customer_id' => $mohamed->id]);
+        $pos($c1, 4, $wMain->id, [['item_id' => $item('P00003'), 'qty' => 1], ['item_id' => $item('P00008'), 'qty' => 1]],
+            [['method' => 'transfer', 'amount' => 1135]], ['customer_name' => 'زبون حوالة', 'customer_phone' => '0920001122']);
+        // خصم من المدير
+        $sales->post('pos', ['invoice_date' => $d(2), 'warehouse_id' => $wMain->id, 'customer_id' => $mohamed->id, 'discount' => 50,
+            'lines' => [['item_id' => $item('P00002'), 'qty' => 1]], 'payments' => [['method' => 'cash', 'amount' => 2250, 'account_id' => $cashMain]]], $admin);
+
+        // جملة: دينار جزء آجل للريان (بتجاوز من المدير لأن عليه دين أكثر من 90 يوماً)، ودولار آجل لبنغازي
+        $sales->post('wholesale', ['invoice_date' => $d(8), 'warehouse_id' => $wMain->id, 'customer_id' => $rayan->id,
+            'lines' => [['item_id' => $item('P00005'), 'qty' => 10, 'unit_price' => 35], ['item_id' => $item('P00006'), 'qty' => 20, 'unit_price' => 14]],
+            'payments' => [['method' => 'cash', 'amount' => 230, 'account_id' => $cashMain], ['method' => 'credit', 'amount' => 400]]], $admin);
+        $sales->post('wholesale', ['invoice_date' => $d(5), 'warehouse_id' => $wMain->id, 'customer_id' => $benghazi->id, 'currency_code' => 'USD', 'fx_rate' => $rate(5),
+            'lines' => [['item_id' => $item('P00008'), 'qty' => 5, 'unit_price' => 9.5], ['item_id' => $item('P00015'), 'qty' => 4, 'unit_price' => 12]],
+            'payments' => [['method' => 'credit', 'amount' => 95.5]]], $ws);
+
+        // قبض
+        $receipts = app(\App\Services\Sales\CustomerReceiptService::class);
+        $receipts->receive(['receipt_date' => $d(3), 'customer_id' => $mohamed->id, 'account_id' => $cashMain, 'amount' => 300, 'notes' => 'دفعة'], $c1);
+        $receipts->receive(['receipt_date' => $d(1), 'customer_id' => $benghazi->id, 'account_id' => $acc('usd_safe'), 'amount' => 50, 'fx_rate' => $rate(1)], $admin);
+
+        // مرتجع من فاتورة (الكفر) ومرتجع حر نقدي بدون فاتورة
+        $returns = app(\App\Services\Sales\SalesReturnService::class);
+        $returns->post(['sales_invoice_id' => $phoneSale->id, 'return_date' => $d(5), 'refund_type' => 'credit', 'notes' => 'لون غير مناسب',
+            'lines' => [['invoice_line_id' => $phoneSale->lines->firstWhere('item_id', $item('P00010'))->id, 'qty' => 1]]], $admin);
+        $returns->post(['return_date' => $d(1), 'warehouse_id' => $wSecond->id, 'refund_type' => 'cash', 'refund_account_id' => $cashSecond, 'customer_name' => 'زبون بدون فاتورة',
+            'notes' => 'شاحن لا يعمل', 'lines' => [['item_id' => $item('P00005'), 'qty' => 1, 'unit_price' => 45]]], $admin);
+
+        // مردود مشتريات حر على مؤسسة النور
+        app(\App\Services\Purchasing\PurchaseReturnService::class)->post(['return_date' => $d(2), 'warehouse_id' => $wMain->id,
+            'supplier_id' => \App\Models\Supplier::where('name', 'مؤسسة النور للإكسسوارات')->value('id'), 'refund_type' => 'supplier', 'notes' => 'كابلات تالفة',
+            'lines' => [['item_id' => $item('P00006'), 'qty' => 5, 'unit_price' => 7.5]]], $admin);
     }
 }

@@ -1,0 +1,20 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class SalesReturnLine extends Model
+{
+    public $timestamps = false;
+
+    protected $fillable = ['sales_return_id', 'sales_invoice_line_id', 'item_id', 'qty', 'unit_price', 'line_total', 'line_base', 'cost', 'imei'];
+
+    protected $casts = ['qty' => 'integer', 'unit_price' => 'decimal:3', 'line_total' => 'decimal:3', 'line_base' => 'decimal:3', 'cost' => 'decimal:3'];
+
+    public function item(): BelongsTo
+    {
+        return $this->belongsTo(Item::class);
+    }
+}

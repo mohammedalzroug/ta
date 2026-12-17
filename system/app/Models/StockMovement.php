@@ -19,6 +19,7 @@ class StockMovement extends Model
         'purchase_import' => 'استيراد',
         'purchase_return' => 'مردود مشتريات',
         'sale' => 'مبيعات',
+        'sales_return' => 'مرتجع مبيعات',
     ];
 
     protected $fillable = [
@@ -45,6 +46,8 @@ class StockMovement extends Model
             'stock_document' => route('stock-docs.show', $this->source_id),
             'purchase_invoice' => route('purchases.show', $this->source_id),
             'purchase_return' => route('purchase-returns.show', $this->source_id),
+            'sales_invoice' => route('sales.show', $this->source_id),
+            'sales_return' => route('sales-returns.show', $this->source_id),
             default => null,
         };
     }

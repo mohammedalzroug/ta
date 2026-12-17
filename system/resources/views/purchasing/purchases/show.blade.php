@@ -19,7 +19,7 @@
         @can('purchases.cancel')<button class="btn btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#cancelbox"><i class="bi bi-x-circle"></i> إلغاء الفاتورة</button>@endcan
     @endif
     @if ($inv->canReturn())
-        @can('purchases.return')<a href="{{ route('purchase-returns.create', $inv) }}" class="btn btn-outline-danger"><i class="bi bi-arrow-return-left"></i> مردود</a>@endcan
+        @can('purchases.return')<a href="{{ route('purchase-returns.create', ['invoice' => $inv->id]) }}" class="btn btn-outline-danger"><i class="bi bi-arrow-return-left"></i> مردود</a>@endcan
     @endif
     @if ($copyTargets->isNotEmpty())
         <div class="dropdown">

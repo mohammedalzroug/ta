@@ -43,7 +43,7 @@
     <tbody>
     @foreach ($returns as $r)
         <tr><td class="num"><a href="{{ route('purchase-returns.show', $r) }}">{{ $r->number }}</a></td><td class="num">{{ $r->return_date->format('Y-m-d') }}</td><td class="small">{{ $r->partyName() }}</td>
-            <td class="num small d-none d-md-table-cell">{{ $r->invoice->number }}</td><td class="num">{{ amount($r->total_base) }}</td></tr>
+            <td class="num small d-none d-md-table-cell">{{ $r->invoice?->number ?? 'حر' }}</td><td class="num">{{ amount($r->total_base) }}</td></tr>
     @endforeach
     </tbody>
 </table></div></div>

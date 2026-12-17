@@ -5,6 +5,11 @@ use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\CurrencyExchangeController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReturnController;
+use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\CustomerReceiptController;
+use App\Http\Controllers\SalesController;
+use App\Http\Controllers\SalesReportController;
+use App\Http\Controllers\SalesReturnController;
 use App\Http\Controllers\PurchaseReportController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\SupplierPaymentController;
@@ -109,12 +114,50 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
 
     Route::middleware('can:purchases.return')->group(function () {
-        Route::get('/purchases/{purchase}/return', [PurchaseReturnController::class, 'create'])->name('purchase-returns.create');
-        Route::post('/purchases/{purchase}/return', [PurchaseReturnController::class, 'store'])->name('purchase-returns.store');
+        Route::get('/purchase-returns/create', [PurchaseReturnController::class, 'create'])->name('purchase-returns.create');
+        Route::get('/purchase-returns/lookup', [PurchaseReturnController::class, 'lookup'])->name('purchase-returns.lookup');
+        Route::post('/purchase-returns', [PurchaseReturnController::class, 'store'])->name('purchase-returns.store');
     });
     Route::post('/purchases/{purchase}/cancel', [PurchaseReturnController::class, 'cancel'])->name('purchases.cancel')->middleware('can:purchases.cancel');
     Route::get('/purchase-returns', [PurchaseReturnController::class, 'index'])->name('purchase-returns.index')->middleware('can:purchases.view');
     Route::get('/purchase-returns/{return}', [PurchaseReturnController::class, 'show'])->name('purchase-returns.show')->middleware('can:purchases.view');
+
+    // المرحلة 4: المبيعات والعملاء
+    Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index')->middleware('can:customers.view');
+    Route::get('/customers/search', [CustomerController::class, 'search'])->name('customers.search')->middleware('can:customers.view');
+    Route::middleware('can:customers.manage')->group(function () {
+        Route::get('/customers/create', [CustomerController::class, 'create'])->name('customers.create');
+        Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
+        Route::get('/customers/{customer}/edit', [CustomerController::class, 'edit'])->name('customers.edit');
+        Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
+    });
+    Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('customers.show')->middleware('can:customers.view');
+
+    Route::get('/sales', [SalesController::class, 'index'])->name('sales.index')->middleware('can:sales.view');
+    Route::get('/sales/new/{kind}', [SalesController::class, 'create'])->name('sales.create');
+    Route::post('/sales/new/{kind}', [SalesController::class, 'store'])->name('sales.store');
+    Route::get('/sales/{sale}', [SalesController::class, 'show'])->name('sales.show')->middleware('can:sales.view');
+    Route::get('/sales/{sale}/receipt', [SalesController::class, 'receipt'])->name('sales.receipt')->middleware('can:sales.view');
+
+    Route::middleware('can:sales.return')->group(function () {
+        Route::get('/sales-returns/create', [SalesReturnController::class, 'create'])->name('sales-returns.create');
+        Route::get('/sales-returns/lookup', [SalesReturnController::class, 'lookup'])->name('sales-returns.lookup');
+        Route::post('/sales-returns', [SalesReturnController::class, 'store'])->name('sales-returns.store');
+    });
+    Route::get('/sales-returns', [SalesReturnController::class, 'index'])->name('sales-returns.index')->middleware('can:sales.view');
+    Route::get('/sales-returns/{return}', [SalesReturnController::class, 'show'])->name('sales-returns.show')->middleware('can:sales.view');
+
+    Route::get('/customer-receipts', [CustomerReceiptController::class, 'index'])->name('customer-receipts.index')->middleware('can:customers.view');
+    Route::middleware('can:customer_receipts.create')->group(function () {
+        Route::get('/customer-receipts/create', [CustomerReceiptController::class, 'create'])->name('customer-receipts.create');
+        Route::post('/customer-receipts', [CustomerReceiptController::class, 'store'])->name('customer-receipts.store');
+    });
+    Route::get('/customer-receipts/{receipt}', [CustomerReceiptController::class, 'show'])->name('customer-receipts.show')->middleware('can:customers.view');
+
+    Route::middleware('can:reports.sales')->group(function () {
+        Route::get('/reports/customer-aging', [SalesReportController::class, 'aging'])->name('reports.customer-aging');
+        Route::get('/reports/sales', [SalesReportController::class, 'sales'])->name('reports.sales');
+    });
 
     Route::get('/supplier-payments', [SupplierPaymentController::class, 'index'])->name('supplier-payments.index')->middleware('can:suppliers.view');
     Route::middleware('can:supplier_payments.create')->group(function () {

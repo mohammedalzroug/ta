@@ -51,6 +51,16 @@
                     ['journal.index', 'bi-journal-text', 'دفتر اليومية', 'journal.view', 'journal.index|journal.show'],
                     ['accounts.index', 'bi-diagram-3', 'دليل الحسابات', 'accounts.view', 'accounts.*'],
                 ]],
+                ['المبيعات والعملاء', [
+                    ['sales.create', 'bi-cart-check', 'نقطة البيع', 'sales.pos', 'sales.create:pos', ['kind' => 'pos']],
+                    ['sales.create', 'bi-truck', 'فاتورة جملة', 'sales.wholesale', 'sales.create:wholesale', ['kind' => 'wholesale']],
+                    ['sales.index', 'bi-receipt-cutoff', 'فواتير المبيعات', 'sales.view', 'sales.index|sales.show'],
+                    ['sales-returns.index', 'bi-arrow-return-right', 'مرتجعات المبيعات', 'sales.view', 'sales-returns.*'],
+                    ['customers.index', 'bi-people', 'العملاء', 'customers.view', 'customers.*'],
+                    ['customer-receipts.index', 'bi-wallet2', 'القبض من العملاء', 'customers.view', 'customer-receipts.*'],
+                    ['reports.customer-aging', 'bi-hourglass-split', 'أعمار ديون العملاء', 'reports.sales', 'reports.customer-aging'],
+                    ['reports.sales', 'bi-graph-up-arrow', 'تقرير المبيعات والأرباح', 'reports.sales', 'reports.sales'],
+                ]],
                 ['المخزون', [
                     ['items.index', 'bi-box-seam', 'الأصناف', 'inventory.view', 'items.*'],
                     ['categories.index', 'bi-tags', 'الأقسام', 'items.manage', 'categories.*'],

@@ -6,18 +6,18 @@ use App\Exceptions\AccountingException;
 use App\Models\Account;
 use App\Models\AuditLog;
 use App\Models\ExchangeRate;
-use App\Models\JournalLine;
 use App\Models\PurchaseInvoice;
 use App\Models\Supplier;
 use App\Services\Accounting\AccountService;
 use App\Services\Accounting\JournalService;
+use App\Services\Accounting\PartyAging;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class SupplierService
 {
-    public const AGING = ['0_30' => 'حتى 30 يوماً', '31_60' => '31–60', '61_90' => '61–90', 'over_90' => 'أكثر من 90'];
+    public const AGING = PartyAging::BUCKETS;
 
     public function __construct(private AccountService $accounts, private JournalService $journal, private TreasuryService $treasury) {}
 
@@ -107,69 +107,8 @@ class SupplierService
      */
     public function aging(Supplier $supplier, ?string $asOf = null): array
     {
-        $asOf = Carbon::parse($asOf ?? now())->startOfDay();
-        $usd = $supplier->isForeign();
-        $lines = JournalLine::with('entry:id,number,reference,source_type,source_id,description,status')
-            ->where('account_id', $supplier->account_id)->whereDate('entry_date', '<=', $asOf->toDateString())
-            ->orderBy('entry_date')->orderBy('journal_entry_id')->get();
-
-        $invoices = PurchaseInvoice::whereIn('id', $lines->filter(fn ($l) => in_array($l->entry->source_type, ['purchase', 'purchase_import'], true))->pluck('entry.source_id'))
-            ->get(['id', 'number', 'due_date', 'supplier_ref'])->keyBy('id');
-        $invoiceDue = $invoices->pluck('due_date', 'id');
-
-        $open = [];
-        $paid = 0;
-        foreach ($lines as $l) {
-            // القيود الملغاة (المعكوسة) وقيود عكسها يلغي بعضها بعضاً، فلا تدخل في الأعمار
-            if ($l->entry->status === 'reversed' || $l->entry->source_type === 'reversal') {
-                continue;
-            }
-            $cr = Money::toMinor($usd ? $l->fx_credit : $l->credit);
-            $dr = Money::toMinor($usd ? $l->fx_debit : $l->debit);
-            if ($cr > 0) {
-                $e = $l->entry;
-                $due = isset($invoiceDue[$e->source_id]) && in_array($e->source_type, ['purchase', 'purchase_import'], true)
-                    ? Carbon::parse($invoiceDue[$e->source_id])
-                    : ($e->source_type === 'purchase_cost' ? $l->entry_date->copy()->addDays($supplier->payment_days) : $l->entry_date->copy());
-                $isInv = in_array($e->source_type, ['purchase', 'purchase_import'], true) && isset($invoices[$e->source_id]);
-                $ref = $isInv ? $invoices[$e->source_id]->number : ($e->source_type === 'supplier_opening' ? 'رصيد افتتاحي' : ($e->reference ?: $e->number));
-                $open[] = ['date' => $l->entry_date->copy(), 'due' => $due, 'ref' => $ref, 'supplier_ref' => $isInv ? $invoices[$e->source_id]->supplier_ref : null, 'desc' => $e->description, 'source_url' => $e->sourceUrl(), 'amount' => $cr, 'remaining' => $cr];
-            }
-            $paid += $dr;
-        }
-        // تطبيق المدفوعات على الأقدم أولاً
-        foreach ($open as &$o) {
-            $take = min($paid, $o['remaining']);
-            $o['remaining'] -= $take;
-            $paid -= $take;
-        }
-        unset($o);
-
-        $buckets = array_fill_keys(array_keys(self::AGING), 0);
-        $overdue = 0;
-        $rows = [];
-        foreach ($open as $o) {
-            if ($o['remaining'] <= 0) {
-                continue;
-            }
-            $age = (int) $o['date']->diffInDays($asOf);
-            $key = $age <= 30 ? '0_30' : ($age <= 60 ? '31_60' : ($age <= 90 ? '61_90' : 'over_90'));
-            $buckets[$key] += $o['remaining'];
-            $late = $o['due']->lt($asOf);
-            if ($late) {
-                $overdue += $o['remaining'];
-            }
-            $rows[] = ['date' => $o['date'], 'due' => $o['due'], 'age' => $age, 'late' => $late, 'ref' => $o['ref'], 'supplier_ref' => $o['supplier_ref'], 'desc' => $o['desc'], 'source_url' => $o['source_url'],
-                'amount' => Money::fromMinor($o['amount']), 'remaining' => Money::fromMinor($o['remaining'])];
-        }
-        $total = array_sum($buckets) - $paid; // ما زاد من المدفوعات = رصيد مقدم للمورد
-
-        return [
-            'buckets' => array_map(fn ($v) => Money::fromMinor($v), $buckets),
-            'total' => Money::fromMinor($total),
-            'advance' => Money::fromMinor($paid),
-            'overdue' => Money::fromMinor($overdue),
-            'open' => $rows,
-        ];
+        return PartyAging::compute($supplier->account, $supplier->isForeign(), 'credit', $supplier->payment_days,
+            ['purchase' => [PurchaseInvoice::class, 'supplier_ref'], 'purchase_import' => [PurchaseInvoice::class, 'supplier_ref']],
+            ['purchase_cost'], $asOf, ['supplier_opening' => 'رصيد افتتاحي']);
     }
 }

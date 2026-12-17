@@ -103,7 +103,7 @@ class PurchaseReturnTest extends TestCase
         $inv = $this->localWithShipping();
         $caseLine = $inv->lines->firstWhere('item_id', $this->case->id);
         $svc = app(PurchaseReturnService::class);
-        $ret = $svc->post($inv, ['return_date' => $this->today, 'refund_type' => 'supplier', 'lines' => [$caseLine->id => ['qty' => 10]]], $this->admin);
+        $ret = $svc->post(['purchase_invoice_id' => $inv->id, 'return_date' => $this->today, 'refund_type' => 'supplier', 'lines' => [['invoice_line_id' => $caseLine->id, 'qty' => 10]]], $this->admin);
 
         $this->assertSame('PR-'.now()->format('Y').'-00001', $ret->number);
         $this->assertSame('50.000', $ret->total);
@@ -120,12 +120,12 @@ class PurchaseReturnTest extends TestCase
 
         // لا يمكن إرجاع أكثر من المتبقي
         try {
-            $svc->post($inv->fresh(), ['return_date' => $this->today, 'lines' => [$caseLine->id => ['qty' => 61]]], $this->admin);
+            $svc->post(['purchase_invoice_id' => $inv->id, 'return_date' => $this->today, 'lines' => [['invoice_line_id' => $caseLine->id, 'qty' => 61]]], $this->admin);
             $this->fail('تجاوز الكمية');
         } catch (AccountingException $e) {
             $this->assertStringContainsString('60', $e->getMessage());
         }
-        $svc->post($inv->fresh(), ['return_date' => $this->today, 'lines' => [$caseLine->id => ['qty' => 60]]], $this->admin);
+        $svc->post(['purchase_invoice_id' => $inv->id, 'return_date' => $this->today, 'lines' => [['invoice_line_id' => $caseLine->id, 'qty' => 60]]], $this->admin);
         $this->assertSame(0, StockBalance::where('item_id', $this->case->id)->value('qty'));
         $this->assertSame('3000.000', app(SupplierService::class)->balance($this->local)['amount']);
     }
@@ -137,12 +137,12 @@ class PurchaseReturnTest extends TestCase
             'pay_account_id' => $this->cash()->id, 'lines' => [['item_id' => $this->phone->id, 'qty' => 4, 'unit_price' => '900']]], $this->admin);
         $svc = app(PurchaseReturnService::class);
         try {
-            $svc->post($inv, ['return_date' => $this->today, 'refund_type' => 'supplier', 'lines' => [$inv->lines[0]->id => ['qty' => 1]]], $this->admin);
+            $svc->post(['purchase_invoice_id' => $inv->id, 'return_date' => $this->today, 'refund_type' => 'supplier', 'lines' => [['invoice_line_id' => $inv->lines[0]->id, 'qty' => 1]]], $this->admin);
             $this->fail('لا يوجد مورد');
         } catch (AccountingException) {
         }
-        $ret = $svc->post($inv, ['return_date' => $this->today, 'refund_type' => 'cash', 'refund_account_id' => $this->cash()->id,
-            'lines' => [$inv->lines[0]->id => ['qty' => 1]]], $this->admin);
+        $ret = $svc->post(['purchase_invoice_id' => $inv->id, 'return_date' => $this->today, 'refund_type' => 'cash', 'refund_account_id' => $this->cash()->id,
+            'lines' => [['invoice_line_id' => $inv->lines[0]->id, 'qty' => 1]]], $this->admin);
         $this->assertSame('0.000', $ret->diff);
         $this->assertSame('7300.000', $this->bal('cash_lyd.branch.'.$this->w1->branch_id));
         $this->assertSame('2700.000', $this->bal('inventory.branch.'.$this->w1->branch_id));
@@ -156,7 +156,7 @@ class PurchaseReturnTest extends TestCase
             'warehouse_id' => $this->w1->id, 'lines' => [['item_id' => $this->phone->id, 'qty' => 100, 'unit_price' => '6']]], $this->admin);
         $phoneLine = $inv->lines[0]->id;
         try {
-            app(PurchaseReturnService::class)->post($inv, ['return_date' => $this->today, 'lines' => [$phoneLine => ['qty' => 1]]], $this->admin);
+            app(PurchaseReturnService::class)->post(['purchase_invoice_id' => $inv->id, 'return_date' => $this->today, 'lines' => [['invoice_line_id' => $phoneLine, 'qty' => 1]]], $this->admin);
             $this->fail('في الطريق');
         } catch (AccountingException) {
         }
@@ -165,11 +165,11 @@ class PurchaseReturnTest extends TestCase
         $this->assertSame('46.000', $inv->lines[0]->unit_cost); // 43.2 + 2.8
 
         try {
-            app(PurchaseReturnService::class)->post($inv, ['return_date' => $this->today, 'refund_type' => 'cash', 'refund_account_id' => $this->cash()->id, 'lines' => [$phoneLine => ['qty' => 1]]], $this->admin);
+            app(PurchaseReturnService::class)->post(['purchase_invoice_id' => $inv->id, 'return_date' => $this->today, 'refund_type' => 'cash', 'refund_account_id' => $this->cash()->id, 'lines' => [['invoice_line_id' => $phoneLine, 'qty' => 1]]], $this->admin);
             $this->fail('النقدي للدينار فقط');
         } catch (AccountingException) {
         }
-        $ret = app(PurchaseReturnService::class)->post($inv, ['return_date' => $this->today, 'lines' => [$phoneLine => ['qty' => 10]]], $this->admin);
+        $ret = app(PurchaseReturnService::class)->post(['purchase_invoice_id' => $inv->id, 'return_date' => $this->today, 'lines' => [['invoice_line_id' => $phoneLine, 'qty' => 10]]], $this->admin);
         $this->assertSame('60.000', $ret->total);
         $this->assertSame('432.000', $ret->total_base);
         $this->assertSame('460.000', $ret->cost_total);

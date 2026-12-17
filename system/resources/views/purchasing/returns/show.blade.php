@@ -13,7 +13,7 @@
     <div class="row g-2 small">
         <div class="col-12"><span class="badge text-bg-success">مرحّل</span> <span class="badge text-bg-light border">{{ $ret->refundLabel() }}</span></div>
         <div class="col-6 col-md-3"><span class="text-muted">التاريخ:</span> <b class="num">{{ $ret->return_date->format('Y-m-d') }}</b></div>
-        <div class="col-6 col-md-3"><span class="text-muted">الفاتورة:</span> <a href="{{ route('purchases.show', $ret->invoice) }}" class="num fw-semibold">{{ $ret->invoice->number }}</a></div>
+        <div class="col-6 col-md-3"><span class="text-muted">الفاتورة:</span> @if ($ret->invoice)<a href="{{ route('purchases.show', $ret->invoice) }}" class="num fw-semibold">{{ $ret->invoice->number }}</a>@else<span class="text-muted">مردود حر</span>@endif</div>
         <div class="col-6 col-md-3"><span class="text-muted">المورد:</span> @if ($ret->supplier)<a href="{{ route('suppliers.show', $ret->supplier) }}"><b>{{ $ret->supplier->name }}</b></a>@else<b>{{ $ret->partyName() }}</b>@endif</div>
         <div class="col-6 col-md-3"><span class="text-muted">المستودع:</span> <b>{{ $ret->warehouse->name }}</b></div>
         @if ($ret->refundAccount)<div class="col-6 col-md-3"><span class="text-muted">استُلم في:</span> {{ $ret->refundAccount->name }}</div>@endif

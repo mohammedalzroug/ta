@@ -17,9 +17,13 @@ class BaseSeeder extends Seeder
         Currency::updateOrCreate(['code' => 'LYD'], ['name' => 'دينار ليبي', 'symbol' => 'د.ل', 'decimals' => 3, 'is_base' => true]);
         Currency::updateOrCreate(['code' => 'USD'], ['name' => 'دولار أمريكي', 'symbol' => '$', 'decimals' => 2, 'is_base' => false]);
 
+        $new = [];
         foreach (Permission::definitions() as $group => $items) {
             foreach ($items as $key => $name) {
-                Permission::updateOrCreate(['key' => $key], ['name' => $name, 'group' => $group]);
+                $perm = Permission::updateOrCreate(['key' => $key], ['name' => $name, 'group' => $group]);
+                if ($perm->wasRecentlyCreated) {
+                    $new[] = $key;
+                }
             }
         }
 
@@ -32,19 +36,25 @@ class BaseSeeder extends Seeder
                 'stock.transfer', 'reports.stock',
                 'suppliers.view', 'suppliers.manage', 'purchases.view', 'purchases.local', 'purchases.import', 'purchases.return', 'purchases.cancel',
                 'supplier_payments.create', 'currency.exchange', 'reports.purchases',
+                'customers.view', 'customers.manage', 'sales.view', 'sales.pos', 'sales.wholesale', 'sales.price_edit',
+                'sales.credit_override', 'sales.return', 'customer_receipts.create', 'reports.sales',
             ]],
             'purchaser' => ['مسؤول مشتريات', [
                 'inventory.view', 'inventory.costs', 'reports.stock', 'items.manage',
                 'suppliers.view', 'suppliers.manage', 'purchases.view', 'purchases.local', 'purchases.import', 'purchases.return', 'reports.purchases',
             ]],
-            'cashier' => ['كاشير', ['inventory.view']],
-            'wholesale' => ['بائع جملة', []],
+            'cashier' => ['كاشير', ['inventory.view', 'customers.view', 'customers.manage', 'sales.view', 'sales.pos', 'customer_receipts.create']],
+            'wholesale' => ['بائع جملة', ['inventory.view', 'customers.view', 'customers.manage', 'sales.view', 'sales.pos', 'sales.wholesale',
+                'sales.price_edit', 'customer_receipts.create']],
             'technician' => ['فني صيانة', []],
         ];
         foreach ($roles as $key => [$name, $perms]) {
             $role = Role::updateOrCreate(['key' => $key], ['name' => $name, 'is_system' => true]);
             if ($perms && ! $role->permissions()->exists()) {
                 $role->permissions()->sync(Permission::whereIn('key', $perms)->pluck('id'));
+            } elseif ($added = array_intersect($perms, $new)) {
+                // عند التحديث لمرحلة جديدة: تُضاف صلاحياتها الجديدة للأدوار الأساسية دون المساس بتعديلاتك
+                $role->permissions()->syncWithoutDetaching(Permission::whereIn('key', $added)->pluck('id'));
             }
         }
 

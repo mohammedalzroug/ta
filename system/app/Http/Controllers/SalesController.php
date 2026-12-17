@@ -1,0 +1,145 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Customer;
+use App\Models\ExchangeRate;
+use App\Models\Item;
+use App\Models\SalesInvoice;
+use App\Models\SalesInvoiceLine;
+use App\Models\Setting;
+use App\Models\Warehouse;
+use App\Services\Inventory\DocumentCopier;
+use App\Services\Purchasing\TreasuryService;
+use App\Services\Sales\SalesService;
+use Illuminate\Http\Request;
+
+class SalesController extends Controller
+{
+    private const PERMS = ['pos' => 'sales.pos', 'wholesale' => 'sales.wholesale'];
+
+    public function index(Request $request)
+    {
+        $invoices = SalesInvoice::with(['customer', 'payments', 'seller'])->allowedFor($request->user())
+            ->when($request->query('kind'), fn ($q, $v) => $q->where('kind', $v))
+            ->when($request->query('customer_id'), fn ($q, $v) => $q->where('customer_id', $v))
+            ->when($request->query('date'), fn ($q, $v) => $q->whereDate('invoice_date', $v))
+            ->when($request->query('q'), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")
+                ->orWhere('customer_name', 'like', "%{$v}%")->orWhere('customer_phone', 'like', "%{$v}%")
+                ->orWhereHas('customer', fn ($c) => $c->search($v))
+                ->orWhereHas('lines', fn ($l) => $l->where('imei', 'like', "%{$v}%"))))
+            ->orderByDesc('invoice_date')->orderByDesc('id')->paginate(25)->withQueryString();
+
+        return view('sales.invoices.index', compact('invoices'));
+    }
+
+    public function create(Request $request, string $kind, TreasuryService $treasury, DocumentCopier $copier)
+    {
+        $this->authorizeKind($kind);
+        $user = $request->user();
+        $warehouses = Warehouse::active()->allowedFor($user)->with('branch')->orderBy('branch_id')->get();
+        $default = $warehouses->first(fn ($w) => $w->branch_id === $user->branch_id && $w->is_default) ?? $warehouses->first();
+        $copy = $request->old('lines') ? null : $copier->fromRef($request->query('copy'), $user);
+        $old = collect($request->old('lines', $copy['lines'] ?? []))->map(fn ($l) => array_diff_key($l, ['unit_price' => 1, 'unit_cost' => 1]));
+        $items = Item::whereIn('id', $old->pluck('item_id')->filter())->get()->keyBy('id');
+
+        return view('sales.invoices.create', [
+            'kind' => $kind,
+            'label' => SalesInvoice::KINDS[$kind][0],
+            'warehouses' => $warehouses,
+            'defaultWarehouse' => $default,
+            'lydAccounts' => $treasury->moneyAccounts($user, 'LYD'),
+            'usdAccounts' => $kind === 'wholesale' ? $treasury->moneyAccounts($user, 'USD') : collect(),
+            'rate' => ExchangeRate::rateFor('USD', now()->toDateString()),
+            'tiles' => $kind === 'pos' ? $this->tiles($user) : collect(),
+            'customer' => ($id = $request->old('customer_id', $request->query('customer_id'))) ? Customer::find($id) : null,
+            'copy' => $copy,
+            'oldLines' => $old->map(fn ($l) => isset($items[$l['item_id'] ?? 0]) ? $l + ['item' => $this->itemJson($items[$l['item_id']])] : null)->filter()->values(),
+            'last' => session('last_invoice') ? SalesInvoice::find(session('last_invoice')) : null,
+        ]);
+    }
+
+    public function store(Request $request, string $kind, SalesService $service)
+    {
+        $this->authorizeKind($kind);
+        $data = $request->validate([
+            'invoice_date' => 'required|date',
+            'warehouse_id' => 'required|integer',
+            'customer_id' => 'nullable|integer',
+            'customer_name' => 'nullable|string|max:150',
+            'customer_phone' => 'nullable|string|max:30',
+            'currency_code' => 'nullable|in:LYD,USD',
+            'fx_rate' => 'nullable|numeric|min:0',
+            'discount' => 'nullable|string|max:30',
+            'due_date' => 'nullable|date',
+            'notes' => 'nullable|string|max:500',
+            'lines' => 'required|array|min:1',
+            'lines.*.item_id' => 'required|integer',
+            'lines.*.qty' => 'nullable',
+            'lines.*.unit_price' => 'nullable|string|max:30',
+            'lines.*.imei' => 'nullable|string|max:1000',
+            'payments' => 'required|array|min:1',
+            'payments.*.method' => 'required|in:cash,card,transfer,credit',
+            'payments.*.amount' => 'nullable|string|max:30',
+            'payments.*.account_id' => 'nullable|integer',
+        ]);
+        $inv = $service->post($kind, $data, $request->user());
+
+        if ($kind === 'pos') {
+            return redirect()->route('sales.create', 'pos')->with('success', "تم ترحيل الفاتورة {$inv->number} — ".money($inv->total))->with('last_invoice', $inv->id);
+        }
+
+        return redirect()->route('sales.show', $inv)->with('success', "تم ترحيل فاتورة الجملة {$inv->number}.");
+    }
+
+    public function show(Request $request, SalesInvoice $sale)
+    {
+        $this->authorizeBranch($sale);
+
+        return view('sales.invoices.show', ['inv' => $sale->load(['lines.item', 'payments.account', 'customer', 'warehouse.branch', 'seller', 'journalEntry', 'returns.lines'])]);
+    }
+
+    /** إيصال حراري 80 ملم */
+    public function receipt(SalesInvoice $sale)
+    {
+        $this->authorizeBranch($sale);
+
+        return view('sales.invoices.receipt', ['inv' => $sale->load(['lines.item', 'payments', 'customer', 'branch', 'seller']),
+            'company' => Setting::get('company_name', 'محل الهواتف'), 'phone' => Setting::get('company_phone')]);
+    }
+
+    /** الأصناف الأكثر مبيعاً في فروع المستخدم خلال 60 يوماً (شاشة الاختصارات) */
+    private function tiles($user)
+    {
+        $ids = $user->allowedBranchIds();
+        $top = SalesInvoiceLine::query()->join('sales_invoices', 'sales_invoices.id', '=', 'sales_invoice_lines.sales_invoice_id')
+            ->where('sales_invoices.invoice_date', '>=', now()->subDays(60)->toDateString())
+            ->when($ids, fn ($q) => $q->whereIn('sales_invoices.branch_id', $ids))
+            ->groupBy('item_id')->selectRaw('item_id, SUM(qty) q')->orderByDesc('q')->limit(12)->pluck('item_id');
+        $items = Item::whereIn('id', $top)->where('is_active', true)->get()->sortBy(fn ($i) => $top->search($i->id))->values();
+        if ($items->count() < 12) {
+            $items = $items->concat(Item::where('is_active', true)->whereNotIn('id', $items->pluck('id'))->where('sale_price', '>', 0)
+                ->orderBy('name')->limit(12 - $items->count())->get());
+        }
+
+        return $items->map(fn ($i) => $this->itemJson($i));
+    }
+
+    private function itemJson(Item $i): array
+    {
+        return ['id' => $i->id, 'name' => $i->name, 'code' => $i->code, 'sale_price' => $i->sale_price, 'wholesale_price' => $i->wholesale_price,
+            'image' => $i->imageUrl(), 'track_imei' => $i->track_imei];
+    }
+
+    private function authorizeKind(string $kind): void
+    {
+        abort_unless(isset(self::PERMS[$kind]), 404);
+        abort_unless(auth()->user()->can(self::PERMS[$kind]), 403);
+    }
+
+    private function authorizeBranch(SalesInvoice $inv): void
+    {
+        $ids = auth()->user()->allowedBranchIds();
+        abort_if($ids && ! in_array($inv->branch_id, $ids, true), 403);
+    }
+}

@@ -52,3 +52,14 @@ td.num, th.num { text-align: left; }
 /* اسم صنف قابل للضغط لعرض حركته */
 [data-item-quick] { cursor: pointer; color: inherit; text-decoration: underline dotted #8a939c; text-underline-offset: 4px; }
 [data-item-quick]:hover { color: var(--brand); }
+/* نقطة البيع */
+.pos-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+@media (min-width: 768px) { .pos-tiles { grid-template-columns: repeat(6, 1fr); } }
+.pos-tile { background: #fff; border: 1px solid #e3e6ea; border-radius: .6rem; padding: .4rem .3rem; display: flex; flex-direction: column; align-items: center; gap: .15rem; min-height: 92px; }
+.pos-tile:active { background: #eef6f8; transform: scale(.97); }
+.pos-tile img { width: 44px; height: 44px; object-fit: cover; border-radius: .4rem; }
+.pos-tile .bi { font-size: 1.6rem; color: var(--brand); }
+.pos-tile .t-name { font-size: .75rem; line-height: 1.15; text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pos-tile .t-price { font-size: .8rem; font-weight: 700; color: var(--brand); }
+.jline.flash { background: #e8f7ee; transition: background .3s; }
+/* إيصال حراري */

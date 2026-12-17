@@ -23,6 +23,7 @@ class DocumentCopier
         return match ($kind) {
             'stock' => $this->fromStockDocument((int) $id, $user),
             'purchase' => $this->fromPurchase((int) $id, $user),
+            'sale' => $this->fromSale((int) $id, $user),
             default => null,
         };
     }
@@ -72,6 +73,28 @@ class DocumentCopier
             'notes' => 'نسخة من '.$inv->number,
             'currency' => $inv->currency_code,
             'supplier_id' => $inv->supplier_id,
+            'lines' => $inv->lines->map(fn ($l) => [
+                'item_id' => $l->item_id, 'qty' => $l->qty, 'unit_price' => $l->unit_price, 'unit_cost' => $l->unit_cost, 'imei' => $l->imei,
+            ])->all(),
+        ];
+    }
+
+    private function fromSale(int $id, User $user): ?array
+    {
+        $inv = \App\Models\SalesInvoice::with('lines')->find($id);
+        if (! $inv) {
+            return null;
+        }
+        $branchIds = $user->allowedBranchIds();
+        abort_if($branchIds && ! in_array($inv->branch_id, $branchIds, true), 403);
+
+        return [
+            'source_label' => $inv->kindLabel().' '.$inv->number,
+            'warehouse_id' => $inv->warehouse_id,
+            'to_warehouse_id' => null,
+            'notes' => 'نسخة من '.$inv->number,
+            'currency' => $inv->currency_code,
+            'customer_id' => $inv->customer_id,
             'lines' => $inv->lines->map(fn ($l) => [
                 'item_id' => $l->item_id, 'qty' => $l->qty, 'unit_price' => $l->unit_price, 'unit_cost' => $l->unit_cost, 'imei' => $l->imei,
             ])->all(),

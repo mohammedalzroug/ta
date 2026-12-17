@@ -37,7 +37,7 @@
         @foreach ($aging['open'] as $o)
             <tr class="{{ $o['late'] ? 'table-danger' : '' }}">
                 <td>@if ($o['source_url'])<a href="{{ $o['source_url'] }}" class="num">{{ $o['ref'] }}</a>@else<span class="num">{{ $o['ref'] }}</span>@endif
-                    @if ($o['supplier_ref'])<div class="small text-muted num">{{ $o['supplier_ref'] }}</div>@endif
+                    @if ($o['ext_ref'])<div class="small text-muted num">{{ $o['ext_ref'] }}</div>@endif
                     <div class="small text-muted num d-md-none">{{ $o['date']->format('Y-m-d') }}</div></td>
                 <td class="num d-none d-md-table-cell">{{ $o['date']->format('Y-m-d') }}</td>
                 <td class="num">{{ $o['due']->format('Y-m-d') }} @if ($o['late'])<span class="badge text-bg-danger">متأخر</span>@endif</td>

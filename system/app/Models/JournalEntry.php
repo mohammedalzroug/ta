@@ -23,6 +23,10 @@ class JournalEntry extends Model
         'purchase_return' => 'مردود مشتريات',
         'supplier_payment' => 'سداد مورد',
         'supplier_opening' => 'رصيد افتتاحي لمورد',
+        'sale' => 'فاتورة مبيعات',
+        'sales_return' => 'مرتجع مبيعات',
+        'customer_receipt' => 'قبض من عميل',
+        'customer_opening' => 'رصيد افتتاحي لعميل',
         'fx_pay' => 'شراء عملة — دفع الدينار',
         'fx_receive' => 'شراء عملة — استلام الدولار',
     ];
@@ -41,6 +45,10 @@ class JournalEntry extends Model
             $this->source_type === 'supplier_payment' => route('supplier-payments.show', $this->source_id),
             $this->source_type === 'purchase_return' => route('purchase-returns.show', $this->source_id),
             $this->source_type === 'supplier_opening' => route('suppliers.show', $this->source_id),
+            $this->source_type === 'sale' => route('sales.show', $this->source_id),
+            $this->source_type === 'sales_return' => route('sales-returns.show', $this->source_id),
+            $this->source_type === 'customer_receipt' => route('customer-receipts.show', $this->source_id),
+            $this->source_type === 'customer_opening' => route('customers.show', $this->source_id),
             in_array($this->source_type, ['fx_pay', 'fx_receive'], true) => route('currency.show', $this->source_id),
             default => null,
         };
