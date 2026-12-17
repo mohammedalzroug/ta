@@ -11,11 +11,15 @@ class Shift extends Model
     protected $fillable = [
         'number', 'user_id', 'branch_id', 'cash_account_id', 'status', 'opened_at', 'closed_at', 'close_date', 'expected_cash', 'counted_cash',
         'difference', 'shortage_to', 'commission', 'summary', 'notes', 'journal_entry_id', 'closed_by',
+        'opening_cash', 'declared_cash', 'submitted_at', 'transferred', 'float_left', 'revenue_account_id',
     ];
+
+    public const STATUSES = ['open' => ['مفتوحة', 'success'], 'submitted' => ['بانتظار إقفال المحاسب', 'warning'], 'closed' => ['مقفلة', 'secondary']];
 
     protected $casts = [
         'opened_at' => 'datetime', 'closed_at' => 'datetime', 'close_date' => 'date', 'expected_cash' => 'decimal:3', 'counted_cash' => 'decimal:3',
         'difference' => 'decimal:3', 'commission' => 'decimal:3', 'summary' => 'array',
+        'opening_cash' => 'decimal:3', 'declared_cash' => 'decimal:3', 'submitted_at' => 'datetime', 'transferred' => 'decimal:3', 'float_left' => 'decimal:3',
     ];
 
     public function user(): BelongsTo
@@ -53,9 +57,30 @@ class Shift extends Model
         return $this->hasMany(ShiftCommission::class);
     }
 
+    public function revenueAccount(): BelongsTo
+    {
+        return $this->belongsTo(Account::class, 'revenue_account_id');
+    }
+
     public function isOpen(): bool
     {
         return $this->status === 'open';
+    }
+
+    /** مفتوحة أو مسلّمة ولم يقفلها المحاسب بعد */
+    public function isPending(): bool
+    {
+        return in_array($this->status, ['open', 'submitted'], true);
+    }
+
+    public function statusLabel(): string
+    {
+        return self::STATUSES[$this->status][0] ?? $this->status;
+    }
+
+    public function statusColor(): string
+    {
+        return self::STATUSES[$this->status][1] ?? 'secondary';
     }
 
     public static function openFor(User $user): ?self

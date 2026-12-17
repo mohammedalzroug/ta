@@ -57,7 +57,10 @@ class SalesController extends Controller
             'label' => SalesInvoice::KINDS[$kind][0],
             'warehouses' => $warehouses,
             'defaultWarehouse' => $default,
-            'lydAccounts' => $treasury->moneyAccounts($user, 'LYD'),
+            // النقد يدخل خزينة البائع المستقلة؛ والمصارف للدفع بإيداع مباشر
+            'lydAccounts' => collect([app(\App\Services\Finance\CashBoxService::class)->boxFor($user)])
+                ->concat($treasury->moneyAccounts($user, 'LYD')->reject(fn ($a) => \App\Services\Finance\CashBoxService::isCashBox($a))),
+            'deliveryCompanies' => $user->can('delivery.manage') ? \App\Models\DeliveryCompany::active()->orderBy('name')->get() : collect(),
             'usdAccounts' => $kind === 'wholesale' ? $treasury->moneyAccounts($user, 'USD') : collect(),
             'rate' => ExchangeRate::rateFor('USD', now()->toDateString()),
             'tiles' => $this->tiles($user),
@@ -114,11 +117,18 @@ class SalesController extends Controller
             'lines.*.unit_price' => 'nullable|string|max:30',
             'lines.*.imei' => 'nullable|string|max:1000',
             'payments' => 'required|array|min:1',
-            'payments.*.method' => 'required|in:cash,card,transfer,credit',
+            'payments.*.method' => 'required|in:cash,card,transfer,credit,delivery',
             'payments.*.amount' => 'nullable|string|max:30',
             'payments.*.account_id' => 'nullable|integer',
             'payments.*.reference' => 'nullable|string|max:60',
             'client_uuid' => 'nullable|string|max:40',
+            'delivery' => 'nullable|array',
+            'delivery.company_id' => 'nullable|integer',
+            'delivery.recipient_name' => 'nullable|string|max:120',
+            'delivery.recipient_phone' => 'nullable|string|max:30',
+            'delivery.address' => 'nullable|string|max:255',
+            'delivery.tracking' => 'nullable|string|max:60',
+            'delivery.fee' => 'nullable|numeric|min:0',
         ];
     }
 

@@ -12,7 +12,7 @@ class User extends Authenticatable
     use HasFactory, Notifiable;
 
     protected $fillable = [
-        'name', 'username', 'email', 'phone', 'password', 'role_id', 'branch_id', 'is_active', 'last_login_at',
+        'name', 'username', 'email', 'phone', 'password', 'role_id', 'branch_id', 'is_active', 'last_login_at', 'cash_account_id',
     ];
 
     protected $hidden = ['password', 'remember_token'];
@@ -34,6 +34,11 @@ class User extends Authenticatable
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);
+    }
+
+    public function cashAccount(): BelongsTo
+    {
+        return $this->belongsTo(Account::class, 'cash_account_id');
     }
 
     public function branch(): BelongsTo

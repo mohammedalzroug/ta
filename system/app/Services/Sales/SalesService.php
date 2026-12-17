@@ -29,7 +29,7 @@ use Illuminate\Support\Facades\DB;
  */
 class SalesService
 {
-    public function __construct(private JournalService $journal, private InventoryService $inventory, private TreasuryService $treasury, private CustomerService $customers, private ShiftService $shifts) {}
+    public function __construct(private JournalService $journal, private InventoryService $inventory, private TreasuryService $treasury, private CustomerService $customers, private ShiftService $shifts, private \App\Services\Finance\CashBoxService $boxes) {}
 
     /**
      * @param array{invoice_date?:string, warehouse_id:int, customer_id?:int|null, customer_name?:string|null, customer_phone?:string|null,
@@ -160,8 +160,13 @@ class SalesService
         unset($sv);
 
         // الدفعات
+        $delivery = null;
         $payments = [];
         $credit = 0;
+        // دفعة واحدة بمبلغ «AUTO» = كامل الفاتورة (تسليم جهاز الصيانة)
+        if (count($data['payments'] ?? []) === 1 && ($data['payments'][0]['amount'] ?? null) === 'AUTO') {
+            $data['payments'][0]['amount'] = Money::fromMinor($total);
+        }
         foreach ($data['payments'] ?? [] as $p) {
             $amount = Money::toMinor($p['amount'] ?? 0);
             if ($amount === 0) {
@@ -172,10 +177,11 @@ class SalesService
             }
             $method = $p['method'] ?? '';
             $account = match ($method) {
-                'cash' => $this->treasury->assertMoneyAccount($p['account_id'] ?? null, $user, $currency),
+                'cash' => $usd ? $this->treasury->assertMoneyAccount($p['account_id'] ?? null, $user, $currency) : $this->cashAccount($p['account_id'] ?? null, $user),
                 'card', 'transfer' => $usd ? throw new AccountingException('البطاقة والتحويل للبيع بالدينار فقط.')
                     : Account::bySystemKey($method === 'card' ? 'card_clearing' : 'transfer_clearing'),
                 'credit' => null,
+                'delivery' => $usd ? throw new AccountingException('التوصيل للبيع بالدينار فقط.') : ($delivery ??= $this->deliveryCompany($data, $user))->account,
                 default => throw new AccountingException('طريقة دفع غير معروفة.'),
             };
             if ($method === 'credit') {
@@ -183,6 +189,9 @@ class SalesService
             }
             $ref = in_array($method, ['card', 'transfer'], true) ? mb_substr(trim((string) ($p['reference'] ?? '')), 0, 60) : '';
             $payments[] = ['method' => $method, 'account' => $account, 'amount' => $amount, 'reference' => $ref !== '' ? $ref : null];
+        }
+        if ($delivery && (count($payments) !== 1)) {
+            throw new AccountingException('فاتورة التوصيل تُحصَّل كاملة عند التسليم: اجعل «توصيل» طريقة الدفع الوحيدة.');
         }
         $paid = array_sum(array_column($payments, 'amount'));
         if ($paid !== $total) {
@@ -204,7 +213,7 @@ class SalesService
         }
         unset($p);
 
-        return DB::transaction(function () use ($kind, $data, $date, $year, $wh, $currency, $usd, $rate, $customer, $lines, $services, $subtotal, $discount, $total, $totalBase, $discountBase, $payments, $credit, $user, $uuid) {
+        return DB::transaction(function () use ($kind, $data, $date, $year, $wh, $currency, $usd, $rate, $customer, $lines, $services, $subtotal, $discount, $total, $totalBase, $discountBase, $payments, $credit, $user, $uuid, $delivery) {
             $shift = $this->shifts->ensureOpen($user, $wh->branch_id);
             $due = $credit > 0 ? (($data['due_date'] ?? null) ?: Carbon::parse($date)->addDays($customer->payment_days)->toDateString()) : null;
             $inv = SalesInvoice::create([
@@ -275,12 +284,47 @@ class SalesService
                 'entry_date' => $date,
                 'description' => "{$inv->kindLabel()} {$inv->number} — {$inv->partyName()}".($credit > 0 ? ($credit === $total ? ' (آجل)' : ' (جزء آجل)') : ''),
                 'reference' => $inv->number, 'branch_id' => $wh->branch_id, 'source_type' => 'sale', 'source_id' => $inv->id, 'lines' => $journal,
+                'shift_id' => $shift->opening_cash !== null ? $shift->id : null,
             ], ['exact' => true]);
             $inv->update(['cost_total' => Money::fromMinor($cost), 'journal_entry_id' => $entry->id]);
+            if ($delivery) {
+                $d = $data['delivery'] ?? [];
+                $fee = isset($d['fee']) && $d['fee'] !== '' ? Money::toMinor($d['fee']) : Money::toMinor($delivery->default_fee);
+                \App\Models\DeliveryOrder::create([
+                    'sales_invoice_id' => $inv->id, 'delivery_company_id' => $delivery->id, 'branch_id' => $wh->branch_id,
+                    'recipient_name' => trim((string) ($d['recipient_name'] ?? '')) ?: $inv->partyName(),
+                    'recipient_phone' => trim((string) ($d['recipient_phone'] ?? '')) ?: ($customer?->phone ?? $inv->customer_phone),
+                    'address' => trim((string) ($d['address'] ?? '')) ?: null, 'tracking' => trim((string) ($d['tracking'] ?? '')) ?: null,
+                    'amount' => Money::fromMinor($totalBase), 'fee' => Money::fromMinor(min($fee, $totalBase)), 'status' => 'pending',
+                ]);
+            }
             AuditLog::record('sale.post', "{$inv->kindLabel()} {$inv->number}", $inv, ['total' => $inv->total, 'currency' => $currency]);
 
             return $inv->load('lines.item', 'payments', 'services');
         });
+    }
+
+    private function deliveryCompany(array $data, User $user): \App\Models\DeliveryCompany
+    {
+        if (! $user->can('delivery.manage')) {
+            throw new AccountingException('ليست لديك صلاحية البيع بالتوصيل.');
+        }
+
+        return \App\Models\DeliveryCompany::with('account')->active()->find($data['delivery']['company_id'] ?? 0)
+            ?? throw new AccountingException('اختر شركة التوصيل.');
+    }
+
+    /** النقد بالدينار يدخل خزينة البائع المستقلة؛ اختيار مصرف (دفع بإيداع مباشر) يبقى كما هو */
+    private function cashAccount($id, User $user): Account
+    {
+        if ($id) {
+            $acc = $this->treasury->assertMoneyAccount($id, $user, 'LYD');
+            if (! \App\Services\Finance\CashBoxService::isCashBox($acc)) {
+                return $acc;
+            }
+        }
+
+        return $this->boxes->boxFor($user);
     }
 
     private function rate($rate, string $date): string

@@ -61,6 +61,7 @@ class JournalService
         if ($totalDebit === 0) {
             throw new AccountingException('لا يمكن ترحيل قيد قيمته صفر.');
         }
+        $lines = $this->balanceBranches($lines, $branchId);
 
         return DB::transaction(function () use ($data, $date, $fiscalYear, $branchId, $lines, $totalDebit) {
             $seq = NumberSequence::next('journal.'.$fiscalYear->id);
@@ -77,6 +78,7 @@ class JournalService
                 'status' => 'posted',
                 'total' => Money::fromMinor($totalDebit),
                 'created_by' => auth()->id(),
+                'shift_id' => $data['shift_id'] ?? $this->shiftFor($lines),
             ]);
             foreach ($lines as $line) {
                 $entry->lines()->create($line);
@@ -86,6 +88,38 @@ class JournalService
 
             return $entry->load('lines.account');
         });
+    }
+
+    /**
+     * كل سطر بلا فرع يتبع فرع القيد (أو فرع أول سطر). وإن امتد القيد على أكثر من فرع يُضاف حساب «جاري الفروع» الوسيط
+     * لكل فرع بالفرق، فيتوازن ميزان كل فرع وميزانيته وحده، ويبقى رصيد الحساب الوسيط صفراً على مستوى الشركة.
+     */
+    private function balanceBranches(array $lines, ?int $branchId): array
+    {
+        $fallback = $branchId ?? collect($lines)->pluck('branch_id')->filter()->first();
+        if ($fallback === null) {
+            return $lines;
+        }
+        $nets = [];
+        foreach ($lines as &$l) {
+            $l['branch_id'] ??= $fallback;
+            $nets[$l['branch_id']] = ($nets[$l['branch_id']] ?? 0) + Money::toMinor($l['debit']) - Money::toMinor($l['credit']);
+        }
+        unset($l);
+        $nets = array_filter($nets);
+        if (! $nets || ! ($clearing = Account::query()->where('system_key', 'inter_branch')->first())) {
+            return $lines;
+        }
+        $no = count($lines);
+        foreach ($nets as $branch => $net) {
+            $lines[] = [
+                'line_no' => ++$no, 'account_id' => $clearing->id, 'branch_id' => $branch, 'entry_date' => $lines[0]['entry_date'],
+                'debit' => Money::fromMinor(max(0, -$net)), 'credit' => Money::fromMinor(max(0, $net)),
+                'currency_code' => null, 'fx_rate' => null, 'fx_debit' => '0.000', 'fx_credit' => '0.000', 'memo' => 'موازنة بين الفروع',
+            ];
+        }
+
+        return $lines;
     }
 
     /** عكس قيد مرحّل بقيد جديد مدينه دائن ودائنه مدين */
@@ -117,6 +151,7 @@ class JournalService
                 'branch_id' => $entry->branch_id,
                 'source_type' => 'reversal',
                 'reversal_of_id' => $entry->id,
+                'shift_id' => $entry->shift_id,
                 'lines' => $lines,
             ], ['allow_base_only' => true, 'exact' => true]);
 
@@ -124,6 +159,18 @@ class JournalService
 
             return $reversal;
         });
+    }
+
+    /**
+     * الحركة على خزينة كاشير ورديته مفتوحة تُنسب لتلك الوردية تلقائياً،
+     * حتى يُحسب النقد المتوقع عند الإقفال من حركات الوردية فقط.
+     */
+    private function shiftFor(array $lines): ?int
+    {
+        $ids = array_unique(array_column($lines, 'account_id'));
+        $shifts = \App\Models\Shift::where('status', 'open')->whereNotNull('opening_cash')->whereIn('cash_account_id', $ids)->pluck('id');
+
+        return $shifts->count() === 1 ? $shifts->first() : null;
     }
 
     /**

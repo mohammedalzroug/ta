@@ -10,7 +10,7 @@ class SalesInvoice extends Model
 {
     public const KINDS = ['pos' => ['فاتورة مبيعات', 'PS'], 'wholesale' => ['فاتورة جملة', 'WS']];
 
-    public const METHODS = ['cash' => 'نقداً', 'card' => 'بطاقة مصرفية', 'transfer' => 'تحويل / حوالة', 'credit' => 'آجل'];
+    public const METHODS = ['cash' => 'نقداً', 'card' => 'بطاقة مصرفية', 'transfer' => 'تحويل / حوالة', 'credit' => 'آجل', 'delivery' => 'توصيل (عند الاستلام)'];
 
     protected $fillable = [
         'number', 'kind', 'status', 'invoice_date', 'due_date', 'customer_id', 'customer_name', 'customer_phone', 'currency_code', 'fx_rate',
@@ -41,6 +41,11 @@ class SalesInvoice extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(SalesPayment::class);
+    }
+
+    public function delivery(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(DeliveryOrder::class);
     }
 
     public function returns(): HasMany

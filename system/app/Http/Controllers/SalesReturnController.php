@@ -43,7 +43,22 @@ class SalesReturnController extends Controller
             'moneyAccounts' => $treasury->moneyAccounts($user, 'LYD'),
             'rate' => ExchangeRate::rateFor('USD', now()->toDateString()),
             'preload' => $preload,
+            'shift' => $this->shiftFor($request),
         ]);
+    }
+
+    /** مرتجع على وردية (المحاسب أثناء المراجعة قبل الإقفال) */
+    private function shiftFor(Request $request): ?\App\Models\Shift
+    {
+        $id = $request->query('shift_id') ?: $request->old('shift_id');
+        if (! $id) {
+            return null;
+        }
+        abort_unless($request->user()->can('shifts.manage'), 403);
+        $shift = \App\Models\Shift::with('cashAccount', 'user')->findOrFail($id);
+        abort_unless($shift->isPending(), 404);
+
+        return $shift;
     }
 
     public function lookup(Request $request)
@@ -71,8 +86,12 @@ class SalesReturnController extends Controller
             'lines.*.qty' => 'nullable',
             'lines.*.unit_price' => 'nullable|string|max:30',
             'lines.*.imei' => 'nullable|string|max:1000',
+            'shift_id' => 'nullable|integer',
         ]);
         $ret = $service->post($data, $request->user());
+        if ($ret->shift_id && ! empty($data['shift_id'])) {
+            return redirect()->route('shifts.show', $ret->shift_id)->with('success', "تم ترحيل المرتجع {$ret->number} على الوردية.");
+        }
 
         return redirect()->route('sales-returns.show', $ret)->with('success', "تم ترحيل مرتجع المبيعات {$ret->number}.");
     }

@@ -135,5 +135,7 @@ class AccountService
                 'allow_manual' => $parentKey !== 'inventory',
             ]);
         }
+        $safe = Account::where('system_key', "revenue_safe.branch.{$branch->id}")->first();
+        $safe ? $safe->update(['name' => "خزينة الإيرادات {$branch->name}"]) : app(\App\Services\Finance\CashBoxService::class)->revenueSafe($branch->id);
     }
 }

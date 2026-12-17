@@ -82,4 +82,16 @@ class Item extends Model
 
         return 'P'.str_pad((string) ($max + 1), 5, '0', STR_PAD_LEFT);
     }
+
+    /** البحث بالكود أو الباركود الأساسي أو أحد الباركودات الإضافية */
+    public static function findByCode(string $term): ?self
+    {
+        $term = trim($term);
+        if ($term === '') {
+            return null;
+        }
+
+        return static::where('code', $term)->orWhere('barcode', $term)
+            ->orWhereIn('id', ItemBarcode::select('item_id')->where('barcode', $term))->first();
+    }
 }

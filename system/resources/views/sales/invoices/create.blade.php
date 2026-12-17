@@ -5,7 +5,8 @@
 @php
     $pos = $kind === 'pos';
     $canPrice = auth()->user()->can('sales.price_edit');
-    $branchCash = $lydAccounts->first(fn ($a) => $a->branch_id === $defaultWarehouse?->branch_id) ?? $lydAccounts->first();
+    $branchCash = $lydAccounts->first();
+    $canDelivery = $deliveryCompanies->isNotEmpty();
     $canServices = auth()->user()->can('sales.services');
 @endphp
 <x-page-header :title="$pos ? 'نقطة البيع' : $label">
@@ -90,7 +91,23 @@
         <button type="button" class="btn btn-outline-primary lyd-only" data-all="card"><i class="bi bi-credit-card"></i> بطاقة</button>
         <button type="button" class="btn btn-outline-info lyd-only" data-all="transfer"><i class="bi bi-phone"></i> تحويل</button>
         <button type="button" class="btn btn-outline-warning" data-all="credit"><i class="bi bi-hourglass-split"></i> آجل</button>
+        @if ($canDelivery)<button type="button" class="btn btn-outline-dark lyd-only" data-all="delivery"><i class="bi bi-truck"></i> توصيل</button>@endif
     </div>
+    @if ($canDelivery)
+    <div class="border rounded p-2 my-1 d-none" id="delivery-box">
+        <div class="small fw-semibold mb-1"><i class="bi bi-truck"></i> بيانات التوصيل</div>
+        <div class="row g-1">
+            <div class="col-12"><select class="form-select form-select-sm" name="delivery[company_id]" id="dcompany">
+                @foreach ($deliveryCompanies as $c)<option value="{{ $c->id }}" data-fee="{{ (float) $c->default_fee }}" @selected(old('delivery.company_id') == $c->id)>{{ $c->name }}</option>@endforeach</select></div>
+            <div class="col-6"><input class="form-control form-control-sm" name="delivery[recipient_name]" value="{{ old('delivery.recipient_name') }}" placeholder="اسم المستلم" maxlength="120"></div>
+            <div class="col-6"><input class="form-control form-control-sm num" name="delivery[recipient_phone]" value="{{ old('delivery.recipient_phone') }}" placeholder="هاتف المستلم" maxlength="30"></div>
+            <div class="col-12"><input class="form-control form-control-sm" name="delivery[address]" value="{{ old('delivery.address') }}" placeholder="العنوان" maxlength="255"></div>
+            <div class="col-6"><input class="form-control form-control-sm num" name="delivery[tracking]" value="{{ old('delivery.tracking') }}" placeholder="رقم الشحنة" maxlength="60"></div>
+            <div class="col-6"><input class="form-control form-control-sm num" name="delivery[fee]" id="dfee" value="{{ old('delivery.fee') }}" placeholder="عمولة التوصيل" inputmode="decimal"></div>
+        </div>
+        <div class="small text-muted mt-1">تخرج البضاعة من المخزون، وتبقى القيمة على شركة التوصيل حتى التحصيل.</div>
+    </div>
+    @endif
     <div id="payments" class="mt-1"></div>
     <div class="d-flex justify-content-between align-items-center">
         <button type="button" class="btn btn-sm btn-link px-0" id="addpay"><i class="bi bi-plus"></i> تقسيم الدفع</button>
@@ -153,7 +170,7 @@
 <template id="paytpl">
     <div class="mb-1 pay-row">
         <select class="form-select form-select-sm pmethod" data-pname="method" style="max-width:120px">
-            <option value="cash">نقداً</option><option value="card" class="lyd-only">بطاقة</option><option value="transfer" class="lyd-only">تحويل</option><option value="credit">آجل</option>
+            <option value="cash">نقداً</option><option value="card" class="lyd-only">بطاقة</option><option value="transfer" class="lyd-only">تحويل</option><option value="credit">آجل</option>@if ($canDelivery)<option value="delivery" class="lyd-only">توصيل</option>@endif
         </select>
         <input class="form-control form-control-sm num pamount" data-pname="amount" inputmode="decimal" placeholder="المبلغ" style="max-width:120px">
         <select class="form-select form-select-sm pacc" data-pname="account_id">
@@ -345,6 +362,12 @@
         const cashPay = [...payBox.children].filter(r => r.querySelector('.pmethod').value === 'cash').reduce((s, r) => s + toNum(r.querySelector('.pamount').value), 0);
         const tend = toNum(document.getElementById('tendered').value);
         document.getElementById('change').innerHTML = tend > 0 && cashPay > 0 ? (tend >= cashPay ? `الباقي للزبون: <b class="num text-success">${fmt(tend - cashPay)}</b>` : '<span class="text-danger">أقل من المبلغ النقدي</span>') : '';
+        const dBox = document.getElementById('delivery-box');
+        if (dBox) {
+            const dRows = [...payBox.children].filter(r => r.querySelector('.pmethod').value === 'delivery');
+            dBox.classList.toggle('d-none', !dRows.length);
+            if (dRows.length && payBox.children.length > 1) { ok = false; st.innerHTML += '<div class="text-danger">فاتورة التوصيل: اجعل «توصيل» طريقة الدفع الوحيدة.</div>'; }
+        }
         document.getElementById('submit').disabled = !ok;
         payUI();
     }
@@ -390,6 +413,11 @@
     document.querySelectorAll('#quickpay [data-all]').forEach(b => b.onclick = () => {
         payBox.innerHTML = ''; autoPay = true; addPay({method: b.dataset.all}); update();
     });
+
+    // ===== التوصيل =====
+    const dComp = document.getElementById('dcompany'), dFee = document.getElementById('dfee');
+    const dHint = () => { if (dComp && dFee) dFee.placeholder = 'العمولة (افتراضي ' + (dComp.selectedOptions[0]?.dataset.fee || 0) + ')'; };
+    dComp?.addEventListener('change', dHint); dHint();
 
     // ===== العملة (الجملة) =====
     curSel?.addEventListener('change', () => {
@@ -569,7 +597,7 @@
         // نقطة البيع: إذا لم يتوفر اتصال بالخادم تُحفظ الفاتورة على الجهاز وتُرسل لاحقاً
         e.preventDefault();
         const form = e.target;
-        if (await window.POS_OFFLINE.online()) { form.submit(); return; }
+        if (await window.POS_OFFLINE.online()) { HTMLFormElement.prototype.submit.call(form); return; }
         window.POS_OFFLINE.queue(form, totals().total);
         resetCart();
         document.getElementById('client-uuid').value = newUuid();

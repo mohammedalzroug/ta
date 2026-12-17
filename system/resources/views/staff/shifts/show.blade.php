@@ -5,24 +5,28 @@
     $s = $summary ?? [];
     $manager = auth()->user()->can('shifts.manage');
     $open = $shift->isOpen();
+    $pending = $shift->isPending();
+    $mine = $shift->user_id === auth()->id();
 @endphp
 <x-page-header :title="'الوردية '.$shift->number">
     <a href="{{ route('shifts.index') }}" class="btn btn-light"><i class="bi bi-list"></i> الورديات</a>
     @if (! $open)<button onclick="print()" class="btn btn-outline-secondary"><i class="bi bi-printer"></i></button>@endif
-    @if ($open && $shift->user_id === auth()->id())@can('sales.pos')<a href="{{ route('sales.create', 'pos') }}" class="btn btn-outline-secondary"><i class="bi bi-cart-check"></i> نقطة البيع</a>@endcan @endif
+    @if ($open && $mine)@can('sales.pos')<a href="{{ route('sales.create', 'pos') }}" class="btn btn-outline-secondary"><i class="bi bi-cart-check"></i> نقطة البيع</a>@endcan @endif
 </x-page-header>
 
 <div class="card p-3 mb-3"><div class="row g-2 small">
-    <div class="col-12">@if ($open)<span class="badge text-bg-success">مفتوحة</span>@else<span class="badge text-bg-secondary">مقفلة</span>@endif</div>
+    <div class="col-12"><span class="badge text-bg-{{ $shift->statusColor() }}">{{ $shift->statusLabel() }}</span></div>
     <div class="col-6 col-md-3"><span class="text-muted">الموظف:</span> <b>{{ $shift->user->name }}</b></div>
     <div class="col-6 col-md-3"><span class="text-muted">الفرع:</span> {{ $shift->branch->name }}</div>
-    <div class="col-6 col-md-3"><span class="text-muted">الصندوق:</span> {{ $shift->cashAccount->name }}</div>
+    <div class="col-6 col-md-3"><span class="text-muted">الخزينة:</span> {{ $shift->cashAccount->name }}</div>
     <div class="col-6 col-md-3"><span class="text-muted">الفتح:</span> <span class="num">{{ $shift->opened_at->format('Y-m-d H:i') }}</span></div>
-    @unless ($open)
+    @if ($shift->submitted_at)<div class="col-6 col-md-3"><span class="text-muted">التسليم:</span> <span class="num">{{ $shift->submitted_at->format('Y-m-d H:i') }}</span>
+        @if ($shift->declared_cash !== null) — سلّم <b class="num">{{ amount($shift->declared_cash) }}</b>@endif</div>@endif
+    @if ($shift->status === 'closed')
         <div class="col-6 col-md-3"><span class="text-muted">الإقفال:</span> <span class="num">{{ $shift->closed_at?->format('Y-m-d H:i') }}</span> — {{ $shift->closer?->name }}</div>
         @if ($shift->journalEntry)<div class="col-6 col-md-3"><span class="text-muted">القيد:</span> @can('journal.view')<a href="{{ route('journal.show', $shift->journalEntry) }}" class="num">{{ $shift->journalEntry->number }}</a>@else<span class="num">{{ $shift->journalEntry->number }}</span>@endcan</div>@endif
-        @if ($shift->notes)<div class="col-12"><span class="text-muted">ملاحظات:</span> {{ $shift->notes }}</div>@endif
-    @endunless
+    @endif
+    @if ($shift->notes)<div class="col-12"><span class="text-muted">ملاحظات:</span> {{ $shift->notes }}</div>@endif
 </div></div>
 
 <div class="row g-3">
@@ -34,16 +38,30 @@
     </div>
     <div class="card mb-3"><div class="card-header bg-white fw-semibold">حسب طريقة الدفع</div>
         <table class="table table-sm mb-0">
-            @foreach ($s['methods'] ?? [] as $m)<tr><td>{{ $m['label'] }} <span class="small text-muted">({{ $m['n'] }})</span></td><td class="num text-end">{{ amount($m['total']) }}</td></tr>@endforeach
+            @foreach ($s['methods'] ?? [] as $m)@if ($m['n'] || $m['label'] === 'نقداً')<tr><td>{{ $m['label'] }} <span class="small text-muted">({{ $m['n'] }})</span></td><td class="num text-end">{{ amount($m['total']) }}</td></tr>@endif @endforeach
             @if (($s['receipts_n'] ?? 0) > 0)<tr><td>قبض من العملاء <span class="small text-muted">({{ $s['receipts_n'] }})</span></td><td class="num text-end">{{ amount($s['receipts_total']) }}</td></tr>@endif
-            <tr class="row-total"><td>حركة الصندوق في الوردية (نقدي − مرتجع نقدي + قبض)</td><td class="num text-end">{{ amount($s['box_movement'] ?? 0) }}</td></tr>
+            <tr class="row-total"><td>حركة الخزينة من المبيعات (نقدي − مرتجع نقدي + قبض)</td><td class="num text-end">{{ amount($s['box_movement'] ?? 0) }}</td></tr>
         </table></div>
+    @if (! empty($s['adjustments']))
+    <div class="card mb-3"><div class="card-header bg-white fw-semibold"><i class="bi bi-pencil-square"></i> تعديلات المحاسب ومصروفات الوردية</div>
+        <table class="table table-sm mb-0">
+            @foreach ($s['adjustments'] as $a)<tr><td>@can('journal.view')<a href="{{ route('journal.show', $a['id']) }}" class="num">{{ $a['number'] }}</a>@else<span class="num">{{ $a['number'] }}</span>@endcan <span class="small">{{ $a['description'] }}</span></td><td class="num text-end">{{ amount($a['total']) }}</td></tr>@endforeach
+        </table></div>
+    @endif
     @if (! empty($s['services']))
     <div class="card mb-3"><div class="card-header bg-white fw-semibold"><i class="bi bi-tools"></i> الخدمات</div>
         <table class="table table-sm mb-0">
             @foreach ($s['services'] as $sv)<tr><td>{{ $sv['label'] }} <span class="small text-muted">({{ $sv['n'] }})</span></td><td class="num text-end">{{ amount($sv['total']) }}</td></tr>@endforeach
             @foreach ($s['tech_shares'] ?? [] as $t)<tr class="small text-muted"><td>نصيب الفني {{ $t['name'] }} ({{ $t['n'] }})</td><td class="num text-end">{{ amount($t['total']) }}</td></tr>@endforeach
         </table></div>
+    @endif
+    @if ($manager && $invoices->count())
+    <div class="card mb-3"><div class="card-header bg-white fw-semibold">فواتير الوردية</div><div class="table-responsive" style="max-height:360px">
+        <table class="table table-sm table-hover mb-0"><thead><tr><th>الفاتورة</th><th>الزبون</th><th>الدفع</th><th class="num">القيمة</th><th></th></tr></thead>
+            @foreach ($invoices as $inv)<tr><td><a href="{{ route('sales.show', $inv) }}" class="num">{{ $inv->number }}</a></td><td class="small">{{ $inv->partyName() }}</td>
+                <td class="small">{{ $inv->paymentSummary() }}</td><td class="num">{{ amount($inv->total) }}</td>
+                <td>@if ($pending)@can('sales.return')<a class="btn btn-sm btn-outline-danger py-0" href="{{ route('sales-returns.create', ['invoice' => $inv->id, 'shift_id' => $shift->id]) }}">مرتجع</a>@endcan @endif</td></tr>@endforeach
+        </table></div></div>
     @endif
     @if (! empty($s['items']))
     <div class="card mb-3"><div class="card-header bg-white fw-semibold">الأصناف المباعة</div><div class="table-responsive" style="max-height:320px">
@@ -55,45 +73,101 @@
 
 <div class="col-lg-5">
     @if (! empty($s['commissions']))
-    <div class="card mb-3"><div class="card-header bg-white fw-semibold"><i class="bi bi-percent"></i> عمولة البيع {{ $open ? '(تقديرية حتى الإقفال)' : '' }}</div>
+    <div class="card mb-3"><div class="card-header bg-white fw-semibold"><i class="bi bi-percent"></i> عمولة البيع {{ $pending ? '(تقديرية حتى الإقفال)' : '' }}</div>
         <table class="table table-sm mb-0"><thead><tr><th>القاعدة</th><th class="num">المبيعات / الهدف</th><th class="num">العمولة</th></tr></thead>
             @foreach ($s['commissions'] as $c)<tr><td>{{ $c['rule'] }} <span class="small text-muted">{{ (float) $c['rate'] }}%</span></td>
                 <td class="num">{{ amount($c['sales']) }} / {{ amount($c['target']) }}</td><td class="num fw-semibold">{{ amount($c['amount']) }}</td></tr>@endforeach
         </table>
-        @if ($open && ! $employee)<div class="small text-warning p-2"><i class="bi bi-exclamation-triangle"></i> المستخدم غير مربوط بموظف — لن تُسجل العمولة.</div>@endif
+        @if ($pending && ! $employee)<div class="small text-warning p-2"><i class="bi bi-exclamation-triangle"></i> المستخدم غير مربوط بموظف — لن تُسجل العمولة.</div>@endif
     </div>
     @endif
 
-    @if ($open)
-    <div class="card p-3 border-primary border-opacity-25">
-        <div class="fw-semibold mb-2"><i class="bi bi-calculator"></i> جرد الصندوق وإقفال الوردية</div>
-        @if ($manager)<div class="small mb-2">الرصيد الدفتري لـ«{{ $shift->cashAccount->name }}» الآن: <b class="num">{{ money($s['expected_cash']) }}</b></div>
-        @else<div class="small text-muted mb-2">عُدّ النقد الموجود في الصندوق كاملاً وأدخله (جرد أعمى: المنظومة تقارنه بالرصيد الدفتري).</div>@endif
-        <form method="POST" action="{{ route('shifts.close', $shift) }}" id="closeform">@csrf
-            <label class="form-label">النقد الموجود فعلاً (د.ل)</label>
-            <input class="form-control form-control-lg num mb-2" name="counted_cash" value="{{ old('counted_cash') }}" inputmode="decimal" required>
-            <label class="form-label small">في حال وجود عجز يُحمَّل على</label>
-            <select class="form-select form-select-sm mb-2" name="shortage_to">
-                <option value="employee">الموظف (يُخصم من مرتبه)</option>
-                @if ($manager)<option value="expense">مصروفات المحل (عجز خزينة)</option>@endif
-            </select>
-            <input class="form-control form-control-sm mb-2" name="notes" value="{{ old('notes') }}" placeholder="ملاحظات" maxlength="500">
-            <button class="btn btn-brand w-100"><i class="bi bi-lock"></i> إقفال الوردية</button>
-        </form>
-    </div>
+    @if ($open && ! $manager)
+        {{-- الكاشير: تسليم الوردية للمحاسب --}}
+        <div class="card p-3 border-primary border-opacity-25">
+            <div class="fw-semibold mb-2"><i class="bi bi-box-arrow-up"></i> تسليم الوردية</div>
+            <div class="small text-muted mb-2">عند نهاية دوامك سلّم النقد للمحاسب واضغط «تسليم». المحاسب يعدّه ويقفل الوردية. بيعك التالي يفتح وردية جديدة.</div>
+            <form method="POST" action="{{ route('shifts.submit', $shift) }}" id="submitform">@csrf
+                <label class="form-label small">النقد الذي سلّمته (اختياري)</label>
+                <input class="form-control num mb-2" name="declared_cash" inputmode="decimal" value="{{ old('declared_cash') }}">
+                <input class="form-control form-control-sm mb-2" name="notes" placeholder="ملاحظات للمحاسب" maxlength="500">
+                <button class="btn btn-brand w-100"><i class="bi bi-box-arrow-up"></i> تسليم الوردية</button>
+            </form>
+        </div>
+    @elseif ($pending && $manager)
+        {{-- المحاسب: تعديلات الوردية ثم الإقفال --}}
+        <div class="card p-3 mb-3">
+            <div class="fw-semibold mb-2"><i class="bi bi-tools"></i> تعديلات قبل الإقفال</div>
+            <div class="d-flex flex-wrap gap-2 mb-2">
+                @can('sales.return')<a class="btn btn-sm btn-outline-danger" href="{{ route('sales-returns.create', ['shift_id' => $shift->id]) }}"><i class="bi bi-arrow-return-left"></i> مرتجع على الوردية</a>@endcan
+                @can('vouchers.payment')<a class="btn btn-sm btn-outline-secondary" href="{{ route('vouchers.create', ['type' => 'payment', 'shift_id' => $shift->id]) }}"><i class="bi bi-receipt"></i> مصروف من خزينة الوردية</a>@endcan
+            </div>
+            <form method="POST" action="{{ route('shifts.adjust', $shift) }}" class="border-top pt-2" id="adjustform">@csrf
+                <div class="small fw-semibold mb-1">تصحيح طريقة الدفع</div>
+                <div class="row g-1">
+                    <div class="col-6"><select class="form-select form-select-sm" name="from"><option value="cash">سُجّل نقداً</option><option value="card">سُجّل بطاقة</option><option value="transfer">سُجّل تحويلاً</option></select></div>
+                    <div class="col-6"><select class="form-select form-select-sm" name="to"><option value="card">والصحيح بطاقة</option><option value="cash">والصحيح نقداً</option><option value="transfer">والصحيح تحويل</option></select></div>
+                    <div class="col-5"><input class="form-control form-control-sm num" name="amount" placeholder="المبلغ" inputmode="decimal" required></div>
+                    <div class="col-7"><input class="form-control form-control-sm" name="note" placeholder="السبب / رقم الفاتورة" maxlength="200"></div>
+                </div>
+                <button class="btn btn-sm btn-outline-primary mt-2 w-100">تسجيل التصحيح</button>
+            </form>
+        </div>
+        <div class="card p-3 border-primary border-opacity-25">
+            <div class="fw-semibold mb-2"><i class="bi bi-calculator"></i> إقفال الوردية</div>
+            <table class="table table-sm mb-2">
+                @if ($s['opening_cash'] !== null && (float) $s['opening_cash'] != 0)<tr><td class="text-muted">رصيد البداية (فكة)</td><td class="num text-end">{{ amount($s['opening_cash']) }}</td></tr>@endif
+                <tr class="fw-bold"><td>النقد المفروض في الخزينة (المنظومة)</td><td class="num text-end">{{ money($s['expected_cash']) }}</td></tr>
+                @if ($shift->declared_cash !== null)<tr><td class="text-muted">ما صرّح به الكاشير</td><td class="num text-end">{{ amount($shift->declared_cash) }}</td></tr>@endif
+            </table>
+            <form method="POST" action="{{ route('shifts.close', $shift) }}" id="closeform">@csrf
+                <label class="form-label">النقد الفعلي الذي وجدته (د.ل)</label>
+                <input class="form-control form-control-lg num mb-1" name="counted_cash" id="counted" value="{{ old('counted_cash') }}" inputmode="decimal" required>
+                <div class="small mb-2" id="diffhint"></div>
+                <label class="form-label small">في حال وجود عجز يُحمَّل على</label>
+                <select class="form-select form-select-sm mb-2" name="shortage_to">
+                    <option value="employee">الموظف (يُخصم من مرتبه)</option>
+                    <option value="expense">مصروفات المحل (عجز خزينة)</option>
+                </select>
+                <label class="form-label small">فكة تبقى في خزينة الكاشير (اختياري)</label>
+                <input class="form-control form-control-sm num mb-2" name="float_left" value="{{ old('float_left', '0') }}" inputmode="decimal">
+                <input class="form-control form-control-sm mb-2" name="notes" value="{{ old('notes') }}" placeholder="ملاحظات" maxlength="500">
+                <div class="small text-muted mb-2">بعد الإقفال يُرحَّل النقد (عدا الفكة) إلى «خزينة الإيرادات» للفرع.</div>
+                <button class="btn btn-brand w-100"><i class="bi bi-lock"></i> إقفال الوردية وترحيل الإيراد</button>
+            </form>
+        </div>
+    @elseif ($shift->status === 'submitted')
+        <div class="alert alert-warning"><i class="bi bi-hourglass-split"></i> سُلّمت الوردية، بانتظار إقفال المحاسب.</div>
     @else
     <div class="card p-3">
-        <div class="d-flex justify-content-between"><span class="text-muted">الرصيد الدفتري</span><b class="num">{{ money($shift->expected_cash) }}</b></div>
+        <div class="d-flex justify-content-between"><span class="text-muted">النقد المفروض</span><b class="num">{{ money($shift->expected_cash) }}</b></div>
         <div class="d-flex justify-content-between"><span class="text-muted">النقد الفعلي</span><b class="num">{{ money($shift->counted_cash) }}</b></div>
         @php $d = (float) $shift->difference; @endphp
         <div class="d-flex justify-content-between fs-5 mt-1 {{ $d < 0 ? 'text-danger' : ($d > 0 ? 'text-success' : '') }}"><span>{{ $d < 0 ? 'عجز' : ($d > 0 ? 'زيادة' : 'مطابق') }}</span><b class="num">{{ money(abs($d)) }}</b></div>
         @if ($d < 0)<div class="small text-muted">حُمّل على: {{ $shift->shortage_to === 'expense' ? 'مصروفات المحل' : 'الموظف' }}</div>@endif
         @if ((float) $shift->commission > 0)<div class="d-flex justify-content-between mt-2"><span class="text-muted">عمولة البيع المسجلة</span><b class="num">{{ money($shift->commission) }}</b></div>@endif
+        @if ((float) $shift->transferred > 0)<div class="d-flex justify-content-between mt-2"><span class="text-muted">رُحّل إلى {{ $shift->revenueAccount?->name }}</span><b class="num">{{ money($shift->transferred) }}</b></div>@endif
+        @if ((float) $shift->float_left > 0)<div class="d-flex justify-content-between"><span class="text-muted">فكة بقيت في الخزينة</span><b class="num">{{ money($shift->float_left) }}</b></div>@endif
     </div>
     @endif
 </div>
 </div>
 @push('scripts')
-<script>document.getElementById('closeform')?.addEventListener('submit', e => { if (!confirm('إقفال الوردية وترحيل الفروقات والعمولة؟')) e.preventDefault(); });</script>
+<script>
+document.getElementById('closeform')?.addEventListener('submit', e => { if (!confirm('إقفال الوردية وترحيل الفروقات والإيراد؟')) e.preventDefault(); });
+document.getElementById('submitform')?.addEventListener('submit', e => { if (!confirm('تسليم الوردية للمحاسب؟')) e.preventDefault(); });
+const counted = document.getElementById('counted');
+if (counted) {
+    const expected = {{ (float) ($s['expected_cash'] ?? 0) }};
+    const hint = document.getElementById('diffhint');
+    counted.addEventListener('input', () => {
+        const v = parseFloat(counted.value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+        if (isNaN(v)) { hint.textContent = ''; return; }
+        const d = Math.round((v - expected) * 1000) / 1000;
+        hint.className = 'small mb-2 fw-semibold ' + (d < 0 ? 'text-danger' : d > 0 ? 'text-success' : 'text-success');
+        hint.textContent = d === 0 ? 'مطابق ✓' : (d < 0 ? 'عجز ' : 'زيادة ') + Math.abs(d).toFixed(3);
+    });
+}
+</script>
 @endpush
 @endsection

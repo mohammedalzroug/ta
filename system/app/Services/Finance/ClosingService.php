@@ -103,7 +103,10 @@ class ClosingService
         AuditLog::record('period.lock', $date ? "إقفال الفترات حتى {$date}" : 'إلغاء إقفال الفترات');
     }
 
-    /** إقفال السنة: قيد بتاريخ آخر يوم يصفّر الإيرادات والمصروفات إلى الأرباح المحتجزة، ثم تُقفل السنة */
+    /**
+     * إقفال السنة: قيد بتاريخ آخر يوم يصفّر الإيرادات والمصروفات إلى حساب «الأرباح والخسائر»، ثم تُقفل السنة.
+     * بعدها يوزّع المحاسب الربح بقيد يومية في السنة الجديدة: من «الأرباح والخسائر» إلى جاري الشركاء أو الأرباح المرحلة.
+     */
     public function closeYear(FiscalYear $year, User $user): FiscalYear
     {
         if (! $year->isOpen()) {
@@ -142,7 +145,7 @@ class ClosingService
             }
             foreach ($net as $branch => $p) {
                 if ($p !== 0) {
-                    $lines[] = ['account' => 'retained_earnings', 'branch_id' => $branch ?: null, ($p > 0 ? 'credit' : 'debit') => Money::fromMinor(abs($p)),
+                    $lines[] = ['account' => 'current_year_pl', 'branch_id' => $branch ?: null, ($p > 0 ? 'credit' : 'debit') => Money::fromMinor(abs($p)),
                         'memo' => ($p > 0 ? 'صافي ربح ' : 'صافي خسارة ').$year->name];
                 }
             }

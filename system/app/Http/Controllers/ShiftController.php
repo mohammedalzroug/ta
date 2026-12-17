@@ -19,9 +19,9 @@ class ShiftController extends Controller
         $shifts = Shift::with('user', 'branch', 'cashAccount')
             ->when(! $all, fn ($q) => $q->where('user_id', $user->id))
             ->when($ids, fn ($q) => $q->whereIn('branch_id', $ids))
-            ->when($request->query('status'), fn ($q, $v) => $q->where('status', $v))
+            ->when($request->query('status'), fn ($q, $v) => $v === 'pending' ? $q->whereIn('status', ['open', 'submitted']) : $q->where('status', $v))
             ->when($request->query('user_id'), fn ($q, $v) => $q->where('user_id', $v))
-            ->orderByRaw("status = 'open' desc")->orderByDesc('id')->paginate(30)->withQueryString();
+            ->orderByRaw("CASE status WHEN 'submitted' THEN 0 WHEN 'open' THEN 1 ELSE 2 END")->orderByDesc('id')->paginate(30)->withQueryString();
 
         return view('staff.shifts.index', compact('shifts', 'all'));
     }
@@ -51,8 +51,9 @@ class ShiftController extends Controller
 
         return view('staff.shifts.show', [
             'shift' => $shift->load('user', 'branch', 'cashAccount', 'closer', 'journalEntry', 'commissions.rule'),
-            'summary' => $shift->isOpen() ? $service->summary($shift) : $shift->summary,
+            'summary' => $shift->status === 'closed' ? $shift->summary : $service->summary($shift), // المسلّمة تُحسب من جديد لتظهر تعديلات المحاسب
             'employee' => Employee::forUser($shift->user),
+            'invoices' => $request->user()->can('shifts.manage') ? $shift->invoices()->with('payments', 'customer')->orderByDesc('id')->get() : collect(),
         ]);
     }
 
@@ -61,12 +62,32 @@ class ShiftController extends Controller
         $this->authorizeShift($request, $shift);
         $data = $request->validate([
             'counted_cash' => 'required|numeric|min:0',
+            'float_left' => 'nullable|numeric|min:0',
             'shortage_to' => 'nullable|in:employee,expense',
             'notes' => 'nullable|string|max:500',
         ]);
         $service->close($shift, $data, $request->user());
 
-        return redirect()->route('shifts.show', $shift)->with('success', "تم إقفال الوردية {$shift->number}.");
+        return redirect()->route('shifts.show', $shift)->with('success', "تم إقفال الوردية {$shift->number} وترحيل الإيراد.");
+    }
+
+    public function submit(Request $request, Shift $shift, ShiftService $service)
+    {
+        $this->authorizeShift($request, $shift);
+        $data = $request->validate(['declared_cash' => 'nullable|numeric|min:0', 'notes' => 'nullable|string|max:500']);
+        $service->submit($shift, $data, $request->user());
+
+        return redirect()->route('shifts.show', $shift)->with('success', "تم تسليم الوردية {$shift->number} للمحاسب.");
+    }
+
+    public function adjust(Request $request, Shift $shift, ShiftService $service)
+    {
+        $this->authorizeShift($request, $shift);
+        $data = $request->validate(['from' => 'required|in:cash,card,transfer', 'to' => 'required|in:cash,card,transfer',
+            'amount' => 'required|numeric|gt:0', 'note' => 'nullable|string|max:200']);
+        $service->correctMethod($shift, $data, $request->user());
+
+        return redirect()->route('shifts.show', $shift)->with('success', 'تم تسجيل تصحيح طريقة الدفع.');
     }
 
     private function authorizeShift(Request $request, Shift $shift): void

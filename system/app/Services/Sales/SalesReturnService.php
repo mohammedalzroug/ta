@@ -57,6 +57,14 @@ class SalesReturnService
         $usd = $currency === 'USD';
         $rate = $inv ? number_format((float) $inv->fx_rate, 4, '.', '') : ($usd ? $this->rate($data['fx_rate'] ?? null, $date) : '1');
 
+        // مرتجع على وردية محددة (المحاسب أثناء مراجعة الوردية): يُرد من خزينة الكاشير ويُنسب للوردية
+        $shift = null;
+        if (! empty($data['shift_id'])) {
+            $shift = \App\Models\Shift::find($data['shift_id']);
+            if (! $shift || ! $shift->isPending() || ! $user->can('shifts.manage')) {
+                throw new AccountingException('الوردية غير موجودة أو مقفلة، أو ليست لديك صلاحية تعديل الورديات.');
+            }
+        }
         $refund = $data['refund_type'] ?? ($customer ? 'credit' : 'cash');
         $refundAccount = null;
         if ($refund === 'credit') {
@@ -67,7 +75,14 @@ class SalesReturnService
             if ($usd) {
                 throw new AccountingException('مرتجع البيع بالدولار يُقيَّد على حساب العميل.');
             }
-            $refundAccount = $this->treasury->assertMoneyAccount($data['refund_account_id'] ?? null, $user, 'LYD');
+            $refundAccount = $shift ? $shift->cashAccount : $this->treasury->assertMoneyAccount($data['refund_account_id'] ?? null, $user, 'LYD');
+            // الرد النقدي أثناء وردية مفتوحة يخرج من خزينة الكاشير
+            if (! $shift && ($open = \App\Models\Shift::openFor($user)) && \App\Services\Finance\CashBoxService::isCashBox($refundAccount)) {
+                $refundAccount = $open->cashAccount;
+            }
+        } elseif ($refund === 'account' && ($data['_credit_account'] ?? null) instanceof \App\Models\Account) {
+            // داخلي: إرجاع طلبية توصيل لم تُسلَّم — يُقيَّد لصالح شركة التوصيل
+            $refundAccount = $data['_credit_account'];
         } else {
             throw new AccountingException('طريقة الرد غير صحيحة.');
         }
@@ -123,7 +138,7 @@ class SalesReturnService
             throw new AccountingException('قيمة المرتجع صفر.');
         }
 
-        return DB::transaction(function () use ($data, $date, $year, $inv, $wh, $customer, $currency, $usd, $rate, $refund, $refundAccount, $lines, $total, $user) {
+        return DB::transaction(function () use ($data, $date, $year, $inv, $wh, $customer, $currency, $usd, $rate, $refund, $refundAccount, $lines, $total, $user, $shift) {
             $base = array_sum(array_column($lines, 'base'));
             $cost = array_sum(array_column($lines, 'cost'));
             $ret = SalesReturn::create([
@@ -133,7 +148,7 @@ class SalesReturnService
                 'warehouse_id' => $wh->id, 'branch_id' => $wh->branch_id, 'refund_type' => $refund, 'refund_account_id' => $refundAccount?->id,
                 'currency_code' => $currency, 'fx_rate' => $rate, 'total' => Money::fromMinor($total), 'total_base' => Money::fromMinor($base),
                 'cost_total' => Money::fromMinor($cost), 'notes' => $data['notes'] ?? null, 'created_by' => $user->id,
-                'shift_id' => \App\Models\Shift::openFor($user)?->id,
+                'shift_id' => $shift?->id ?? \App\Models\Shift::openFor($user)?->id,
             ]);
             foreach ($lines as $l) {
                 $ret->lines()->create([
@@ -158,6 +173,7 @@ class SalesReturnService
                 'description' => "مرتجع مبيعات {$ret->number}".($inv ? " على {$inv->number}" : '')." — {$ret->partyName()}".($refund === 'cash' ? ' (رد نقدي)' : ''),
                 'reference' => $inv?->number ?? $ret->number, 'branch_id' => $wh->branch_id,
                 'source_type' => 'sales_return', 'source_id' => $ret->id, 'lines' => $journal,
+                'shift_id' => $shift?->opening_cash !== null ? $shift->id : null,
             ], ['exact' => true]);
             $ret->update(['journal_entry_id' => $entry->id]);
             AuditLog::record('sale.return', "مرتجع مبيعات {$ret->number}", $ret, ['total' => $ret->total]);

@@ -43,6 +43,8 @@ class VoucherController extends Controller
             },
             'processor' => $type === 'transfer' ? \App\Models\Account::bySystemKey('card_processor') : null,
             'rate' => ExchangeRate::rateFor('USD', now()->toDateString()),
+            'shift' => ($sid = $request->query('shift_id') ?: $request->old('shift_id')) && $request->user()->can('shifts.manage')
+                ? \App\Models\Shift::with('cashAccount', 'user')->where('status', '!=', 'closed')->findOrFail($sid) : null,
         ]);
     }
 
@@ -58,8 +60,12 @@ class VoucherController extends Controller
             'fx_rate' => 'nullable|numeric|min:0',
             'party' => 'nullable|string|max:150',
             'notes' => 'nullable|string|max:500',
+            'shift_id' => 'nullable|integer',
         ]);
         $v = $service->post(['type' => $type] + $data, $request->user());
+        if (! empty($data['shift_id'])) {
+            return redirect()->route('shifts.show', $data['shift_id'])->with('success', "تم ترحيل {$v->typeLabel()} {$v->number} على الوردية.");
+        }
 
         return redirect()->route('vouchers.show', $v)->with('success', "تم ترحيل {$v->typeLabel()} {$v->number}.");
     }

@@ -13,6 +13,10 @@
 <form method="POST" action="{{ $action }}" id="retform" autocomplete="off">
 @csrf
 <input type="hidden" name="{{ $invField }}" id="inv-id">
+@if ($shift ?? null)
+<input type="hidden" name="shift_id" value="{{ $shift->id }}">
+<div class="alert alert-info py-2"><i class="bi bi-door-open"></i> مرتجع على الوردية <b class="num">{{ $shift->number }}</b> ({{ $shift->user->name }}) — الرد النقدي يخرج من «{{ $shift->cashAccount->name }}». <a href="{{ route('shifts.show', $shift) }}">رجوع للوردية</a></div>
+@endif
 
 {{-- الطريقة: بدون فاتورة أو من فاتورة --}}
 <div class="btn-group w-100 mb-2" role="group">

@@ -42,16 +42,17 @@ class BaseSeeder extends Seeder
                 'vouchers.view', 'vouchers.payment', 'vouchers.receipt', 'vouchers.transfer', 'reports.expenses',
                 'payroll.advances', 'payroll.manage', 'payroll.pay', 'reports.payroll', 'fx.revalue', 'reports.financial', 'reports.analytics',
                 'items.prices', 'cards.settle', 'bank.reconcile', 'assets.manage', 'assets.depreciate',
+                'maintenance.view', 'maintenance.receive', 'maintenance.work', 'delivery.manage', 'delivery.settle',
             ]],
             'purchaser' => ['مسؤول مشتريات', [
                 'inventory.view', 'inventory.costs', 'reports.stock', 'items.manage',
                 'suppliers.view', 'suppliers.manage', 'purchases.view', 'purchases.local', 'purchases.import', 'purchases.return', 'reports.purchases',
             ]],
             // موظف المبيعات: نقطة البيع والعملاء وديونهم فقط. مراجعة فواتير الوردية صلاحية يمنحها المدير
-            'cashier' => ['كاشير', ['customers.view', 'customers.manage', 'sales.pos', 'sales.services', 'shifts.close']],
-            'wholesale' => ['بائع جملة', ['customers.view', 'customers.manage', 'sales.pos', 'sales.wholesale', 'sales.price_edit', 'shifts.close']],
+            'cashier' => ['كاشير', ['customers.view', 'customers.manage', 'sales.pos', 'sales.services', 'shifts.close', 'maintenance.view', 'maintenance.receive', 'delivery.manage']],
+            'wholesale' => ['بائع جملة', ['customers.view', 'customers.manage', 'sales.pos', 'sales.wholesale', 'sales.price_edit', 'shifts.close', 'delivery.manage']],
             // الفني يبيع خدماته من نقطة البيع ويقفل ورديته
-            'technician' => ['فني صيانة', ['customers.view', 'sales.pos', 'sales.services', 'shifts.close']],
+            'technician' => ['فني صيانة', ['customers.view', 'sales.pos', 'sales.services', 'shifts.close', 'maintenance.view', 'maintenance.receive', 'maintenance.work']],
         ];
         foreach ($roles as $key => [$name, $perms]) {
             $role = Role::updateOrCreate(['key' => $key], ['name' => $name, 'is_system' => true]);

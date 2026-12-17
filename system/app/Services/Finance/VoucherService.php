@@ -47,7 +47,16 @@ class VoucherService
         $year = $this->journal->assertDateIsOpen($date);
         $processor = Account::bySystemKey('card_processor');
         $fromProcessor = $type === 'transfer' && $processor && (int) ($data['money_account_id'] ?? 0) === $processor->id;
-        $money = $fromProcessor ? $processor : $this->moneyAccount($data['money_account_id'] ?? null, $user);
+        // سند على وردية (المحاسب يسجّل مصروفاً دُفع من خزينة الكاشير أثناء الوردية)
+        $shift = null;
+        if (! empty($data['shift_id'])) {
+            $shift = \App\Models\Shift::find($data['shift_id']);
+            if (! $shift || ! $shift->isPending() || ! $user->can('shifts.manage')) {
+                throw new AccountingException('الوردية غير موجودة أو مقفلة، أو ليست لديك صلاحية تعديل الورديات.');
+            }
+            $data['money_account_id'] = $shift->cash_account_id;
+        }
+        $money = $fromProcessor ? $processor : ($shift ? $shift->cashAccount : $this->moneyAccount($data['money_account_id'] ?? null, $user));
         $usd = $money->isForeign();
         $amount = Money::toMinor($data['amount'] ?? 0);
         if ($amount <= 0) {
@@ -103,7 +112,7 @@ class VoucherService
             $rate = TreasuryService::rateOf($base, $amount);
         }
 
-        return DB::transaction(function () use ($type, $data, $date, $year, $money, $counter, $employee, $usd, $amount, $base, $rate, $out, $user) {
+        return DB::transaction(function () use ($type, $data, $date, $year, $money, $counter, $employee, $usd, $amount, $base, $rate, $out, $user, $shift) {
             $v = Voucher::create([
                 'number' => sprintf('%s-%s-%05d', Voucher::TYPES[$type][1], $year->start_date->format('Y'), NumberSequence::next("voucher.{$type}.{$year->id}")),
                 'type' => $type, 'voucher_date' => $date, 'money_account_id' => $money->id, 'counter_account_id' => $counter->id, 'employee_id' => $employee?->id,
@@ -118,7 +127,7 @@ class VoucherService
             $desc = $v->typeLabel()." {$v->number}".($v->party ? " — {$v->party}" : '').($v->notes ? " — {$v->notes}" : '');
             $entry = $this->journal->post([
                 'entry_date' => $date, 'description' => $desc, 'reference' => $v->number, 'branch_id' => $v->branch_id,
-                'source_type' => 'voucher', 'source_id' => $v->id, 'lines' => $out ? [$counterLine, $moneyLine] : [$moneyLine, $counterLine],
+                'source_type' => 'voucher', 'source_id' => $v->id, 'shift_id' => $shift?->opening_cash !== null ? $shift->id : null, 'lines' => $out ? [$counterLine, $moneyLine] : [$moneyLine, $counterLine],
             ], ['exact' => true]);
             $v->update(['journal_entry_id' => $entry->id]);
             AuditLog::record('voucher.'.$type, $desc, $v, ['amount' => $v->amount, 'currency' => $v->currency_code]);

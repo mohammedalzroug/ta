@@ -88,6 +88,7 @@ class DemoSeeder extends Seeder
         $this->seedSales($admin, $main, $second, $wMain, $wSecond, $d, $rate);
         $this->seedStaff($admin, $main, $second, $wMain);
         $this->seedFinance($admin, $main, $second, $d);
+        $this->seedPhase8($admin, $main, $wMain);
         Auth::logout();
     }
 
@@ -287,8 +288,10 @@ class DemoSeeder extends Seeder
         $shifts = app(\App\Services\Staff\ShiftService::class);
         $c2 = User::find($user('cashier2'));
         if ($open = \App\Models\Shift::openFor($c2)) {
-            $expected = app(\App\Services\Purchasing\TreasuryService::class)->balance($open->cashAccount)['base'];
-            $shifts->close($open, ['counted_cash' => \App\Support\Money::fromMinor($expected - 5000), 'notes' => 'عجز بسيط'], $c2);
+            // الكاشير يسلّم ورديته، والمحاسب (المدير هنا) يعدّ النقد ويقفلها فيُرحَّل الإيراد إلى خزينة الإيرادات
+            $shifts->submit($open, ['notes' => 'نهاية الدوام'], $c2);
+            $expected = $shifts->expectedCash($open);
+            $shifts->close($open, ['counted_cash' => \App\Support\Money::fromMinor($expected - 5000), 'notes' => 'عجز بسيط'], $admin);
         }
 
         // خدمات اليوم: تركيب شاشة مع القطعة، تبديل منفذ شحن، تفليش
@@ -354,5 +357,49 @@ class DemoSeeder extends Seeder
         // إعادة تقييم الدولار اليوم بسعر أعلى قليلاً
         $rate = (float) \App\Models\ExchangeRate::rateFor('USD', now()->toDateString()) + 0.05;
         app(\App\Services\Finance\ClosingService::class)->revalue(now()->toDateString(), $rate, $admin);
+    }
+
+    /** المرحلة 8: طلبات توصيل (معلّقة / مسلّمة / محصّلة / مرتجعة)، أجهزة صيانة بحالات مختلفة، ووردية مسلَّمة بانتظار إقفال المحاسب */
+    private function seedPhase8(User $admin, Branch $main, \App\Models\Warehouse $wMain): void
+    {
+        $u = fn ($n) => User::where('username', $n)->first();
+        $c1 = $u('cashier1');
+        $item = fn ($code) => \App\Models\Item::where('code', $code)->value('id');
+        $today = now()->toDateString();
+        $delivery = app(\App\Services\Sales\DeliveryService::class);
+        $sales = app(\App\Services\Sales\SalesService::class);
+        $co = $delivery->saveCompany(['name' => 'شركة التوصيل السريع', 'phone' => '0913334444', 'default_fee' => 15]);
+        $delivery->saveCompany(['name' => 'مندوب الحي', 'phone' => '0925556666', 'default_fee' => 10]);
+        $sell = fn ($code, $name, $addr) => $sales->post('pos', ['invoice_date' => $today, 'warehouse_id' => $wMain->id,
+            'lines' => [['item_id' => $item($code), 'qty' => 1]],
+            'payments' => [['method' => 'delivery', 'amount' => 'AUTO']],
+            'delivery' => ['company_id' => $co->id, 'recipient_name' => $name, 'recipient_phone' => '0917'.random_int(100000, 999999), 'address' => $addr]], $c1);
+        $o1 = $sell('P00004', 'سالم الورفلي', 'طرابلس — حي الأندلس')->delivery;
+        $o2 = $sell('P00005', 'هدى المصراتي', 'طرابلس — السراج')->delivery;
+        $o3 = $sell('P00006', 'عبدالله الزاوي', 'جنزور')->delivery;
+        $sell('P00004', 'مريم بن علي', 'تاجوراء');
+        $delivery->markDelivered($o1, $c1);
+        $delivery->markDelivered($o2, $c1);
+        $safe = \App\Models\Account::where('system_key', "revenue_safe.branch.{$main->id}")->value('id');
+        $delivery->settle($co, ['settle_date' => $today, 'account_id' => $safe, 'orders' => [$o1->id => ['selected' => 1]], 'notes' => 'تحصيل تجريبي'], $admin);
+        $delivery->returnOrder($o3, ['notes' => 'الزبون رفض الاستلام'], $admin);
+
+        // الصيانة
+        $m = app(\App\Services\Sales\MaintenanceService::class);
+        $tech = \App\Models\Employee::where('is_technician', true)->value('id');
+        $j1 = $m->receive(['customer_name' => 'أحمد الطرابلسي', 'customer_phone' => '0911112222', 'device' => 'Samsung A15', 'imei' => '356789012345678',
+            'problem' => 'الشاشة مكسورة', 'accessories' => 'بدون', 'estimate' => 250, 'technician_id' => $tech, 'promised_date' => now()->addDays(2)->toDateString()], $c1);
+        $m->update($j1, ['status' => 'in_progress', 'diagnosis' => 'تحتاج شاشة أصلية', 'note' => 'بدأ العمل'], $u('tech1'));
+        $j2 = $m->receive(['customer_name' => 'نادية الفيتوري', 'customer_phone' => '0923334444', 'device' => 'iPhone 11', 'problem' => 'لا يشحن', 'technician_id' => $tech], $c1);
+        $m->update($j2, ['status' => 'ready', 'diagnosis' => 'تنظيف منفذ الشحن', 'estimate' => 40], $u('tech1'));
+        $j3 = $m->receive(['customer_name' => 'فرج الككلي', 'customer_phone' => '0915556666', 'device' => 'Redmi Note 12', 'problem' => 'تفليش ونسيان رمز القفل', 'technician_id' => $tech], $c1);
+        $m->update($j3, ['status' => 'ready', 'diagnosis' => 'تم التفليش'], $u('tech1'));
+        $m->deliver($j3->fresh(), ['amount' => 60, 'payment_method' => 'cash'], $c1);
+        $m->receive(['customer_name' => 'زبون جديد', 'customer_phone' => '0917778888', 'device' => 'Oppo A57', 'problem' => 'سماعة المكالمات ضعيفة'], $c1);
+
+        // الكاشير الأول يسلّم ورديته؛ تبقى بانتظار إقفال المحاسب
+        if ($open = \App\Models\Shift::openFor($c1)) {
+            app(\App\Services\Staff\ShiftService::class)->submit($open, ['declared_cash' => \App\Support\Money::fromMinor(app(\App\Services\Staff\ShiftService::class)->expectedCash($open)), 'notes' => 'تسليم نهاية الدوام'], $c1);
+        }
     }
 }

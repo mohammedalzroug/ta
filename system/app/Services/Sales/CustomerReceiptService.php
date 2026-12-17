@@ -31,6 +31,10 @@ class CustomerReceiptService
         $customer = Customer::with('account')->find($data['customer_id'] ?? 0) ?? throw new AccountingException('اختر العميل.');
         $usd = $customer->isForeign();
         $account = $this->treasury->assertMoneyAccount($data['account_id'] ?? null, $user, $usd ? 'USD' : 'LYD');
+        // النقد المقبوض أثناء وردية الكاشير يدخل خزينته
+        if (! $usd && ($open = \App\Models\Shift::openFor($user)) && \App\Services\Finance\CashBoxService::isCashBox($account)) {
+            $account = $open->cashAccount;
+        }
         $amount = Money::toMinor($data['amount'] ?? 0);
         if ($amount <= 0) {
             throw new AccountingException('أدخل المبلغ المقبوض.');

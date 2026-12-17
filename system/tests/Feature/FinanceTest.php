@@ -120,7 +120,7 @@ class FinanceTest extends TestCase
             'services' => [['type' => 'maintenance', 'amount' => '100', 'employee_id' => $tech->id]],
             'payments' => [['method' => 'cash', 'amount' => '50', 'account_id' => $this->cash()->id], ['method' => 'credit', 'amount' => '50']]], $this->admin);
         $shift = \App\Models\Shift::openFor($this->admin);
-        $box = app(\App\Services\Purchasing\TreasuryService::class)->balance($this->cash())['base'];
+        $box = app(ShiftService::class)->expectedCash($shift);
         app(ShiftService::class)->close($shift, ['counted_cash' => Money::fromMinor($box - 30000)], $this->admin);
 
         $svc = app(PayrollService::class);
@@ -203,7 +203,7 @@ class FinanceTest extends TestCase
         Setting::put('locked_until', "{$last}-12-31");
         app(ClosingService::class)->closeYear($year, $this->admin);
         $this->assertSame('closed', $year->fresh()->status);
-        $this->assertSame('800.000', $this->bal('retained_earnings'));
+        $this->assertSame('800.000', $this->bal('current_year_pl'));
         $this->assertSame('0.000', $this->bal('rev_maintenance'));
         $bs = app(StatementService::class)->balanceSheet(now()->toDateString());
         $this->assertTrue($bs['balanced']);

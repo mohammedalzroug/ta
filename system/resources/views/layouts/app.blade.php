@@ -55,8 +55,13 @@
                         ['sales.index', 'bi-receipt-cutoff', 'فواتير المبيعات', 'sales.view', 'sales.index|sales.show'],
                         $u->can('sales.view') ? null : ['sales.index', 'bi-receipt-cutoff', 'فواتيري اليوم', 'sales.review_shift', 'sales.index|sales.show'],
                         ['sales-returns.index', 'bi-arrow-return-right', 'مرتجعات المبيعات', 'sales.view', 'sales-returns.*'],
-                        ['shifts.current', 'bi-door-closed', 'ورديتي وإقفالها', 'shifts.close', 'shifts.current'],
+                        ['shifts.current', 'bi-door-closed', 'ورديتي وتسليمها', 'shifts.close', 'shifts.current'],
                         ['offline.index', 'bi-wifi-off', 'مبيعات دون إنترنت للمراجعة', 'shifts.manage', 'offline.*'],
+                    ]],
+                    ['التوصيل والصيانة', [
+                        ['delivery.index', 'bi-truck', 'طلبات التوصيل', 'delivery.manage', 'delivery.index|delivery.show|delivery-companies.*'],
+                        ['maintenance.create', 'bi-phone', 'استلام جهاز صيانة', 'maintenance.receive', 'maintenance.create'],
+                        ['maintenance.index', 'bi-tools', 'أجهزة الصيانة', 'maintenance.view', 'maintenance.index|maintenance.show|maintenance.deliver'],
                     ]],
                     ['العملاء', [
                         ['customers.index', 'bi-people', 'العملاء', 'customers.view', 'customers.*'],
@@ -94,17 +99,22 @@
                     ]],
                 ]],
                 ['المحاسبة والتقارير', 'bi-calculator', [
+                    ['الورديات والتحصيل', [
+                        ['shifts.index', 'bi-door-closed', 'إقفال الورديات', 'shifts.manage', 'shifts.index|shifts.show', ['status' => 'pending']],
+                        ['card-settlements.index', 'bi-credit-card', 'إقفال البطاقات المصرفية', 'cards.settle', 'card-settlements.*'],
+                        ['delivery.collect', 'bi-truck-flatbed', 'تحصيل شركات التوصيل', 'delivery.settle', 'delivery.collect|delivery.settlements*'],
+                    ]],
                     ['السندات والخزينة', [
                         ['vouchers.create', 'bi-box-arrow-up', 'سند صرف (دفع)', 'vouchers.payment', 'vouchers.create:payment', ['type' => 'payment']],
                         ['vouchers.create', 'bi-box-arrow-in-down', 'سند قبض', 'vouchers.receipt', 'vouchers.create:receipt', ['type' => 'receipt']],
                         ['vouchers.create', 'bi-arrow-left-right', 'تحويل بين الصناديق والمصارف', 'vouchers.transfer', 'vouchers.create:transfer', ['type' => 'transfer']],
                         ['vouchers.index', 'bi-journal-check', 'السندات', 'vouchers.view', 'vouchers.index|vouchers.show'],
-                        ['card-settlements.index', 'bi-credit-card', 'تسوية البطاقات اليومية', 'cards.settle', 'card-settlements.*'],
                         ['bank-recs.index', 'bi-bank2', 'مطابقة المصرف', 'bank.reconcile', 'bank-recs.*'],
                     ]],
                     ['القيود والحسابات', [
                         ['journal.create', 'bi-plus-square', 'قيد يومية', 'journal.create', 'journal.create', []],
                         ['journal.create', 'bi-flag', 'قيد افتتاحي', 'journal.create', 'journal.create', ['opening' => 1]],
+                        ['opening-import.create', 'bi-file-earmark-spreadsheet', 'قيد افتتاحي من إكسل', 'journal.create', 'opening-import.*'],
                         ['journal.index', 'bi-journal-text', 'دفتر اليومية', 'journal.view', 'journal.index|journal.show'],
                         ['accounts.index', 'bi-diagram-3', 'دليل الحسابات', 'accounts.view', 'accounts.*'],
                     ]],
@@ -138,7 +148,6 @@
                         ['payroll.index', 'bi-people-fill', 'احتساب المرتبات', 'payroll.manage', 'payroll.*'],
                         ['vouchers.create', 'bi-wallet', 'صرف مرتب', 'payroll.pay', 'vouchers.create:salary', ['type' => 'salary']],
                         ['vouchers.create', 'bi-cash', 'سلفة موظف', 'payroll.advances', 'vouchers.create:advance', ['type' => 'advance']],
-                        ['shifts.index', 'bi-clock-history', 'الورديات وفروقات الصندوق', 'shifts.manage', 'shifts.index|shifts.show'],
                     ]],
                 ]],
                 ['الإعدادات', 'bi-gear', [

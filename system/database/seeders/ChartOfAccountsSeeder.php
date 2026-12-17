@@ -32,6 +32,8 @@ class ChartOfAccountsSeeder extends Seeder
                     ['1110', 'سلف الموظفين', 'employee_advances', true],
                     ['1111', 'عجز نقدي على الموظفين', 'employee_shortages', true],
                     ['1112', 'شركة خدمات الدفع (صافي البطاقات)', 'card_processor', false],
+                    ['1113', 'ذمم شركات التوصيل', 'delivery_companies', true],
+                    ['1114', 'جاري الفروع (حساب وسيط)', 'inter_branch', false, ['allow_manual' => false]],
                 ]],
                 ['12', 'الأصول الثابتة', 'fixed_assets', true, [], [
                     ['1201', 'الأثاث والديكور', 'fa_furniture', false],
@@ -52,8 +54,9 @@ class ChartOfAccountsSeeder extends Seeder
                 ['3101', 'رأس المال', 'capital', false],
                 ['3102', 'جاري المالك', 'owner_current', false],
                 ['3103', 'أرباح مرحلة', 'retained_earnings', false],
-                ['3104', 'أرباح وخسائر العام', 'current_year_pl', false, ['allow_manual' => false]],
+                ['3104', 'الأرباح والخسائر', 'current_year_pl', false],
                 ['3105', 'الأرصدة الافتتاحية', 'opening_balances', false],
+                ['3106', 'جاري الشركاء', 'partners_current', true],
             ]],
             ['4', 'الإيرادات', 'revenues', true, ['type' => 'revenue'], [
                 ['41', 'إيرادات المبيعات', 'sales_revenues', true, [], [
@@ -90,6 +93,7 @@ class ChartOfAccountsSeeder extends Seeder
                     ['5211', 'مصروف الإهلاك', 'exp_depreciation', false],
                     ['5212', 'مكافآت الموظفين', 'exp_bonuses', false],
                     ['5213', 'فروقات مردودات المشتريات', 'purchase_return_diff', false],
+                    ['5214', 'عمولات شركات التوصيل', 'exp_delivery', false],
                 ]],
             ]],
         ];

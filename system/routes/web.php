@@ -224,9 +224,48 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/shift', [ShiftController::class, 'current'])->name('shifts.current');
         Route::post('/shift/open', [ShiftController::class, 'open'])->name('shifts.open');
     });
+    // القيد الافتتاحي من إكسل
+    Route::middleware('can:journal.create')->group(function () {
+        Route::get('/opening-import', [\App\Http\Controllers\OpeningImportController::class, 'create'])->name('opening-import.create');
+        Route::get('/opening-import/template', [\App\Http\Controllers\OpeningImportController::class, 'template'])->name('opening-import.template');
+        Route::post('/opening-import/preview', [\App\Http\Controllers\OpeningImportController::class, 'preview'])->name('opening-import.preview');
+        Route::post('/opening-import', [\App\Http\Controllers\OpeningImportController::class, 'store'])->name('opening-import.store');
+    });
+
+    // متابعة أجهزة الصيانة
+    Route::middleware('can:maintenance.receive')->group(function () {
+        Route::get('/maintenance/create', [\App\Http\Controllers\MaintenanceController::class, 'create'])->name('maintenance.create');
+        Route::post('/maintenance', [\App\Http\Controllers\MaintenanceController::class, 'store'])->name('maintenance.store');
+        Route::post('/maintenance/{job}/deliver', [\App\Http\Controllers\MaintenanceController::class, 'deliver'])->name('maintenance.deliver');
+        Route::post('/maintenance/{job}/close', [\App\Http\Controllers\MaintenanceController::class, 'close'])->name('maintenance.close');
+    });
+    Route::middleware('can:maintenance.view')->group(function () {
+        Route::get('/maintenance', [\App\Http\Controllers\MaintenanceController::class, 'index'])->name('maintenance.index');
+        Route::get('/maintenance/{job}', [\App\Http\Controllers\MaintenanceController::class, 'show'])->name('maintenance.show');
+        Route::get('/maintenance/{job}/receipt', [\App\Http\Controllers\MaintenanceController::class, 'receipt'])->name('maintenance.receipt');
+        Route::post('/maintenance/{job}/status', [\App\Http\Controllers\MaintenanceController::class, 'update'])->name('maintenance.update');
+    });
+
+    // التوصيل
+    Route::middleware('can:delivery.manage')->group(function () {
+        Route::get('/delivery', [\App\Http\Controllers\DeliveryController::class, 'index'])->name('delivery.index');
+        Route::post('/delivery/{order}/delivered', [\App\Http\Controllers\DeliveryController::class, 'delivered'])->name('delivery.delivered');
+        Route::get('/delivery-companies', [\App\Http\Controllers\DeliveryController::class, 'companies'])->name('delivery-companies.index');
+        Route::post('/delivery-companies', [\App\Http\Controllers\DeliveryController::class, 'storeCompany'])->name('delivery-companies.store');
+        Route::put('/delivery-companies/{company}', [\App\Http\Controllers\DeliveryController::class, 'updateCompany'])->name('delivery-companies.update');
+    });
+    Route::middleware('can:delivery.settle')->group(function () {
+        Route::get('/delivery-collect', [\App\Http\Controllers\DeliveryController::class, 'collect'])->name('delivery.collect');
+        Route::post('/delivery-collect/{company}', [\App\Http\Controllers\DeliveryController::class, 'settle'])->name('delivery.settle');
+        Route::get('/delivery-settlements/{settlement}', [\App\Http\Controllers\DeliveryController::class, 'settlement'])->name('delivery.settlements.show');
+        Route::post('/delivery/{order}/return', [\App\Http\Controllers\DeliveryController::class, 'returnOrder'])->name('delivery.return');
+    });
+
     Route::get('/shifts', [ShiftController::class, 'index'])->name('shifts.index');
     Route::get('/shifts/{shift}', [ShiftController::class, 'show'])->name('shifts.show');
-    Route::post('/shifts/{shift}/close', [ShiftController::class, 'close'])->name('shifts.close');
+    Route::post('/shifts/{shift}/close', [ShiftController::class, 'close'])->name('shifts.close')->middleware('can:shifts.manage');
+    Route::post('/shifts/{shift}/adjust', [ShiftController::class, 'adjust'])->name('shifts.adjust')->middleware('can:shifts.manage');
+    Route::post('/shifts/{shift}/submit', [ShiftController::class, 'submit'])->name('shifts.submit');
     // المرحلة 6: الخزينة والمصروفات، المرتبات، الإقفال، القوائم المالية والتحليلات
     Route::get('/vouchers', [VoucherController::class, 'index'])->name('vouchers.index')->middleware('can:vouchers.view');
     Route::get('/vouchers/new/{type}', [VoucherController::class, 'create'])->name('vouchers.create');

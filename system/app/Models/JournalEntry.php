@@ -56,7 +56,7 @@ class JournalEntry extends Model
 
     protected $fillable = [
         'number', 'entry_date', 'fiscal_year_id', 'branch_id', 'description', 'reference',
-        'source_type', 'source_id', 'status', 'reversal_of_id', 'reversed_by_id', 'total', 'created_by',
+        'source_type', 'source_id', 'status', 'reversal_of_id', 'reversed_by_id', 'total', 'created_by', 'shift_id',
     ];
 
     protected $casts = ['entry_date' => 'date', 'total' => 'decimal:3'];

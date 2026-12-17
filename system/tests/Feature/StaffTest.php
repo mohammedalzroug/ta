@@ -138,11 +138,23 @@ class StaffTest extends TestCase
         app(SalesReturnService::class)->post(['sales_invoice_id' => $inv->id, 'return_date' => now()->toDateString(), 'refund_type' => 'cash', 'refund_account_id' => $this->cash()->id,
             'lines' => [['invoice_line_id' => $inv->lines->firstWhere('item_id', $this->case->id)->id, 'qty' => 1]]], $this->cashier);
         $shift = Shift::openFor($this->cashier);
-        $expected = app(\App\Services\Purchasing\TreasuryService::class)->balance($this->cash())['base'];
+        $expected = app(ShiftService::class)->expectedCash($shift);
+        $this->assertSame(1750000, $expected);
         $summary = app(ShiftService::class)->summary($shift);
         $this->assertSame('1750.000', $summary['box_movement']);
+        // النقد في خزينة الكاشير المستقلة، وليس في صندوق الفرع
+        $this->assertSame('1750.000', $this->bal($this->cashier->fresh()->cashAccount));
 
-        $shift = app(ShiftService::class)->close($shift, ['counted_cash' => \App\Support\Money::fromMinor($expected - 20000)], $this->cashier);
+        // الكاشير لا يقفل، يسلّم فقط
+        try {
+            app(ShiftService::class)->close($shift, ['counted_cash' => '0'], $this->cashier);
+            $this->fail('cashier closed');
+        } catch (AccountingException $ex) {
+            $this->assertStringContainsString('للمحاسب', $ex->getMessage());
+        }
+        app(ShiftService::class)->submit($shift, ['declared_cash' => '1730'], $this->cashier);
+        $this->assertNull(Shift::openFor($this->cashier));
+        $shift = app(ShiftService::class)->close($shift->fresh(), ['counted_cash' => \App\Support\Money::fromMinor($expected - 20000)], $this->admin);
         $this->assertSame('closed', $shift->status);
         $this->assertSame('-20.000', $shift->difference);
         // 10% × 250 = 25 + 5% × 50 = 2.5، والهواتف لم تبلغ الهدف
@@ -150,31 +162,30 @@ class StaffTest extends TestCase
         $this->assertSame('27.500', $this->bal('exp_commissions'));
         $this->assertSame('27.500', $this->bal($e->payableAccount));
         $this->assertSame('20.000', $this->bal($e->shortageAccount));
-        $this->assertNull(Shift::openFor($this->cashier));
+        // النقد الفعلي رُحّل إلى خزينة الإيرادات وفرغت خزينة الكاشير
+        $this->assertSame('1730.000', $shift->transferred);
+        $this->assertSame('1730.000', $this->bal(Account::where('system_key', 'revenue_safe.branch.'.$this->w1->branch_id)->first()));
+        $this->assertSame('0.000', $this->bal($this->cashier->fresh()->cashAccount));
         // إقفال مرة أخرى مرفوض
         $this->expectException(AccountingException::class);
-        app(ShiftService::class)->close($shift, ['counted_cash' => 0], $this->cashier);
+        app(ShiftService::class)->close($shift, ['counted_cash' => 0], $this->admin);
     }
 
     public function test_overage_and_expense_shortage_needs_manager(): void
     {
-        $shift = app(ShiftService::class)->open($this->cashier, $this->w1->branch_id);
-        $box = app(\App\Services\Purchasing\TreasuryService::class)->balance($this->cash())['base'];
+        $this->sell($this->cashier, ['lines' => [['item_id' => $this->case->id, 'qty' => 2]], 'payments' => [['method' => 'cash', 'amount' => '100']]]);
+        $shift = Shift::openFor($this->cashier);
+        $box = app(ShiftService::class)->expectedCash($shift);
+        $this->assertSame(100000, $box);
         try {
-            app(ShiftService::class)->close($shift, ['counted_cash' => '0', 'shortage_to' => 'expense'], $this->cashier);
-            $this->fail('expense shortage without manager');
-        } catch (AccountingException $e) {
-            $this->assertStringContainsString('المدير', $e->getMessage());
-        }
-        try {
-            app(ShiftService::class)->close($shift, ['counted_cash' => '0'], $this->cashier);
+            app(ShiftService::class)->close($shift, ['counted_cash' => '0'], $this->admin);
             $this->fail('employee shortage without linked employee');
         } catch (AccountingException $e) {
             $this->assertStringContainsString('غير مربوط', $e->getMessage());
         }
         $other = User::create(['name' => 'آخر', 'username' => 'c2', 'password' => 'x', 'role_id' => Role::where('key', 'cashier')->value('id')]);
         try {
-            app(ShiftService::class)->close($shift, ['counted_cash' => '1'], $other);
+            app(ShiftService::class)->submit($shift, [], $other);
             $this->fail('other cashier');
         } catch (AccountingException $e) {
             $this->assertStringContainsString('موظف آخر', $e->getMessage());
@@ -203,10 +214,17 @@ class StaffTest extends TestCase
             'payments' => [['method' => 'cash', 'amount' => '60', 'account_id' => $this->cash()->id]]])->assertRedirect('/sales/new/pos');
         $shift = Shift::openFor($this->cashier);
         $this->get('/shift')->assertRedirect('/shifts/'.$shift->id);
-        $this->get('/shifts/'.$shift->id)->assertOk()->assertSee('جرد الصندوق')->assertDontSee('الرصيد الدفتري لـ');
+        $this->get('/shifts/'.$shift->id)->assertOk()->assertSee('تسليم الوردية')->assertDontSee('النقد المفروض في الخزينة');
         $this->get('/sales')->assertForbidden();
         $this->get('/employees')->assertForbidden();
-        $box = app(\App\Services\Purchasing\TreasuryService::class)->balance($this->cash())['base'];
+        $box = app(ShiftService::class)->expectedCash($shift);
+        $this->get('/shifts/'.$shift->id)->assertSee('تسليم الوردية');
+        $this->post('/shifts/'.$shift->id.'/close', ['counted_cash' => \App\Support\Money::fromMinor($box)])->assertForbidden();
+        $this->post('/shifts/'.$shift->id.'/submit', ['declared_cash' => '60'])->assertRedirect('/shifts/'.$shift->id);
+        $this->assertSame('submitted', $shift->fresh()->status);
+        $this->actingAs($this->admin);
+        $this->get('/shifts?status=pending')->assertOk()->assertSee($shift->number);
+        $this->get('/shifts/'.$shift->id)->assertOk()->assertSee('إقفال الوردية')->assertSee('تصحيح طريقة الدفع');
         $this->post('/shifts/'.$shift->id.'/close', ['counted_cash' => \App\Support\Money::fromMinor($box)])->assertRedirect('/shifts/'.$shift->id);
         $this->assertSame('closed', $shift->fresh()->status);
         $this->assertSame('0.000', $shift->fresh()->difference);

@@ -15,7 +15,12 @@
         <div class="col-6"><label class="form-label">التاريخ</label><input type="date" class="form-control" name="voucher_date" value="{{ old('voucher_date', now()->toDateString()) }}" required></div>
         <div class="col-6"><label class="form-label">المبلغ (<span id="curlbl">د.ل</span>)</label><input class="form-control num" name="amount" value="{{ old('amount') }}" inputmode="decimal" required></div>
         <div class="col-12"><label class="form-label">{{ $type === 'transfer' ? 'من' : ($out ? 'يُصرف من' : 'يُستلم في') }}</label>
-            <select class="form-select" name="money_account_id" id="money" required>
+            @if ($shift ?? null)
+            <input type="hidden" name="shift_id" value="{{ $shift->id }}">
+            <div class="alert alert-info py-2 mb-1 small">على الوردية <b class="num">{{ $shift->number }}</b> ({{ $shift->user->name }}) — يُصرف من «{{ $shift->cashAccount->name }}».</div>
+            @endif
+            <select class="form-select" name="money_account_id" id="money" required @if ($shift ?? null) style="display:none" @endif>
+                @if ($shift ?? null)<option value="{{ $shift->cash_account_id }}" data-cur="LYD" selected>{{ $shift->cashAccount->name }}</option>@endif
                 @if ($processor ?? null)<option value="{{ $processor->id }}" data-cur="LYD" data-processor="1" @selected(old('money_account_id', request('from')) == $processor->id)>{{ $processor->name }}</option>@endif
                 @foreach ($money as $a)<option value="{{ $a->id }}" data-cur="{{ $a->isForeign() ? 'USD' : 'LYD' }}" @selected(old('money_account_id') == $a->id)>{{ $a->name }}{{ $a->isForeign() ? ' ($)' : '' }}</option>@endforeach
             </select></div>

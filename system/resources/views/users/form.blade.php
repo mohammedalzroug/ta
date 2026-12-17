@@ -20,6 +20,13 @@
                 @foreach ($branches as $b)<option value="{{ $b->id }}" @selected(old('branch_id', $user->branch_id) == $b->id)>{{ $b->name }}</option>@endforeach
             </select>
             <div class="form-text">المستخدم المرتبط بفرع يرى بيانات فرعه فقط، إلا إذا كان دوره يملك صلاحية "رؤية كل الفروع".</div></div>
+        <div class="col-12"><label class="form-label">خزينة المستخدم (للكاشير وموظف المبيعات)</label>
+            <select class="form-select" name="cash_box">
+                <option value="">بدون — تُنشأ باسمه تلقائياً عند أول بيع</option>
+                @if (! $user->cash_account_id)<option value="new" @selected(old('cash_box') === 'new')>إنشاء خزينة جديدة باسمه الآن</option>@endif
+                @foreach ($boxes as $b)<option value="{{ $b->id }}" @selected(old('cash_box', $user->cash_account_id) == $b->id)>{{ $b->code }} — {{ $b->name }}</option>@endforeach
+            </select>
+            <div class="form-text">مبيعاته النقدية تدخل هذه الخزينة، وعند إقفال ورديته يُرحَّل النقد إلى «خزينة الإيرادات». لكل مستخدم خزينة مستقلة؛ يمكن إنشاؤها من دليل الحسابات تحت «الصندوق — دينار».</div></div>
         <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_active" value="1" id="act" @checked(old('is_active', $user->is_active))><label class="form-check-label" for="act">الحساب نشط</label></div></div>
     </div>
     <div class="mt-3 d-flex gap-2"><button class="btn btn-brand">حفظ</button><a href="{{ route('users.index') }}" class="btn btn-light">إلغاء</a></div>

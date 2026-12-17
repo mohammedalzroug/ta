@@ -31,7 +31,7 @@ use Illuminate\Support\Facades\DB;
  */
 class ShiftService
 {
-    public function __construct(private JournalService $journal, private TreasuryService $treasury) {}
+    public function __construct(private JournalService $journal, private TreasuryService $treasury, private \App\Services\Finance\CashBoxService $boxes) {}
 
     public function ensureOpen(User $user, int $branchId): Shift
     {
@@ -44,19 +44,97 @@ class ShiftService
             return $existing;
         }
         $branchId = $branchId ?: $user->branch_id ?: \App\Models\Branch::value('id');
-        $box = $cashAccountId
+        // كل كاشير يعمل على خزينته المستقلة (تُنشأ تلقائياً باسمه إن لم تُربط من الإعدادات)
+        $box = $cashAccountId && $user->can('shifts.manage')
             ? $this->treasury->assertMoneyAccount($cashAccountId, $user, 'LYD')
-            : (Account::where('system_key', "cash_lyd.branch.{$branchId}")->first() ?? $this->treasury->moneyAccounts($user, 'LYD')->first());
-        if (! $box) {
-            throw new AccountingException('لا يوجد صندوق للوردية.');
-        }
+            : $this->boxes->boxFor($user);
+        // رصيد البداية: ما في الخزينة الآن عدا نقد الورديات السابقة التي سُلّمت ولم تُقفل بعد
+        $pending = Shift::where('cash_account_id', $box->id)->where('status', 'submitted')->get()
+            ->sum(fn (Shift $s) => $this->expectedCash($s));
+        $opening = $this->treasury->balance($box)['base'] - $pending;
         $shift = Shift::create([
             'number' => sprintf('SH-%s-%05d', now()->format('Y'), NumberSequence::next('shift.'.now()->format('Y'))),
             'user_id' => $user->id, 'branch_id' => $branchId, 'cash_account_id' => $box->id, 'status' => 'open', 'opened_at' => now(),
+            'opening_cash' => Money::fromMinor($opening),
         ]);
         AuditLog::record('shift.open', "فتح الوردية {$shift->number}", $shift);
 
         return $shift;
+    }
+
+    /**
+     * النقد المتوقع في الخزينة لهذه الوردية (بالوحدات الصغرى):
+     * رصيد البداية + كل الحركات على الخزينة المنسوبة للوردية (مبيعات، مرتجعات، مصروفات، تصحيحات).
+     * الورديات القديمة (قبل الخزائن المستقلة): رصيد الصندوق كاملاً.
+     */
+    public function expectedCash(Shift $shift): int
+    {
+        if ($shift->opening_cash === null) {
+            return $this->treasury->balance($shift->cashAccount)['base'];
+        }
+        $row = \App\Models\JournalLine::query()->join('journal_entries as e', 'e.id', '=', 'journal_lines.journal_entry_id')
+            ->where('e.shift_id', $shift->id)->where('journal_lines.account_id', $shift->cash_account_id)
+            ->when($shift->journal_entry_id, fn ($q) => $q->where('e.id', '!=', $shift->journal_entry_id))
+            ->selectRaw('COALESCE(SUM(journal_lines.debit),0) d, COALESCE(SUM(journal_lines.credit),0) c')->first();
+
+        return Money::toMinor($shift->opening_cash) + Money::toMinor($row->d) - Money::toMinor($row->c);
+    }
+
+    /** الكاشير يسلّم ورديته (والنقد) للمحاسب؛ بيعه التالي يفتح وردية جديدة */
+    public function submit(Shift $shift, array $data, User $by): Shift
+    {
+        if (! $shift->isOpen()) {
+            throw new AccountingException('الوردية ليست مفتوحة.');
+        }
+        if ($shift->user_id !== $by->id && ! $by->can('shifts.manage')) {
+            throw new AccountingException('لا يمكنك تسليم وردية موظف آخر.');
+        }
+        $declared = $data['declared_cash'] ?? null;
+        if ($declared !== null && $declared !== '' && (! is_numeric($declared) || (float) $declared < 0)) {
+            throw new AccountingException('المبلغ المُسلَّم غير صحيح.');
+        }
+        $shift->update(['status' => 'submitted', 'submitted_at' => now(),
+            'declared_cash' => $declared === null || $declared === '' ? null : Money::normalize($declared),
+            'summary' => $this->summary($shift), 'notes' => $data['notes'] ?? $shift->notes]);
+        AuditLog::record('shift.submit', "تسليم الوردية {$shift->number}", $shift, ['declared' => $shift->declared_cash]);
+
+        return $shift;
+    }
+
+    /**
+     * تصحيح طريقة الدفع داخل الوردية (مثال: سُجّل نقداً وهو بطاقة).
+     * القيد: مدين الطريقة الصحيحة / دائن الطريقة المسجلة — منسوب للوردية.
+     */
+    public function correctMethod(Shift $shift, array $data, User $by): \App\Models\JournalEntry
+    {
+        if (! $by->can('shifts.manage')) {
+            throw new AccountingException('تصحيح الوردية للمحاسب فقط.');
+        }
+        if (! $shift->isPending()) {
+            throw new AccountingException('الوردية مقفلة، لا يمكن تعديلها.');
+        }
+        $accounts = ['cash' => $shift->cashAccount, 'card' => Account::bySystemKey('card_clearing'), 'transfer' => Account::bySystemKey('transfer_clearing')];
+        $from = $accounts[$data['from'] ?? ''] ?? null;
+        $to = $accounts[$data['to'] ?? ''] ?? null;
+        if (! $from || ! $to || $data['from'] === $data['to']) {
+            throw new AccountingException('اختر الطريقة المسجلة والطريقة الصحيحة (مختلفتين).');
+        }
+        $amount = Money::toMinor($data['amount'] ?? 0);
+        if ($amount <= 0) {
+            throw new AccountingException('أدخل مبلغ التصحيح.');
+        }
+        $label = SalesInvoice::METHODS;
+        $note = trim((string) ($data['note'] ?? ''));
+        $entry = $this->journal->post([
+            'entry_date' => now()->toDateString(),
+            'description' => "تصحيح طريقة دفع في الوردية {$shift->number}: من {$label[$data['from']]} إلى {$label[$data['to']]}".($note ? " — {$note}" : ''),
+            'reference' => $shift->number, 'branch_id' => $shift->branch_id, 'source_type' => 'shift_adjust', 'source_id' => $shift->id,
+            'shift_id' => $shift->id,
+            'lines' => [['account' => $to, 'debit' => Money::fromMinor($amount)], ['account' => $from, 'credit' => Money::fromMinor($amount)]],
+        ]);
+        AuditLog::record('shift.adjust', "تصحيح طريقة دفع في الوردية {$shift->number}", $shift, ['amount' => Money::fromMinor($amount)]);
+
+        return $entry;
     }
 
     /** ملخص الوردية: المبيعات حسب طريقة الدفع، المرتجعات، القبض، الخدمات، الأصناف، العمولات، والنقد المتوقع */
@@ -72,6 +150,9 @@ class ShiftService
             ->selectRaw('item_id, SUM(qty) qty, SUM(line_base) total')->groupBy('item_id')->orderByDesc('total')->get();
         $box = $shift->cashAccount;
         $cashIn = (int) SalesPayment::whereIn('sales_invoice_id', $invoiceIds)->where('account_id', $box->id)->get()->sum(fn ($p) => Money::toMinor($p->amount_base));
+        $expected = $this->expectedCash($shift);
+        $adjust = \App\Models\JournalEntry::where('shift_id', $shift->id)->whereIn('source_type', ['shift_adjust', 'voucher'])
+            ->when($shift->journal_entry_id, fn ($q) => $q->where('id', '!=', $shift->journal_entry_id))->get(['id', 'number', 'description', 'total', 'source_type']);
         $cashRefund = (int) $returns->where('refund_account_id', $box->id)->sum(fn ($r) => Money::toMinor($r->total_base));
         $cashReceipts = (int) $receipts->where('account_id', $box->id)->sum(fn ($r) => Money::toMinor($r->received_base));
 
@@ -91,7 +172,9 @@ class ShiftService
                 'n' => $g->count(), 'total' => Money::fromMinor((int) $g->sum(fn ($s) => Money::toMinor($s->share_amount)))])->values()->all(),
             'items' => $items->map(fn ($r) => ['name' => $r->item?->name, 'qty' => (int) $r->qty, 'total' => Money::fromMinor(Money::toMinor($r->total))])->all(),
             'box_movement' => Money::fromMinor($cashIn - $cashRefund + $cashReceipts),
-            'expected_cash' => Money::fromMinor($this->treasury->balance($box)['base']),
+            'opening_cash' => $shift->opening_cash !== null ? Money::normalize($shift->opening_cash) : null,
+            'expected_cash' => Money::fromMinor($expected),
+            'adjustments' => $adjust->map(fn ($e) => ['id' => $e->id, 'number' => $e->number, 'description' => $e->description, 'total' => Money::normalize($e->total)])->all(),
             'commissions' => array_map(fn ($c) => ['rule' => $c['rule']->name, 'sales' => Money::fromMinor($c['sales']),
                 'target' => $c['rule']->daily_target, 'rate' => $c['rule']->rate, 'amount' => Money::fromMinor($c['amount'])], $this->commissions($shift)),
         ];
@@ -129,15 +212,18 @@ class ShiftService
     }
 
     /**
-     * @param  array{counted_cash:mixed, shortage_to?:string|null, notes?:string|null}  $data
+     * إقفال الوردية (المحاسب): يُدخل النقد الفعلي مقابل المتوقع.
+     * الفرق: زيادة → إيراد، عجز → على الموظف أو المصروفات. ثم يُرحَّل النقد (عدا الفكة المتروكة) إلى خزينة الإيرادات.
+     *
+     * @param  array{counted_cash:mixed, float_left?:mixed, shortage_to?:string|null, notes?:string|null}  $data
      */
     public function close(Shift $shift, array $data, User $by): Shift
     {
-        if (! $shift->isOpen()) {
+        if (! $shift->isPending()) {
             throw new AccountingException('الوردية مقفلة مسبقاً.');
         }
-        if ($shift->user_id !== $by->id && ! $by->can('shifts.manage')) {
-            throw new AccountingException('لا يمكنك إقفال وردية موظف آخر.');
+        if (! $by->can('shifts.manage')) {
+            throw new AccountingException('إقفال الوردية للمحاسب. سلّم ورديتك من شاشة «ورديتي».');
         }
         $date = now()->toDateString();
         $this->journal->assertDateIsOpen($date);
@@ -147,8 +233,14 @@ class ShiftService
         }
         $counted = Money::toMinor($counted);
         $box = $shift->cashAccount;
-        $expected = $this->treasury->balance($box)['base'];
+        $expected = $this->expectedCash($shift);
         $diff = $counted - $expected;
+        $float = Money::toMinor(($data['float_left'] ?? 0) ?: 0);
+        if ($float < 0 || $float > $counted) {
+            throw new AccountingException('الفكة المتروكة في الخزينة يجب أن تكون بين صفر والنقد الموجود.');
+        }
+        $safe = $this->boxes->revenueSafe($shift->branch_id);
+        $transfer = $safe->id === $box->id ? 0 : $counted - $float;
         $employee = Employee::forUser($shift->user);
         $shortageTo = null;
         if ($diff < 0) {
@@ -163,7 +255,7 @@ class ShiftService
         $summary = $this->summary($shift);
         $commissions = $employee ? $this->commissions($shift) : [];
 
-        return DB::transaction(function () use ($shift, $data, $by, $date, $counted, $expected, $diff, $shortageTo, $employee, $box, $summary, $commissions) {
+        return DB::transaction(function () use ($shift, $data, $by, $date, $counted, $expected, $diff, $shortageTo, $employee, $box, $summary, $commissions, $float, $safe, $transfer) {
             $lines = [];
             $commission = 0;
             foreach ($commissions as $c) {
@@ -187,16 +279,26 @@ class ShiftService
                     : ['account' => 'exp_cash_short', 'debit' => Money::fromMinor(-$diff), 'memo' => "عجز وردية {$shift->number}"];
                 $lines[] = ['account' => $box, 'credit' => Money::fromMinor(-$diff), 'memo' => 'عجز صندوق عند الجرد'];
             }
+            if ($transfer > 0) {
+                $lines[] = ['account' => $safe, 'debit' => Money::fromMinor($transfer), 'memo' => "إيراد الوردية {$shift->number}"];
+                $lines[] = ['account' => $box, 'credit' => Money::fromMinor($transfer), 'memo' => 'ترحيل النقد إلى خزينة الإيرادات'];
+            }
             $entry = $lines ? $this->journal->post([
                 'entry_date' => $date, 'description' => "إقفال الوردية {$shift->number} — {$shift->user->name}",
-                'reference' => $shift->number, 'branch_id' => $shift->branch_id, 'source_type' => 'shift', 'source_id' => $shift->id, 'lines' => $lines,
+                'reference' => $shift->number, 'branch_id' => $shift->branch_id, 'source_type' => 'shift', 'source_id' => $shift->id,
+                'shift_id' => $shift->opening_cash !== null ? $shift->id : null, 'lines' => $lines,
             ]) : null;
             $shift->update([
                 'status' => 'closed', 'closed_at' => now(), 'close_date' => $date, 'expected_cash' => Money::fromMinor($expected),
                 'counted_cash' => Money::fromMinor($counted), 'difference' => Money::fromMinor($diff), 'shortage_to' => $shortageTo,
                 'commission' => Money::fromMinor($commission), 'summary' => $summary, 'notes' => $data['notes'] ?? null,
                 'journal_entry_id' => $entry?->id, 'closed_by' => $by->id,
+                'transferred' => Money::fromMinor($transfer), 'float_left' => Money::fromMinor($float), 'revenue_account_id' => $transfer > 0 ? $safe->id : null,
             ]);
+            // الفكة المتروكة تعود للكاشير في ورديته الحالية إن كان قد بدأ وردية جديدة
+            if ($float > 0 && ($next = Shift::where('cash_account_id', $box->id)->where('status', 'open')->where('id', '>', $shift->id)->whereNotNull('opening_cash')->first())) {
+                $next->update(['opening_cash' => Money::fromMinor(Money::toMinor($next->opening_cash) + $float)]);
+            }
             AuditLog::record('shift.close', "إقفال الوردية {$shift->number}", $shift, ['difference' => $shift->difference, 'commission' => $shift->commission]);
 
             return $shift;

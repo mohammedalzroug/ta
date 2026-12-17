@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ExchangeRate;
+use App\Models\FiscalYear;
+use App\Models\JournalEntry;
+use App\Services\Accounting\OpeningEntryImportService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+
+/** القيد الافتتاحي من إكسل: قالب بدليل الحسابات ← رفع ← مراجعة ← ترحيل */
+class OpeningImportController extends Controller
+{
+    public function create()
+    {
+        $year = FiscalYear::where('status', 'open')->orderBy('start_date')->first();
+
+        return view('journal.opening-import', [
+            'date' => $year?->start_date->toDateString() ?? now()->startOfYear()->toDateString(),
+            'rate' => ExchangeRate::rateFor('USD', now()->toDateString()),
+            'recent' => JournalEntry::where('source_type', 'opening')->latest('id')->limit(10)->get(),
+        ]);
+    }
+
+    public function template(Request $request, OpeningEntryImportService $service)
+    {
+        $path = tempnam(sys_get_temp_dir(), 'ope').'.xlsx';
+        $all = $request->query('scope') === 'all';
+        $service->template($path, $all ? 'all' : 'balance');
+
+        return response()->download($path, $all ? 'قيد-افتتاحي-كل-الحسابات.xlsx' : 'قيد-افتتاحي.xlsx')->deleteFileAfterSend();
+    }
+
+    public function preview(Request $request, OpeningEntryImportService $service)
+    {
+        $data = $request->validate(['file' => 'required|file|max:10240|mimes:xlsx,csv,txt', 'entry_date' => 'required|date', 'rate' => 'nullable|numeric|min:0']);
+        $file = $request->file('file');
+        $parsed = $service->parse($file->getRealPath(), $file->getClientOriginalExtension(), $data['rate'] ?? null);
+        $token = Str::random(32);
+        Cache::put("opening-import.{$request->user()->id}.{$token}", ['parsed' => $parsed, 'date' => $data['entry_date'], 'file' => $file->getClientOriginalName()], now()->addHour());
+
+        return view('journal.opening-preview', ['p' => $parsed, 'token' => $token, 'date' => $data['entry_date'], 'file' => $file->getClientOriginalName()]);
+    }
+
+    public function store(Request $request, OpeningEntryImportService $service)
+    {
+        $key = "opening-import.{$request->user()->id}.".$request->input('token');
+        $s = Cache::get($key);
+        if (! $s) {
+            return redirect()->route('opening-import.create')->withErrors(['file' => 'انتهت صلاحية المراجعة، ارفع الملف من جديد.']);
+        }
+        $entry = $service->import($s['parsed'], $s['date'], $s['file']);
+        Cache::forget($key);
+
+        return redirect()->route('journal.show', $entry)->with('success', "تم ترحيل القيد الافتتاحي {$entry->number}.");
+    }
+}

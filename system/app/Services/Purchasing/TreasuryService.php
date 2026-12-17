@@ -21,9 +21,12 @@ class TreasuryService
             $ids = array_merge($ids, Account::bySystemKey($key)->descendantIds($all));
         }
         $branchIds = $user->allowedBranchIds();
+        // خزائن الكاشير الشخصية: صاحبها فقط، ومن يدير الورديات (المحاسب والمدير)
+        $others = $user->can('shifts.manage') ? [] : User::whereNotNull('cash_account_id')->where('id', '!=', $user->id)->pluck('cash_account_id')->all();
 
         return Account::query()->whereIn('id', $ids)->where('is_group', false)->where('is_active', true)
             ->when($branchIds, fn ($q) => $q->where(fn ($w) => $w->whereNull('branch_id')->orWhereIn('branch_id', $branchIds)))
+            ->when($others, fn ($q) => $q->whereNotIn('id', $others))
             ->orderBy('code')->get();
     }
 
