@@ -59,7 +59,7 @@
                     ['stock-docs.create', 'bi-box-arrow-in-down', 'أرصدة افتتاحية', 'stock.opening', 'stock-docs.create:opening', ['type' => 'opening']],
                     ['stock-docs.index', 'bi-files', 'مستندات المخزون', 'inventory.view', 'stock-docs.index|stock-docs.show'],
                     ['reports.stock', 'bi-clipboard-data', 'تقرير المخزون', 'reports.stock', 'reports.stock'],
-                    ['reports.item-ledger', 'bi-journal-bookmark', 'دفتر أستاذ الأصناف', 'reports.stock', 'reports.item-ledger'],
+                    ['reports.item-ledger', 'bi-arrow-left-right', 'حركة الصنف', 'inventory.view', 'reports.item-ledger'],
                 ]],
                 ['التقارير', [
                     ['reports.ledger', 'bi-book', 'دفتر الأستاذ', 'reports.ledger', 'reports.ledger'],
@@ -118,7 +118,7 @@
 <div class="dropdown-menu shadow" id="itemMenu" style="position:fixed; z-index:2000">
     <h6 class="dropdown-header" id="itemMenuTitle"></h6>
     <button class="dropdown-item" data-act="move"><i class="bi bi-arrow-left-right"></i> حركة الصنف</button>
-    @can('reports.stock')<button class="dropdown-item" data-act="ledger"><i class="bi bi-journal-bookmark"></i> دفتر أستاذ الصنف</button>@endcan
+    <button class="dropdown-item" data-act="ledger"><i class="bi bi-arrows-fullscreen"></i> حركة الصنف في صفحة كاملة</button>
     <button class="dropdown-item" data-act="card"><i class="bi bi-card-list"></i> كرت الصنف</button>
 </div>
 <script>

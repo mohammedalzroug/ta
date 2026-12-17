@@ -1,7 +1,7 @@
 @extends('layouts.app')
-@section('title', 'دفتر أستاذ الأصناف')
+@section('title', 'حركة الصنف')
 @section('content')
-<x-page-header title="دفتر أستاذ الأصناف">
+<x-page-header title="حركة الصنف">
     @if ($ledger)<button onclick="print()" class="btn btn-outline-secondary"><i class="bi bi-printer"></i> طباعة</button>@endif
 </x-page-header>
 <div class="card p-3 mb-3 position-relative no-print">
@@ -22,7 +22,7 @@
         @include('inventory.items._ledger', ['ledger' => $ledger, 'multiWh' => ! $f['single']])
     </div>
 @else
-    <div class="text-center text-muted py-5">اختر صنفاً لعرض دفتر أستاذه: رصيد أول المدة، ثم كل الحركات بالترتيب ولمن، والرصيد بعد كل حركة.</div>
+    <div class="text-center text-muted py-5">اختر صنفاً لعرض حركته كاملة: رصيد أول المدة، ثم المشتريات والمبيعات وكل الحركات بالترتيب ولمن، والرصيد بعد كل حركة.</div>
 @endif
 @push('scripts')
 <script>

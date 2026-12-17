@@ -66,15 +66,14 @@ class ItemController extends Controller
     {
         $warehouses = Warehouse::allowedFor(auth()->user())->with('branch')->orderBy('branch_id')->get();
         $f = ItemLedgerController::filters($request, $warehouses);
-        $filtered = $request->hasAny(['from', 'to', 'scope']);
 
         return view('inventory.items.quick', [
             'item' => $item->load('category'),
             'balances' => StockBalance::with('warehouse')->where('item_id', $item->id)->whereIn('warehouse_id', $f['warehouse_ids'])->get(),
             'warehouses' => $warehouses,
             'f' => $f,
-            // عند اختيار فترة تُعرض الحركة كاملة، وإلا آخر 50 حركة من بداية السنة
-            'ledger' => $ledger->build($item, $f['warehouse_ids'], $f['from'], $f['to'], $f['official'], $filtered ? null : 50),
+            // حركة الصنف كاملة للفترة (افتراضياً من بداية السنة المالية)، بنفس محتوى صفحة حركة الصنف
+            'ledger' => $ledger->build($item, $f['warehouse_ids'], $f['from'], $f['to'], $f['official']),
             'method' => $f['official'],
             'multiWh' => ! $f['single'],
         ]);

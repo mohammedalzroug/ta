@@ -125,7 +125,7 @@ class InventoryHttpTest extends TestCase
         $this->as('admin');
         $item = Item::where('code', 'P00003')->first();
         $this->get("/items/{$item->id}/quick")->assertOk()
-            ->assertSee($item->name)->assertSee('نقل — صادر')->assertSee('رصيد افتتاحي')->assertSee('دفتر أستاذ الصنف للطباعة');
+            ->assertSee($item->name)->assertSee('نقل — صادر')->assertSee('رصيد افتتاحي')->assertSee('صفحة كاملة / طباعة');
         $this->get('/stock-docs/'.StockDocument::where('type', 'transfer')->value('id'))->assertSee('data-item-quick', false);
     }
 
@@ -137,8 +137,9 @@ class InventoryHttpTest extends TestCase
         $this->get('/reports/item-ledger?item_id='.$item->id)->assertOk()
             ->assertSee('رصيد أول المدة')->assertSee('المجموع والرصيد الختامي')->assertSee('TR-', false)->assertSee('إلى ');
         $this->get("/items/{$item->id}?from=".now()->addDay()->toDateString())->assertOk()->assertSee('لا توجد حركات في هذه الفترة');
+        // الكاشير يفتح حركة الصنف لفرعه فقط وبدون تكلفة
         $this->as('cashier1');
-        $this->get('/reports/item-ledger')->assertForbidden();
+        $this->get('/reports/item-ledger?item_id='.$item->id)->assertOk()->assertSee('رصيد أول المدة')->assertDontSee('رصيد القيمة')->assertDontSee('مستودع الفرع الثاني</option>', false);
     }
 
     public function test_quick_view_respects_branch_permissions_and_scope(): void

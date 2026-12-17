@@ -55,7 +55,7 @@
 
 <div class="card">
     <div class="card-header bg-white">
-        <div class="fw-bold mb-2"><i class="bi bi-journal-bookmark"></i> دفتر أستاذ الصنف</div>
+        <div class="fw-bold mb-2"><i class="bi bi-arrow-left-right"></i> حركة الصنف</div>
         @include('inventory._ledger-filters', ['action' => route('items.show', $item)])
     </div>
     @include('inventory.items._ledger', ['ledger' => $ledger, 'multiWh' => ! $f['single']])

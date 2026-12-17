@@ -26,9 +26,8 @@
     <div class="col-6 col-sm-3"><label class="small text-muted">إلى</label><input type="date" class="form-control form-control-sm" name="to" value="{{ $f['to'] }}"></div>
     <div class="col-12 col-sm-1"><button class="btn btn-sm btn-brand w-100" title="عرض"><i class="bi bi-search"></i></button></div>
 </form>
-@if ($ledger['truncated'])<div class="small text-muted mb-1">آخر 50 حركة — اختر الفترة واضغط عرض لكشف الحركة كاملة.</div>@endif
 @include('inventory.items._ledger', ['ledger' => $ledger, 'compact' => true, 'multiWh' => $multiWh])
 <div class="d-flex gap-2 mt-3">
-    @can('reports.stock')<a href="{{ route('reports.item-ledger', ['item_id' => $item->id, 'scope' => $f['scope'], 'from' => $f['from'], 'to' => $f['to']]) }}" class="btn btn-sm btn-outline-secondary flex-fill" target="_blank"><i class="bi bi-printer"></i> دفتر أستاذ الصنف للطباعة</a>@endcan
+    <a href="{{ route('reports.item-ledger', ['item_id' => $item->id, 'scope' => $f['scope'], 'from' => $f['from'], 'to' => $f['to']]) }}" class="btn btn-sm btn-outline-secondary flex-fill" target="_blank"><i class="bi bi-printer"></i> صفحة كاملة / طباعة</a>
     <a href="{{ route('items.show', $item) }}" class="btn btn-sm btn-outline-secondary flex-fill" target="_blank"><i class="bi bi-card-list"></i> كرت الصنف</a>
 </div>

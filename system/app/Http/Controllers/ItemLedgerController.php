@@ -8,7 +8,7 @@ use App\Models\Warehouse;
 use App\Services\Inventory\ItemLedgerService;
 use Illuminate\Http\Request;
 
-/** تقرير دفتر أستاذ الأصناف */
+/** حركة الصنف (دفتر أستاذ الصنف) */
 class ItemLedgerController extends Controller
 {
     public function __invoke(Request $request, ItemLedgerService $service)
