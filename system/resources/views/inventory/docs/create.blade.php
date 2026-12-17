@@ -2,7 +2,9 @@
 @section('title', $label)
 @section('content')
 @php $canCost = auth()->user()->can('inventory.costs'); @endphp
-<x-page-header :title="$label" />
+<x-page-header :title="$label">
+    @if ($type === 'opening')<a href="{{ route('stock-import.create') }}" class="btn btn-outline-success"><i class="bi bi-file-earmark-excel"></i> استيراد من إكسل</a>@endif
+</x-page-header>
 @if ($type === 'adjustment')
     <div class="alert alert-info small py-2">اكتب <b>الكمية الفعلية</b> التي عددتها. الفائض يُقيَّد إيراداً أخرى، والعجز مصروفاً، بتكلفة الصنف. يمكنك مسح الباركود لكل قطعة: كل مسح يزيد العدد واحداً.</div>
 @elseif ($type === 'transfer')

@@ -32,7 +32,8 @@ class StockDocumentService
                 if ($unit < 0) {
                     throw new AccountingException("تكلفة الصنف {$l['item']->name} لا يمكن أن تكون سالبة.");
                 }
-                $value = Money::toMinor(Money::multiply(Money::fromMinor($unit), $qty));
+                // إجمالي دقيق اختياري (الاستيراد يدمج الأسطر المكررة بمجموع قيمتها دون فروق تقريب)
+                $value = isset($l['total_cost']) ? Money::toMinor($l['total_cost']) : Money::toMinor(Money::multiply(Money::fromMinor($unit), $qty));
                 $this->inventory->receive($l['item'], $wh, $qty, $doc->doc_date->toDateString(), 'opening', 'stock_document', $doc->id, $value, null, $this->meta($doc));
                 $l['item']->update(['last_cost' => Money::fromMinor($unit)]);
                 $doc->lines()->create(['item_id' => $l['item']->id, 'qty' => $qty, 'unit_cost' => Money::fromMinor($unit), 'total_cost' => Money::fromMinor($value), 'imei' => $l['imei'] ?? null]);

@@ -72,6 +72,10 @@ class StockDocumentController extends Controller
         // المستخدم يعمل على مستودعات فرعه فقط؛ في النقل يجوز أن يكون المستلم فرعاً آخر
         $allowed = Warehouse::active()->allowedFor(auth()->user())->pluck('id')->all();
         abort_unless(in_array((int) $data['warehouse_id'], $allowed, true), 403, 'هذا المستودع خارج صلاحياتك.');
+        foreach ($data['lines'] as &$l) {
+            unset($l['total_cost']); // داخلي للاستيراد فقط
+        }
+        unset($l);
         if (! auth()->user()->can('inventory.costs')) {
             foreach ($data['lines'] as &$l) {
                 if ($type !== 'opening') {

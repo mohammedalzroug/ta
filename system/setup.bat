@@ -7,6 +7,7 @@ echo ============================================
 where php >nul 2>nul || (echo [ERROR] PHP not found. Install Laragon first - see docs\trial-setup-ar.md & pause & exit /b 1)
 where composer >nul 2>nul || (echo [ERROR] Composer not found. Install Laragon first - see docs\trial-setup-ar.md & pause & exit /b 1)
 php -m | findstr /i "pdo_sqlite" >nul || (echo [ERROR] PHP extension pdo_sqlite is off. In Laragon: Menu - PHP - Extensions - pdo_sqlite & pause & exit /b 1)
+php -m | findstr /i "zip" >nul || (echo [WARNING] PHP extension zip is off - Excel import needs it. In Laragon: Menu - PHP - Extensions - zip)
 
 echo [1/4] Installing libraries (needs internet, first time only)...
 call composer install --no-interaction --no-dev --optimize-autoloader || (echo [ERROR] composer install failed & pause & exit /b 1)

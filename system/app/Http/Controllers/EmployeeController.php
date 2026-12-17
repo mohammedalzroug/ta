@@ -17,6 +17,7 @@ class EmployeeController extends Controller
         $ids = $request->user()->allowedBranchIds();
         $employees = Employee::with('branch', 'user', 'payableAccount', 'advanceAccount', 'shortageAccount', 'customer.account')
             ->when($ids, fn ($q) => $q->where(fn ($w) => $w->whereNull('branch_id')->orWhereIn('branch_id', $ids)))
+            ->when($request->boolean('technicians'), fn ($q) => $q->where('is_technician', true))
             ->when($request->query('q'), fn ($q, $v) => $q->where(fn ($w) => $w->where('name', 'like', "%{$v}%")->orWhere('phone', 'like', "%{$v}%")->orWhere('code', 'like', "%{$v}%")))
             ->orderByDesc('is_active')->orderBy('name')->get();
         $balances = $employees->mapWithKeys(fn ($e) => [$e->id => $service->balances($e)]);

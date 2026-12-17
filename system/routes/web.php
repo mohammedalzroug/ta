@@ -88,6 +88,12 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     // المخزون
     Route::get('/items/search', ItemSearchController::class)->name('items.search');
+    Route::middleware('can:stock.opening')->group(function () {
+        Route::get('/stock-import', [\App\Http\Controllers\StockImportController::class, 'create'])->name('stock-import.create');
+        Route::get('/stock-import/template', [\App\Http\Controllers\StockImportController::class, 'template'])->name('stock-import.template');
+        Route::post('/stock-import/preview', [\App\Http\Controllers\StockImportController::class, 'preview'])->name('stock-import.preview');
+        Route::post('/stock-import', [\App\Http\Controllers\StockImportController::class, 'store'])->name('stock-import.store');
+    });
     Route::get('/prices', [\App\Http\Controllers\PriceUpdateController::class, 'index'])->name('prices.index')->middleware('can:items.prices');
     Route::post('/prices', [\App\Http\Controllers\PriceUpdateController::class, 'apply'])->name('prices.apply')->middleware('can:items.prices');
     Route::get('/labels', [\App\Http\Controllers\LabelController::class, 'create'])->name('labels.create')->middleware('can:inventory.view');

@@ -210,3 +210,16 @@ td.num, th.num { text-align: left; }
 .viz-bar-track { height: 14px; }
 .viz-bar-fill { height: 100%; background: var(--series-1); border-start-end-radius: 4px; border-end-end-radius: 4px; }
 .viz-bar-val { white-space: nowrap; font-size: .8rem; }
+
+/* أقسام القائمة الجانبية القابلة للطي */
+.sidebar .menu-section { margin-bottom: .2rem; }
+.sidebar .menu-head { width: 100%; display: flex; align-items: center; gap: .7rem; border: 0; background: transparent; padding: .55rem .65rem; border-radius: .75rem; font-weight: 700; font-size: .95rem; color: #1f2740; text-align: start; }
+.sidebar .menu-head:hover { background: #f3f5fb; }
+.sidebar .menu-head > .bi:first-child { width: 32px; height: 32px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; background: var(--brand-soft); color: var(--brand-dark); font-size: 1.05rem; flex: 0 0 auto; }
+.sidebar .menu-head span { flex: 1; }
+.sidebar .menu-head .chev { font-size: .8rem; color: #a0a7b8; transition: transform .2s; }
+.sidebar .menu-head:not(.collapsed) .chev { transform: rotate(180deg); }
+.sidebar .menu-section .collapse > .nav, .sidebar .menu-section .collapsing > .nav { padding-inline-start: .6rem; }
+.sidebar .menu-section .menu-title { margin: .6rem 1.2rem .25rem; }
+.sidebar .menu-section .nav-link { font-size: .87rem; padding: .38rem .6rem; }
+.sidebar .menu-section .nav-link .bi { width: 28px; height: 28px; font-size: .9rem; }

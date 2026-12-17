@@ -1,13 +1,16 @@
 @extends('layouts.app')
-@section('title', 'الموظفون')
+@php $techs = request()->boolean('technicians'); @endphp
+@section('title', $techs ? 'الفنيون' : 'الموظفون')
 @section('content')
-<x-page-header title="الموظفون والفنيون">
+<x-page-header :title="$techs ? 'الفنيون ونسبهم' : 'الموظفون'">
     @can('employees.manage')
         <a href="{{ route('commission-rules.index') }}" class="btn btn-outline-secondary"><i class="bi bi-percent"></i> قواعد العمولة</a>
         <a href="{{ route('employees.create') }}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> موظف جديد</a>
     @endcan
 </x-page-header>
+@if ($techs)<div class="alert alert-light border small py-2"><i class="bi bi-info-circle"></i> نسبة الفني من الصيانة والتركيب تُعدّل من «تعديل» في بطاقة الموظف (خيار «فني» ونسبته). <a href="{{ route('employees.index') }}">كل الموظفين</a></div>@endif
 <form class="card p-2 mb-2">
+    @if ($techs)<input type="hidden" name="technicians" value="1">@endif
     <div class="row g-2">
         <div class="col-9 col-md-5"><input class="form-control form-control-sm" name="q" value="{{ request('q') }}" placeholder="الاسم أو الهاتف أو الرمز"></div>
         <div class="col-3 col-md-1"><button class="btn btn-sm btn-brand w-100"><i class="bi bi-search"></i></button></div>

@@ -1,21 +1,26 @@
 @extends('layouts.app')
-@section('title', 'قيد يومية جديد')
+@php $opening = request()->boolean('opening'); $yearStart = \App\Models\FiscalYear::whereDate('start_date', '<=', now())->whereDate('end_date', '>=', now())->value('start_date'); @endphp
+@section('title', $opening ? 'قيد افتتاحي' : 'قيد يومية جديد')
 @section('content')
 @php
     $lines = old('lines', [[], []]);
     $defaultRate = $rate?->rate ? rtrim(rtrim($rate->rate, '0'), '.') : '';
 @endphp
-<x-page-header title="قيد يومية جديد" />
+<x-page-header :title="$opening ? 'قيد افتتاحي (أرصدة أول المدة)' : 'قيد يومية جديد'" />
+@if ($opening)
+    <div class="alert alert-info small py-2"><i class="bi bi-info-circle"></i> أدخل أرصدة الصناديق والمصارف وخزنة الدولار والالتزامات عند بدء استخدام المنظومة، والطرف المقابل حساب <b>«الأرصدة الافتتاحية»</b>.
+        المخزون يُدخل من <a href="{{ route('stock-import.create') }}">استيراد الرصيد الافتتاحي</a>، وأرصدة العملاء والموردين من بطاقة كل منهم. بعد إدخال الكل يُقفل رصيد «الأرصدة الافتتاحية» على رأس المال بقيد أخير.</div>
+@endif
 <form method="POST" action="{{ route('journal.store') }}" id="jform" autocomplete="off">
     @csrf
     <div class="card p-3 mb-3">
         <div class="row g-2">
-            <div class="col-6 col-md-3"><label class="form-label">التاريخ</label><input type="date" class="form-control" name="entry_date" id="entry_date" value="{{ old('entry_date', now()->toDateString()) }}" required></div>
+            <div class="col-6 col-md-3"><label class="form-label">التاريخ</label><input type="date" class="form-control" name="entry_date" id="entry_date" value="{{ old('entry_date', $opening && $yearStart ? \Illuminate\Support\Carbon::parse($yearStart)->toDateString() : now()->toDateString()) }}" required></div>
             <div class="col-6 col-md-3"><label class="form-label">الفرع</label>
                 <select class="form-select" name="branch_id" required>
                     @foreach ($branches as $b)<option value="{{ $b->id }}" @selected(old('branch_id', auth()->user()->branch_id) == $b->id)>{{ $b->name }}</option>@endforeach
                 </select></div>
-            <div class="col-12 col-md-6"><label class="form-label">البيان</label><input class="form-control" name="description" value="{{ old('description') }}" required maxlength="500" placeholder="مثال: سداد إيجار شهر يناير"></div>
+            <div class="col-12 col-md-6"><label class="form-label">البيان</label><input class="form-control" name="description" value="{{ old('description', $opening ? 'قيد افتتاحي — أرصدة أول المدة' : '') }}" required maxlength="500" placeholder="مثال: سداد إيجار شهر يناير"></div>
             <div class="col-12 col-md-4"><label class="form-label">مرجع (اختياري)</label><input class="form-control" name="reference" value="{{ old('reference') }}" placeholder="رقم إيصال، فاتورة..."></div>
             <div class="col-12 col-md-8 d-flex align-items-end"><div class="small text-muted">سعر الدولار لتاريخ القيد: <b class="num" id="rate_label">{{ $defaultRate ?: 'غير مسجّل' }}</b> — يُستخدم تلقائياً لحسابات الدولار ويمكن تعديله في السطر.</div></div>
         </div>

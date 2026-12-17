@@ -45,114 +45,178 @@
     </div>
     <div class="offcanvas-body d-block p-0">
         @php
+            // [عنوان القسم, الأيقونة, [[عنوان فرعي|null, [[route, icon, label, perm, pattern, params]...]]...]]
+            $u = auth()->user();
             $menu = [
-                [null, [['dashboard', 'bi-speedometer2', 'الرئيسية', null, 'dashboard']]],
-                ['المحاسبة', [
-                    ['journal.create', 'bi-plus-square', 'قيد يومية جديد', 'journal.create', 'journal.create'],
-                    ['journal.index', 'bi-journal-text', 'دفتر اليومية', 'journal.view', 'journal.index|journal.show'],
-                    ['accounts.index', 'bi-diagram-3', 'دليل الحسابات', 'accounts.view', 'accounts.*'],
+                ['المبيعات', 'bi-cart3', [
+                    [null, [
+                        ['sales.create', 'bi-cart-check', 'نقطة البيع', 'sales.pos', 'sales.create:pos', ['kind' => 'pos']],
+                        ['sales.create', 'bi-truck', 'فاتورة مبيعات جملة', 'sales.wholesale', 'sales.create:wholesale', ['kind' => 'wholesale']],
+                        ['sales.index', 'bi-receipt-cutoff', 'فواتير المبيعات', 'sales.view', 'sales.index|sales.show'],
+                        $u->can('sales.view') ? null : ['sales.index', 'bi-receipt-cutoff', 'فواتيري اليوم', 'sales.review_shift', 'sales.index|sales.show'],
+                        ['sales-returns.index', 'bi-arrow-return-right', 'مرتجعات المبيعات', 'sales.view', 'sales-returns.*'],
+                        ['shifts.current', 'bi-door-closed', 'ورديتي وإقفالها', 'shifts.close', 'shifts.current'],
+                        ['offline.index', 'bi-wifi-off', 'مبيعات دون إنترنت للمراجعة', 'shifts.manage', 'offline.*'],
+                    ]],
+                    ['العملاء', [
+                        ['customers.index', 'bi-people', 'العملاء', 'customers.view', 'customers.*'],
+                        ['customer-receipts.index', 'bi-wallet2', 'القبض من العملاء', 'customer_receipts.create', 'customer-receipts.*'],
+                    ]],
                 ]],
-                ['المبيعات والعملاء', [
-                    ['sales.create', 'bi-cart-check', 'نقطة البيع', 'sales.pos', 'sales.create:pos', ['kind' => 'pos']],
-                    ['sales.create', 'bi-truck', 'فاتورة جملة', 'sales.wholesale', 'sales.create:wholesale', ['kind' => 'wholesale']],
-                    ['sales.index', 'bi-receipt-cutoff', 'فواتير المبيعات', 'sales.view', 'sales.index|sales.show'],
-                    auth()->user()->can('sales.view') ? null : ['sales.index', 'bi-receipt-cutoff', 'فواتيري اليوم', 'sales.review_shift', 'sales.index|sales.show'],
-                    ['sales-returns.index', 'bi-arrow-return-right', 'مرتجعات المبيعات', 'sales.view', 'sales-returns.*'],
-                    ['customers.index', 'bi-people', 'العملاء', 'customers.view', 'customers.*'],
-                    ['customer-receipts.index', 'bi-wallet2', 'القبض من العملاء', 'customer_receipts.create', 'customer-receipts.*'],
-                    ['reports.customer-aging', 'bi-hourglass-split', 'أعمار ديون العملاء', 'reports.sales', 'reports.customer-aging'],
-                    ['reports.sales', 'bi-graph-up-arrow', 'تقرير المبيعات والأرباح', 'reports.sales', 'reports.sales'],
+                ['المشتريات', 'bi-bag', [
+                    [null, [
+                        ['purchases.create', 'bi-cart-plus', 'فاتورة مشتريات محلية', 'purchases.local', 'purchases.create:local', ['kind' => 'local']],
+                        ['purchases.create', 'bi-airplane', 'فاتورة استيراد', 'purchases.import', 'purchases.create:import', ['kind' => 'import']],
+                        ['purchases.index', 'bi-receipt', 'فواتير المشتريات', 'purchases.view', 'purchases.index|purchases.show|purchases.receive'],
+                        ['purchase-returns.index', 'bi-arrow-return-left', 'مردودات المشتريات', 'purchases.view', 'purchase-returns.*'],
+                    ]],
+                    ['الموردون والعملة', [
+                        ['suppliers.index', 'bi-person-vcard', 'الموردون', 'suppliers.view', 'suppliers.*'],
+                        ['supplier-payments.index', 'bi-cash-coin', 'سداد الموردين', 'suppliers.view', 'supplier-payments.*'],
+                        ['currency.index', 'bi-safe', 'خزنة الدولار وشراء العملة', 'currency.exchange', 'currency.*'],
+                    ]],
                 ]],
-                ['الموظفون والورديات', [
-                    ['shifts.current', 'bi-door-closed', 'ورديتي وإقفالها', 'shifts.close', 'shifts.current'],
-                    ['shifts.index', 'bi-clock-history', 'الورديات', 'shifts.manage', 'shifts.index|shifts.show'],
-                    ['employees.index', 'bi-person-badge', 'الموظفون والفنيون', 'employees.view', 'employees.*'],
-                    ['commission-rules.index', 'bi-percent', 'قواعد عمولة البيع', 'employees.manage', 'commission-rules.*'],
+                ['المخزون', 'bi-box-seam', [
+                    [null, [
+                        ['items.index', 'bi-box-seam', 'الأصناف', 'inventory.view', 'items.*'],
+                        ['categories.index', 'bi-tags', 'أقسام الأصناف', 'items.manage', 'categories.*'],
+                        ['stock-docs.create', 'bi-arrow-left-right', 'نقل بضاعة', 'stock.transfer', 'stock-docs.create:transfer', ['type' => 'transfer']],
+                        ['stock-docs.create', 'bi-clipboard-check', 'تسوية جرد', 'stock.adjust', 'stock-docs.create:adjustment', ['type' => 'adjustment']],
+                        ['stock-docs.index', 'bi-files', 'مستندات المخزون', 'inventory.view', 'stock-docs.index|stock-docs.show'],
+                    ]],
+                    ['الرصيد الافتتاحي', [
+                        ['stock-import.create', 'bi-file-earmark-excel', 'استيراد الرصيد الافتتاحي (إكسل)', 'stock.opening', 'stock-import.*'],
+                        ['stock-docs.create', 'bi-box-arrow-in-down', 'رصيد افتتاحي يدوي', 'stock.opening', 'stock-docs.create:opening', ['type' => 'opening']],
+                    ]],
+                    ['الأسعار والباركود', [
+                        ['labels.create', 'bi-upc-scan', 'طباعة ملصقات الباركود', 'inventory.view', 'labels.*'],
+                        ['prices.index', 'bi-currency-exchange', 'تحديث الأسعار بسعر الصرف', 'items.prices', 'prices.*'],
+                    ]],
                 ]],
-                ['المخزون', [
-                    ['items.index', 'bi-box-seam', 'الأصناف', 'inventory.view', 'items.*'],
-                    ['categories.index', 'bi-tags', 'الأقسام', 'items.manage', 'categories.*'],
-                    ['stock-docs.create', 'bi-arrow-left-right', 'نقل بضاعة', 'stock.transfer', 'stock-docs.create:transfer', ['type' => 'transfer']],
-                    ['stock-docs.create', 'bi-clipboard-check', 'تسوية جرد', 'stock.adjust', 'stock-docs.create:adjustment', ['type' => 'adjustment']],
-                    ['stock-docs.create', 'bi-box-arrow-in-down', 'أرصدة افتتاحية', 'stock.opening', 'stock-docs.create:opening', ['type' => 'opening']],
-                    ['stock-docs.index', 'bi-files', 'مستندات المخزون', 'inventory.view', 'stock-docs.index|stock-docs.show'],
-                    ['reports.stock', 'bi-clipboard-data', 'تقرير المخزون', 'reports.stock', 'reports.stock'],
-                    ['reports.item-ledger', 'bi-arrow-left-right', 'حركة الصنف', 'inventory.view', 'reports.item-ledger'],
-                    ['labels.create', 'bi-upc-scan', 'طباعة ملصقات الباركود', 'inventory.view', 'labels.*'],
-                    ['prices.index', 'bi-currency-exchange', 'تحديث الأسعار بسعر الصرف', 'items.prices', 'prices.*'],
+                ['المحاسبة والتقارير', 'bi-calculator', [
+                    ['السندات والخزينة', [
+                        ['vouchers.create', 'bi-box-arrow-up', 'سند صرف (دفع)', 'vouchers.payment', 'vouchers.create:payment', ['type' => 'payment']],
+                        ['vouchers.create', 'bi-box-arrow-in-down', 'سند قبض', 'vouchers.receipt', 'vouchers.create:receipt', ['type' => 'receipt']],
+                        ['vouchers.create', 'bi-arrow-left-right', 'تحويل بين الصناديق والمصارف', 'vouchers.transfer', 'vouchers.create:transfer', ['type' => 'transfer']],
+                        ['vouchers.index', 'bi-journal-check', 'السندات', 'vouchers.view', 'vouchers.index|vouchers.show'],
+                        ['card-settlements.index', 'bi-credit-card', 'تسوية البطاقات اليومية', 'cards.settle', 'card-settlements.*'],
+                        ['bank-recs.index', 'bi-bank2', 'مطابقة المصرف', 'bank.reconcile', 'bank-recs.*'],
+                    ]],
+                    ['القيود والحسابات', [
+                        ['journal.create', 'bi-plus-square', 'قيد يومية', 'journal.create', 'journal.create', []],
+                        ['journal.create', 'bi-flag', 'قيد افتتاحي', 'journal.create', 'journal.create', ['opening' => 1]],
+                        ['journal.index', 'bi-journal-text', 'دفتر اليومية', 'journal.view', 'journal.index|journal.show'],
+                        ['accounts.index', 'bi-diagram-3', 'دليل الحسابات', 'accounts.view', 'accounts.*'],
+                    ]],
+                    ['الأصول الثابتة والإقفال', [
+                        ['assets.index', 'bi-building', 'سجل الأصول الثابتة', 'assets.manage', 'assets.*'],
+                        ['depreciation.index', 'bi-graph-down', 'الإهلاك', 'assets.depreciate', 'depreciation.*'],
+                        ['closing.index', 'bi-lock', 'إعادة التقييم والإقفال', 'fx.revalue', 'closing.*'],
+                    ]],
+                    ['القوائم المالية', [
+                        ['reports.income', 'bi-file-earmark-bar-graph', 'قائمة الدخل', 'reports.financial', 'reports.income'],
+                        ['reports.balance-sheet', 'bi-bank', 'الميزانية العمومية', 'reports.financial', 'reports.balance-sheet'],
+                        ['reports.trial-balance', 'bi-scale', 'ميزان المراجعة', 'reports.trial_balance', 'reports.trial-balance'],
+                        ['reports.ledger', 'bi-book', 'دفتر الأستاذ (كشف حساب)', 'reports.ledger', 'reports.ledger'],
+                    ]],
+                    ['التقارير', [
+                        ['reports.analytics', 'bi-graph-up', 'التحليلات', 'reports.analytics', 'reports.analytics'],
+                        ['reports.sales', 'bi-graph-up-arrow', 'المبيعات والأرباح', 'reports.sales', 'reports.sales'],
+                        ['reports.customer-aging', 'bi-hourglass-split', 'أعمار ديون العملاء', 'reports.sales', 'reports.customer-aging'],
+                        ['reports.purchases', 'bi-bar-chart', 'المشتريات', 'reports.purchases', 'reports.purchases'],
+                        ['reports.supplier-aging', 'bi-hourglass-bottom', 'أعمار ديون الموردين', 'reports.purchases', 'reports.supplier-aging'],
+                        ['reports.stock', 'bi-clipboard-data', 'المخزون وقيمته', 'reports.stock', 'reports.stock'],
+                        ['reports.item-ledger', 'bi-arrow-left-right', 'حركة الصنف', 'inventory.view', 'reports.item-ledger'],
+                        ['reports.expenses', 'bi-pie-chart', 'المصروفات', 'reports.expenses', 'reports.expenses'],
+                        ['reports.payroll', 'bi-calendar3', 'المرتبات', 'reports.payroll', 'reports.payroll'],
+                        ['reports.staff', 'bi-tools', 'الفنيون والعمولات والورديات', 'reports.staff', 'reports.staff'],
+                    ]],
                 ]],
-                ['المشتريات والموردون', [
-                    ['purchases.create', 'bi-cart-plus', 'فاتورة مشتريات محلية', 'purchases.local', 'purchases.create:local', ['kind' => 'local']],
-                    ['purchases.create', 'bi-airplane', 'فاتورة استيراد', 'purchases.import', 'purchases.create:import', ['kind' => 'import']],
-                    ['purchases.index', 'bi-receipt', 'فواتير المشتريات', 'purchases.view', 'purchases.index|purchases.show|purchases.receive'],
-                    ['purchase-returns.index', 'bi-arrow-return-left', 'مردودات المشتريات', 'purchases.view', 'purchase-returns.*'],
-                    ['suppliers.index', 'bi-person-vcard', 'الموردون', 'suppliers.view', 'suppliers.*'],
-                    ['supplier-payments.index', 'bi-cash-coin', 'سداد الموردين', 'suppliers.view', 'supplier-payments.*'],
-                    ['currency.index', 'bi-safe', 'خزنة الدولار وشراء العملة', 'currency.exchange', 'currency.*'],
-                    ['reports.supplier-aging', 'bi-hourglass-split', 'أعمار ديون الموردين', 'reports.purchases', 'reports.supplier-aging'],
-                    ['reports.purchases', 'bi-bar-chart', 'تقرير المشتريات', 'reports.purchases', 'reports.purchases'],
+                ['الموارد البشرية', 'bi-person-badge', [
+                    [null, [
+                        ['employees.index', 'bi-person-badge', 'الموظفون', 'employees.view', 'employees.index|employees.show|employees.create|employees.edit'],
+                        ['payroll.index', 'bi-people-fill', 'احتساب المرتبات', 'payroll.manage', 'payroll.*'],
+                        ['vouchers.create', 'bi-wallet', 'صرف مرتب', 'payroll.pay', 'vouchers.create:salary', ['type' => 'salary']],
+                        ['vouchers.create', 'bi-cash', 'سلفة موظف', 'payroll.advances', 'vouchers.create:advance', ['type' => 'advance']],
+                        ['shifts.index', 'bi-clock-history', 'الورديات وفروقات الصندوق', 'shifts.manage', 'shifts.index|shifts.show'],
+                    ]],
                 ]],
-                ['الخزينة والمصروفات', [
-                    ['vouchers.create', 'bi-box-arrow-up', 'سند صرف (مصروفات)', 'vouchers.payment', 'vouchers.create:payment', ['type' => 'payment']],
-                    ['vouchers.create', 'bi-box-arrow-in-down', 'سند قبض', 'vouchers.receipt', 'vouchers.create:receipt', ['type' => 'receipt']],
-                    ['vouchers.create', 'bi-arrow-left-right', 'تحويل بين الصناديق', 'vouchers.transfer', 'vouchers.create:transfer', ['type' => 'transfer']],
-                    ['card-settlements.index', 'bi-credit-card', 'تسوية البطاقات اليومية', 'cards.settle', 'card-settlements.*'],
-                    ['bank-recs.index', 'bi-bank2', 'مطابقة المصرف', 'bank.reconcile', 'bank-recs.*'],
-                    ['vouchers.index', 'bi-journal-check', 'السندات', 'vouchers.view', 'vouchers.index|vouchers.show'],
-                    ['reports.expenses', 'bi-pie-chart', 'تقرير المصروفات', 'reports.expenses', 'reports.expenses'],
-                ]],
-                ['المرتبات', [
-                    ['vouchers.create', 'bi-cash', 'سلفة موظف', 'payroll.advances', 'vouchers.create:advance', ['type' => 'advance']],
-                    ['payroll.index', 'bi-people-fill', 'احتساب المرتبات', 'payroll.manage', 'payroll.*'],
-                    ['vouchers.create', 'bi-wallet', 'صرف مرتب (سند دفع)', 'payroll.pay', 'vouchers.create:salary', ['type' => 'salary']],
-                    ['reports.payroll', 'bi-calendar3', 'تقرير المرتبات', 'reports.payroll', 'reports.payroll'],
-                    ['reports.staff', 'bi-tools', 'الفنيون والعمولات والورديات', 'reports.staff', 'reports.staff'],
-                ]],
-                ['الأصول الثابتة', [
-                    ['assets.index', 'bi-building', 'سجل الأصول الثابتة', 'assets.manage', 'assets.index|assets.create|assets.show|assets.edit'],
-                    ['depreciation.index', 'bi-graph-down', 'الإهلاك', 'assets.depreciate', 'depreciation.*'],
-                    ['asset-categories.index', 'bi-sliders', 'تصنيفات ونسب الإهلاك', 'assets.manage', 'asset-categories.*'],
-                ]],
-                ['التقارير المالية', [
-                    ['reports.analytics', 'bi-graph-up', 'التحليلات', 'reports.analytics', 'reports.analytics'],
-                    ['reports.income', 'bi-file-earmark-bar-graph', 'قائمة الدخل', 'reports.financial', 'reports.income'],
-                    ['reports.balance-sheet', 'bi-bank', 'الميزانية العمومية', 'reports.financial', 'reports.balance-sheet'],
-                    ['reports.ledger', 'bi-book', 'دفتر الأستاذ', 'reports.ledger', 'reports.ledger'],
-                    ['reports.trial-balance', 'bi-scale', 'ميزان المراجعة', 'reports.trial_balance', 'reports.trial-balance'],
-                    ['closing.index', 'bi-lock', 'إعادة التقييم والإقفال', 'fx.revalue', 'closing.*'],
-                ]],
-                ['الإعدادات', [
-                    ['rates.index', 'bi-currency-exchange', 'أسعار الصرف', 'rates.manage', 'rates.*'],
-                    ['warehouses.index', 'bi-buildings', 'المستودعات', 'warehouses.manage', 'warehouses.*'],
-                    ['branches.index', 'bi-shop', 'الفروع', 'branches.manage', 'branches.*'],
-                    ['users.index', 'bi-people', 'المستخدمون', 'users.manage', 'users.*'],
-                    ['roles.index', 'bi-shield-lock', 'الأدوار والصلاحيات', 'roles.manage', 'roles.*'],
-                    ['settings.edit', 'bi-gear', 'الإعدادات والسنوات المالية', 'settings.manage', 'settings.*'],
-                    ['printers.index', 'bi-printer', 'الطابعات', 'settings.manage', 'printers.*'],
-                    ['offline.index', 'bi-wifi-off', 'مبيعات دون إنترنت تحتاج مراجعة', 'shifts.manage', 'offline.*'],
-                    ['audit.index', 'bi-clock-history', 'سجل العمليات', 'audit.view', 'audit.*'],
+                ['الإعدادات', 'bi-gear', [
+                    ['النظام', [
+                        ['settings.edit', 'bi-sliders2', 'الإعدادات العامة والسنوات المالية', 'settings.manage', 'settings.*'],
+                        ['branches.index', 'bi-shop', 'الفروع', 'branches.manage', 'branches.*'],
+                        ['warehouses.index', 'bi-buildings', 'المستودعات', 'warehouses.manage', 'warehouses.*'],
+                        ['rates.index', 'bi-currency-exchange', 'أسعار الصرف', 'rates.manage', 'rates.*'],
+                        ['printers.index', 'bi-printer', 'الطابعات', 'settings.manage', 'printers.*'],
+                    ]],
+                    ['المستخدمون والصلاحيات', [
+                        ['users.index', 'bi-people', 'المستخدمون', 'users.manage', 'users.*'],
+                        ['roles.index', 'bi-shield-lock', 'الأدوار والصلاحيات', 'roles.manage', 'roles.*'],
+                        ['audit.index', 'bi-clock-history', 'سجل العمليات', 'audit.view', 'audit.*'],
+                    ]],
+                    ['الفنيون والعمولات والأصول', [
+                        ['employees.index', 'bi-wrench-adjustable', 'الفنيون ونسبهم', 'employees.manage', 'employees.index', ['technicians' => 1]],
+                        ['commission-rules.index', 'bi-percent', 'قواعد عمولة البيع', 'employees.manage', 'commission-rules.*'],
+                        ['asset-categories.index', 'bi-diagram-2', 'تصنيفات الأصول ونسب الإهلاك', 'assets.manage', 'asset-categories.*'],
+                    ]],
                 ]],
             ];
+            $isActive = function ($mi) {
+                [$pat, $typeParam] = array_pad(explode(':', $mi[4]), 2, null);
+                if (! request()->routeIs(...explode('|', $pat))) {
+                    return false;
+                }
+                if ($typeParam && ! in_array($typeParam, [request()->route('type'), request()->route('kind')], true)) {
+                    return false;
+                }
+                // نفس المسار بمعاملات مختلفة (قيد يومية/افتتاحي، الموظفون/الفنيون)
+                foreach (['opening', 'technicians'] as $k) {
+                    if ((string) request()->query($k, '') !== (string) ($mi[5][$k] ?? '')) {
+                        return false;
+                    }
+                }
+
+                return true;
+            };
         @endphp
-        @foreach ($menu as [$title, $items])
-            @php $visible = array_filter($items, fn ($i) => $i && (! $i[3] || auth()->user()->can($i[3]))); @endphp
-            @if ($visible)
-                @if ($title)<div class="menu-title">{{ $title }}</div>@endif
-                <nav class="nav flex-column gap-1">
-                    @foreach ($visible as $mi)
-                        @php
-                            [$route, $icon, $label, $perm, $pattern] = $mi;
-                            $params = $mi[5] ?? [];
-                            [$pat, $typeParam] = array_pad(explode(':', $pattern), 2, null);
-                            $active = request()->routeIs(...explode('|', $pat)) && (! $typeParam || in_array($typeParam, [request()->route('type'), request()->route('kind')], true));
-                        @endphp
-                        <a class="nav-link {{ $active ? 'active' : '' }}" href="{{ route($route, $params) }}">
-                            <i class="bi {{ $icon }}"></i> {{ $label }}
-                        </a>
-                    @endforeach
-                </nav>
+        <nav class="nav flex-column gap-1 mb-1">
+            <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}"><i class="bi bi-speedometer2"></i> الرئيسية</a>
+        </nav>
+        @foreach ($menu as $si => [$title, $sicon, $groups])
+            @php
+                $groups = collect($groups)->map(fn ($g) => [$g[0], array_values(array_filter($g[1], fn ($i) => $i && (! $i[3] || $u->can($i[3]))))])->filter(fn ($g) => $g[1])->values();
+                $open = $groups->contains(fn ($g) => collect($g[1])->contains(fn ($i) => $isActive($i)));
+            @endphp
+            @if ($groups->isNotEmpty())
+                <div class="menu-section">
+                    <button class="menu-head {{ $open ? '' : 'collapsed' }}" type="button" data-bs-toggle="collapse" data-bs-target="#msec{{ $si }}" aria-expanded="{{ $open ? 'true' : 'false' }}" data-sec="{{ $si }}">
+                        <i class="bi {{ $sicon }}"></i><span>{{ $title }}</span><i class="bi bi-chevron-down chev"></i>
+                    </button>
+                    <div class="collapse {{ $open ? 'show' : '' }}" id="msec{{ $si }}" data-active="{{ $open ? 1 : 0 }}">
+                        @foreach ($groups as [$sub, $items])
+                            @if ($sub && $groups->count() > 1)<div class="menu-title">{{ $sub }}</div>@endif
+                            <nav class="nav flex-column gap-1">
+                                @foreach ($items as $mi)
+                                    <a class="nav-link {{ $isActive($mi) ? 'active' : '' }}" href="{{ route($mi[0], $mi[5] ?? []) }}"><i class="bi {{ $mi[1] }}"></i> {{ $mi[2] }}</a>
+                                @endforeach
+                            </nav>
+                        @endforeach
+                    </div>
+                </div>
             @endif
         @endforeach
+        <script>
+        // تذكر الأقسام المفتوحة على هذا الجهاز (القسم الحالي يبقى مفتوحاً دائماً)
+        (() => {
+            const KEY = 'menu-open', saved = JSON.parse(localStorage.getItem(KEY) || '[]');
+            document.querySelectorAll('.menu-section .collapse').forEach(el => {
+                const id = el.id;
+                if (el.dataset.active !== '1' && saved.includes(id)) { el.classList.add('show'); el.previousElementSibling.classList.remove('collapsed'); el.previousElementSibling.setAttribute('aria-expanded', 'true'); }
+                el.addEventListener('shown.bs.collapse', () => { const s = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); s.add(id); localStorage.setItem(KEY, JSON.stringify([...s])); });
+                el.addEventListener('hidden.bs.collapse', () => { const s = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); s.delete(id); localStorage.setItem(KEY, JSON.stringify([...s])); });
+            });
+        })();
+        </script>
     </div>
 </div>
 
