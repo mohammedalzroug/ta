@@ -8,6 +8,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExchangeRateController;
 use App\Http\Controllers\ItemCategoryController;
 use App\Http\Controllers\ItemController;
+use App\Http\Controllers\ItemLedgerController;
 use App\Http\Controllers\ItemSearchController;
 use App\Http\Controllers\StockDocumentController;
 use App\Http\Controllers\StockReportController;
@@ -79,4 +80,5 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/stock-docs/new/{type}', [StockDocumentController::class, 'store'])->name('stock-docs.store');
     Route::get('/stock-docs/{doc}', [StockDocumentController::class, 'show'])->name('stock-docs.show')->middleware('can:inventory.view');
     Route::get('/reports/stock', StockReportController::class)->name('reports.stock')->middleware('can:reports.stock');
+    Route::get('/reports/item-ledger', ItemLedgerController::class)->name('reports.item-ledger')->middleware('can:reports.stock');
 });

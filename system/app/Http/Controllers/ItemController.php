@@ -6,7 +6,6 @@ use App\Models\AuditLog;
 use App\Models\Item;
 use App\Models\ItemCategory;
 use App\Models\StockBalance;
-use App\Models\StockMovement;
 use App\Models\Warehouse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -44,33 +43,33 @@ class ItemController extends Controller
             ->with('success', "تمت إضافة الصنف {$item->name}.");
     }
 
-    public function show(Request $request, Item $item)
+    public function show(Request $request, Item $item, \App\Services\Inventory\ItemLedgerService $ledger)
     {
         $warehouses = Warehouse::allowedFor(auth()->user())->with('branch')->get();
-        $whIds = $warehouses->pluck('id');
-        $whFilter = $request->query('warehouse_id');
+        $f = ItemLedgerController::filters($request, $warehouses);
 
         return view('inventory.items.show', [
             'item' => $item->load('category'),
-            'balances' => StockBalance::with('warehouse.branch')->where('item_id', $item->id)->whereIn('warehouse_id', $whIds)->get(),
+            'balances' => StockBalance::with('warehouse.branch')->where('item_id', $item->id)->whereIn('warehouse_id', $warehouses->pluck('id'))->get(),
             'warehouses' => $warehouses,
-            'movements' => StockMovement::with('warehouse')->where('item_id', $item->id)
-                ->whereIn('warehouse_id', $whFilter ? [$whFilter] : $whIds)
-                ->orderByDesc('id')->paginate(30)->withQueryString(),
-            'method' => \App\Models\FiscalYear::current()?->valuation_method ?? 'average',
+            'f' => $f,
+            'ledger' => $ledger->build($item, $f['warehouse_ids'], $f['from'], $f['to'], $f['method']),
+            'method' => $f['official'],
         ]);
     }
 
-    /** نافذة سريعة بحركة الصنف تُفتح من أي مستند أو فاتورة */
-    public function quick(Item $item)
+    /** نافذة سريعة بحركة الصنف تُفتح من أي مستند أو فاتورة: من بداية السنة المالية، آخر 20 حركة */
+    public function quick(Request $request, Item $item, \App\Services\Inventory\ItemLedgerService $ledger)
     {
-        $whIds = Warehouse::allowedFor(auth()->user())->pluck('id');
+        $warehouses = Warehouse::allowedFor(auth()->user())->get();
+        $f = ItemLedgerController::filters($request, $warehouses);
 
         return view('inventory.items.quick', [
             'item' => $item->load('category'),
-            'balances' => StockBalance::with('warehouse')->where('item_id', $item->id)->whereIn('warehouse_id', $whIds)->get(),
-            'movements' => StockMovement::with('warehouse')->where('item_id', $item->id)->whereIn('warehouse_id', $whIds)->orderByDesc('id')->limit(15)->get(),
-            'method' => \App\Models\FiscalYear::current()?->valuation_method ?? 'average',
+            'balances' => StockBalance::with('warehouse')->where('item_id', $item->id)->whereIn('warehouse_id', $warehouses->pluck('id'))->get(),
+            'ledger' => $ledger->build($item, $f['warehouse_ids'], $f['from'], $f['to'], $f['official'], 20),
+            'method' => $f['official'],
+            'multiWh' => $warehouses->count() > 1,
         ]);
     }
 

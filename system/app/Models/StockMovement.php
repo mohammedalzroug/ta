@@ -21,10 +21,10 @@ class StockMovement extends Model
 
     protected $fillable = [
         'item_id', 'warehouse_id', 'movement_date', 'type', 'qty', 'cost_avg', 'cost_fifo', 'qty_after',
-        'source_type', 'source_id', 'created_by',
+        'source_type', 'source_id', 'document_number', 'party_type', 'party_id', 'party_name', 'unit_price', 'created_by',
     ];
 
-    protected $casts = ['movement_date' => 'date', 'qty' => 'integer', 'qty_after' => 'integer', 'cost_avg' => 'decimal:3', 'cost_fifo' => 'decimal:3'];
+    protected $casts = ['movement_date' => 'date', 'qty' => 'integer', 'qty_after' => 'integer', 'cost_avg' => 'decimal:3', 'cost_fifo' => 'decimal:3', 'unit_price' => 'decimal:3'];
 
     public function item(): BelongsTo
     {
@@ -34,6 +34,15 @@ class StockMovement extends Model
     public function warehouse(): BelongsTo
     {
         return $this->belongsTo(Warehouse::class);
+    }
+
+    /** رابط المستند أو الفاتورة التي ولّدت الحركة */
+    public function sourceUrl(): ?string
+    {
+        return match ($this->source_type) {
+            'stock_document' => route('stock-docs.show', $this->source_id),
+            default => null,
+        };
     }
 
     public function typeLabel(): string

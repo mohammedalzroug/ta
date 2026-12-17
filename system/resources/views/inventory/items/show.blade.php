@@ -54,31 +54,10 @@
 </div>
 
 <div class="card">
-    <div class="card-header bg-white d-flex flex-wrap gap-2 justify-content-between align-items-center">
-        <b>كرت الصنف — الحركات</b>
-        <form class="d-flex gap-2"><select class="form-select form-select-sm" name="warehouse_id" onchange="this.form.submit()"><option value="">كل المستودعات</option>@foreach ($warehouses as $w)<option value="{{ $w->id }}" @selected(request('warehouse_id') == $w->id)>{{ $w->name }}</option>@endforeach</select></form>
+    <div class="card-header bg-white">
+        <div class="fw-bold mb-2"><i class="bi bi-journal-bookmark"></i> دفتر أستاذ الصنف</div>
+        @include('inventory._ledger-filters', ['action' => route('items.show', $item)])
     </div>
-    <div class="table-responsive">
-    <table class="table table-sm mb-0 align-middle">
-        <thead><tr><th>التاريخ</th><th>الحركة</th><th class="d-none d-md-table-cell">المستودع</th><th class="num">وارد</th><th class="num">صادر</th><th class="num">الرصيد</th>@if ($showCost)<th class="num">التكلفة</th>@endif<th></th></tr></thead>
-        <tbody>
-        @forelse ($movements as $m)
-            <tr>
-                <td class="num small">{{ $m->movement_date->format('Y-m-d') }}</td>
-                <td class="small">{{ $m->typeLabel() }}</td>
-                <td class="d-none d-md-table-cell small">{{ $m->warehouse->name }}</td>
-                <td class="num text-success">{{ $m->qty > 0 ? $m->qty : '' }}</td>
-                <td class="num text-danger">{{ $m->qty < 0 ? -$m->qty : '' }}</td>
-                <td class="num fw-semibold">{{ $m->qty_after }}</td>
-                @if ($showCost)<td class="num small">{{ amount(ltrim($method === 'fifo' ? $m->cost_fifo : $m->cost_avg, '-')) }}</td>@endif
-                <td>@if ($m->source_type === 'stock_document')<a href="{{ route('stock-docs.show', $m->source_id) }}" class="small"><i class="bi bi-file-text"></i></a>@endif</td>
-            </tr>
-        @empty
-            <tr><td colspan="8" class="text-center text-muted py-3">لا توجد حركات</td></tr>
-        @endforelse
-        </tbody>
-    </table>
-    </div>
+    @include('inventory.items._ledger', ['ledger' => $ledger, 'multiWh' => ! $f['warehouse_id'] && $warehouses->count() > 1])
 </div>
-<div class="mt-2">{{ $movements->links() }}</div>
 @endsection

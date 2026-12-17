@@ -33,7 +33,7 @@ class StockDocumentService
                     throw new AccountingException("تكلفة الصنف {$l['item']->name} لا يمكن أن تكون سالبة.");
                 }
                 $value = Money::toMinor(Money::multiply(Money::fromMinor($unit), $qty));
-                $this->inventory->receive($l['item'], $wh, $qty, $doc->doc_date->toDateString(), 'opening', 'stock_document', $doc->id, $value);
+                $this->inventory->receive($l['item'], $wh, $qty, $doc->doc_date->toDateString(), 'opening', 'stock_document', $doc->id, $value, null, $this->meta($doc));
                 $l['item']->update(['last_cost' => Money::fromMinor($unit)]);
                 $doc->lines()->create(['item_id' => $l['item']->id, 'qty' => $qty, 'unit_cost' => Money::fromMinor($unit), 'total_cost' => Money::fromMinor($value), 'imei' => $l['imei'] ?? null]);
                 $total += $value;
@@ -70,10 +70,10 @@ class StockDocumentService
                         ? Money::toMinor($l['unit_cost'])
                         : Money::toMinor($this->inventory->currentUnitCost($item, $wh));
                     $value = Money::toMinor(Money::multiply(Money::fromMinor($unit), $diff));
-                    $this->inventory->receive($item, $wh, $diff, $date, 'adjustment_in', 'stock_document', $doc->id, $value);
+                    $this->inventory->receive($item, $wh, $diff, $date, 'adjustment_in', 'stock_document', $doc->id, $value, null, $this->meta($doc));
                     $surplus += $value;
                 } elseif ($diff < 0) {
-                    $costs = $this->inventory->issue($item, $wh, -$diff, $date, 'adjustment_out', 'stock_document', $doc->id);
+                    $costs = $this->inventory->issue($item, $wh, -$diff, $date, 'adjustment_out', 'stock_document', $doc->id, $this->meta($doc));
                     $value = InventoryService::official($costs, $date);
                     $unit = (int) round($value / -$diff);
                     $shortage += $value;
@@ -120,8 +120,8 @@ class StockDocumentService
             $total = 0;
             foreach ($lines as $l) {
                 $qty = $this->positiveQty($l);
-                $costs = $this->inventory->issue($l['item'], $from, $qty, $date, 'transfer_out', 'stock_document', $doc->id);
-                $this->inventory->receive($l['item'], $to, $qty, $date, 'transfer_in', 'stock_document', $doc->id, $costs['avg'], $costs['chunks']);
+                $costs = $this->inventory->issue($l['item'], $from, $qty, $date, 'transfer_out', 'stock_document', $doc->id, $this->meta($doc, $to, 'إلى'));
+                $this->inventory->receive($l['item'], $to, $qty, $date, 'transfer_in', 'stock_document', $doc->id, $costs['avg'], $costs['chunks'], $this->meta($doc, $from, 'من'));
                 $value = InventoryService::official($costs, $date);
                 $doc->lines()->create(['item_id' => $l['item']->id, 'qty' => $qty, 'unit_cost' => Money::fromMinor((int) round($value / $qty)), 'total_cost' => Money::fromMinor($value), 'imei' => $l['imei'] ?? null]);
                 $total += $value;
@@ -181,6 +181,14 @@ class StockDocumentService
 
             return $doc->load('lines.item');
         });
+    }
+
+    /** بيانات الطرف والمستند لدفتر أستاذ الأصناف */
+    private function meta(StockDocument $doc, ?Warehouse $other = null, string $direction = ''): array
+    {
+        return ['document_number' => $doc->number] + ($other ? [
+            'party_type' => 'warehouse', 'party_id' => $other->id, 'party_name' => "{$direction} {$other->name}",
+        ] : ['party_name' => $doc->notes]);
     }
 
     private function resolveLines(array $raw): array

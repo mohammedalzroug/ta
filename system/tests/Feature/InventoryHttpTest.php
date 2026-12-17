@@ -125,8 +125,20 @@ class InventoryHttpTest extends TestCase
         $this->as('admin');
         $item = Item::where('code', 'P00003')->first();
         $this->get("/items/{$item->id}/quick")->assertOk()
-            ->assertSee($item->name)->assertSee('نقل — صادر')->assertSee('رصيد افتتاحي')->assertSee('كرت الصنف الكامل');
+            ->assertSee($item->name)->assertSee('نقل — صادر')->assertSee('رصيد افتتاحي')->assertSee('دفتر أستاذ الصنف الكامل');
         $this->get('/stock-docs/'.StockDocument::where('type', 'transfer')->value('id'))->assertSee('data-item-quick', false);
+    }
+
+    public function test_item_ledger_report_and_card(): void
+    {
+        $this->as('admin');
+        $item = Item::where('code', 'P00003')->first();
+        $this->get('/reports/item-ledger')->assertOk()->assertSee('اختر صنفاً');
+        $this->get('/reports/item-ledger?item_id='.$item->id)->assertOk()
+            ->assertSee('رصيد أول المدة')->assertSee('المجموع والرصيد الختامي')->assertSee('TR-', false)->assertSee('إلى ');
+        $this->get("/items/{$item->id}?from=".now()->addDay()->toDateString())->assertOk()->assertSee('لا توجد حركات في هذه الفترة');
+        $this->as('cashier1');
+        $this->get('/reports/item-ledger')->assertForbidden();
     }
 
     public function test_cashier_quick_view_hides_cost(): void

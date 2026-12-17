@@ -20,23 +20,6 @@
     @endforelse
     </tbody>
 </table>
-<div class="fw-semibold small mb-1">آخر الحركات</div>
-<div class="table-responsive">
-<table class="table table-sm small mb-0">
-    <thead><tr><th>التاريخ</th><th>الحركة</th><th class="num">كمية</th><th class="num">الرصيد</th><th></th></tr></thead>
-    <tbody>
-    @forelse ($movements as $m)
-        <tr>
-            <td class="num">{{ $m->movement_date->format('m-d') }}</td>
-            <td>{{ $m->typeLabel() }}<div class="text-muted">{{ $m->warehouse->name }}</div></td>
-            <td class="num {{ $m->qty > 0 ? 'text-success' : 'text-danger' }}">{{ $m->qty > 0 ? '+'.$m->qty : $m->qty }}</td>
-            <td class="num">{{ $m->qty_after }}</td>
-            <td>@if ($m->source_type === 'stock_document')<a href="{{ route('stock-docs.show', $m->source_id) }}" target="_blank"><i class="bi bi-box-arrow-up-left"></i></a>@endif</td>
-        </tr>
-    @empty
-        <tr><td colspan="5" class="text-muted">لا توجد حركات</td></tr>
-    @endforelse
-    </tbody>
-</table>
-</div>
-<a href="{{ route('items.show', $item) }}" class="btn btn-sm btn-outline-secondary w-100 mt-3" target="_blank"><i class="bi bi-card-list"></i> كرت الصنف الكامل</a>
+<div class="fw-semibold small mb-1">حركة الصنف من {{ $ledger['from'] }} @if ($ledger['truncated'])<span class="text-muted fw-normal">(آخر 20 حركة)</span>@endif</div>
+@include('inventory.items._ledger', ['ledger' => $ledger, 'compact' => true, 'multiWh' => $multiWh])
+<a href="{{ route('items.show', $item) }}" class="btn btn-sm btn-outline-secondary w-100 mt-3" target="_blank"><i class="bi bi-card-list"></i> دفتر أستاذ الصنف الكامل</a>

@@ -59,6 +59,7 @@
                     ['stock-docs.create', 'bi-box-arrow-in-down', 'أرصدة افتتاحية', 'stock.opening', 'stock-docs.create:opening', ['type' => 'opening']],
                     ['stock-docs.index', 'bi-files', 'مستندات المخزون', 'inventory.view', 'stock-docs.index|stock-docs.show'],
                     ['reports.stock', 'bi-clipboard-data', 'تقرير المخزون', 'reports.stock', 'reports.stock'],
+                    ['reports.item-ledger', 'bi-journal-bookmark', 'دفتر أستاذ الأصناف', 'reports.stock', 'reports.item-ledger'],
                 ]],
                 ['التقارير', [
                     ['reports.ledger', 'bi-book', 'دفتر الأستاذ', 'reports.ledger', 'reports.ledger'],

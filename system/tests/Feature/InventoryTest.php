@@ -214,4 +214,40 @@ class InventoryTest extends TestCase
             $this->assertSame(Money::fromMinor($stock), $this->glInventory($wh->branch_id), "branch {$wh->branch_id}");
         }
     }
+
+    public function test_item_ledger_starts_with_opening_balance_and_runs_in_order(): void
+    {
+        $svc = app(\App\Services\Inventory\ItemLedgerService::class);
+        $this->docs->postOpening(['doc_date' => now()->subDays(10)->toDateString(), 'warehouse_id' => $this->w1->id, 'lines' => [['item_id' => $this->phone->id, 'qty' => 10, 'unit_cost' => '100']]]);
+        $this->docs->postOpening(['doc_date' => now()->subDays(2)->toDateString(), 'warehouse_id' => $this->w1->id, 'lines' => [['item_id' => $this->phone->id, 'qty' => 10, 'unit_cost' => '130']]]);
+        $tr = $this->docs->postTransfer(['doc_date' => now()->toDateString(), 'warehouse_id' => $this->w1->id, 'to_warehouse_id' => $this->w2->id,
+            'lines' => [['item_id' => $this->phone->id, 'qty' => 4]]]);
+
+        // مستودع الفرع الأول فقط، من 5 أيام مضت: الرصيد الافتتاحي 10 × 100
+        $l = $svc->build($this->phone, [$this->w1->id], now()->subDays(5)->toDateString(), now()->toDateString());
+        $this->assertSame(10, $l['opening_qty']);
+        $this->assertSame('1000.000', $l['opening_value']);
+        $this->assertCount(2, $l['rows']);
+        $this->assertSame(10, $l['rows'][0]['in']);
+        $this->assertSame(20, $l['rows'][0]['balance_qty']);
+        $this->assertSame(4, $l['rows'][1]['out']);
+        $this->assertSame(16, $l['closing_qty']);
+        $this->assertSame('1840.000', $l['closing_value']); // 2300 - 4×115
+        $this->assertSame($tr->number, $l['rows'][1]['m']->document_number);
+        $this->assertStringContainsString($this->w2->name, $l['rows'][1]['m']->party_name);
+
+        // كل المستودعات: النقل وارد وصادر ويبقى الرصيد 20
+        $all = $svc->build($this->phone, [$this->w1->id, $this->w2->id], now()->subYear()->toDateString(), now()->toDateString());
+        $this->assertSame(0, $all['opening_qty']);
+        $this->assertSame(20, $all['closing_qty']);
+        $this->assertSame(24, $all['in_qty']);
+        $this->assertSame(4, $all['out_qty']);
+
+        // آخر حركتين فقط: ما قبلها يُطوى في رصيد سابق
+        $last = $svc->build($this->phone, [$this->w1->id, $this->w2->id], now()->subYear()->toDateString(), now()->toDateString(), 'average', 2);
+        $this->assertTrue($last['truncated']);
+        $this->assertSame(20, $last['opening_qty']);
+        $this->assertCount(2, $last['rows']);
+        $this->assertSame(20, $last['closing_qty']);
+    }
 }

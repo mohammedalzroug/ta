@@ -24,7 +24,7 @@ class InventoryService
      *
      * @return array{avg:int, fifo:int, chunks: list<array{0:int,1:int}>}
      */
-    public function issue(Item $item, Warehouse $wh, int $qty, string $date, string $type, string $sourceType, int $sourceId): array
+    public function issue(Item $item, Warehouse $wh, int $qty, string $date, string $type, string $sourceType, int $sourceId, array $meta = []): array
     {
         if ($qty <= 0) {
             throw new AccountingException("الكمية المصروفة للصنف {$item->name} يجب أن تكون أكبر من صفر.");
@@ -69,7 +69,7 @@ class InventoryService
             'item_id' => $item->id, 'warehouse_id' => $wh->id, 'movement_date' => $date, 'type' => $type,
             'qty' => -$qty, 'cost_avg' => Money::fromMinor(-$avg), 'cost_fifo' => Money::fromMinor(-$fifo),
             'qty_after' => $balance->qty, 'source_type' => $sourceType, 'source_id' => $sourceId, 'created_by' => auth()->id(),
-        ]);
+        ] + $this->meta($meta));
 
         return ['avg' => $avg, 'fifo' => $fifo, 'chunks' => $chunks];
     }
@@ -78,7 +78,7 @@ class InventoryService
      * إدخال كمية إلى المستودع.
      * $avgValue: القيمة الداخلة بطريقة المتوسط، $chunks: طبقات FIFO [كمية، قيمة] (افتراضياً طبقة واحدة بنفس القيمة)
      */
-    public function receive(Item $item, Warehouse $wh, int $qty, string $date, string $type, string $sourceType, int $sourceId, int $avgValue, ?array $chunks = null): StockMovement
+    public function receive(Item $item, Warehouse $wh, int $qty, string $date, string $type, string $sourceType, int $sourceId, int $avgValue, ?array $chunks = null, array $meta = []): StockMovement
     {
         if ($qty <= 0) {
             throw new AccountingException("الكمية الواردة للصنف {$item->name} يجب أن تكون أكبر من صفر.");
@@ -99,7 +99,7 @@ class InventoryService
             'item_id' => $item->id, 'warehouse_id' => $wh->id, 'movement_date' => $date, 'type' => $type,
             'qty' => $qty, 'cost_avg' => Money::fromMinor($avgValue), 'cost_fifo' => Money::fromMinor($fifo),
             'qty_after' => $balance->qty, 'source_type' => $sourceType, 'source_id' => $sourceId, 'created_by' => auth()->id(),
-        ]);
+        ] + $this->meta($meta));
         foreach ($chunks as [$q, $v]) {
             StockLayer::create([
                 'item_id' => $item->id, 'warehouse_id' => $wh->id, 'movement_id' => $movement->id,
@@ -135,6 +135,12 @@ class InventoryService
     public static function methodFor(string $date): string
     {
         return FiscalYear::forDate($date)?->valuation_method ?? 'average';
+    }
+
+    /** بيانات العرض: document_number, party_type, party_id, party_name, unit_price */
+    private function meta(array $meta): array
+    {
+        return array_intersect_key($meta, array_flip(['document_number', 'party_type', 'party_id', 'party_name', 'unit_price']));
     }
 
     private function lockBalance(Item $item, Warehouse $wh): StockBalance
