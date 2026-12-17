@@ -36,7 +36,10 @@ class ItemController extends Controller
     {
         $data = $this->validated($request);
         $data['image'] = $request->hasFile('image') ? $this->saveImage($request->file('image')) : null;
+        $extra = $data['extra_barcodes'];
+        unset($data['extra_barcodes']);
         $item = Item::create($data);
+        $this->syncBarcodes($item, $extra);
         AuditLog::record('item.create', "إضافة الصنف {$item->code} {$item->name}", $item);
 
         return redirect()->route($request->input('after') === 'new' ? 'items.create' : 'items.index')
@@ -94,7 +97,10 @@ class ItemController extends Controller
             $this->deleteImage($item->image);
             $data['image'] = null;
         }
+        $extra = $data['extra_barcodes'];
+        unset($data['extra_barcodes']);
         $item->update($data);
+        $this->syncBarcodes($item, $extra);
         AuditLog::record('item.update', "تعديل الصنف {$item->code} {$item->name}", $item);
 
         return redirect()->route('items.show', $item)->with('success', 'تم حفظ الصنف.');
@@ -125,15 +131,39 @@ class ItemController extends Controller
             'min_qty' => 'nullable|integer|min:0',
             'description' => 'nullable|string|max:255',
             'image' => 'nullable|image|max:4096',
+            'extra_barcodes' => 'nullable|string|max:2000',
         ]);
+        $data['barcode'] = trim((string) ($data['barcode'] ?? '')) ?: null;
+        // باركودات إضافية: سطر لكل باركود، لا تتكرر مع أي صنف آخر
+        $extra = collect(preg_split('/[\r\n,]+/', (string) ($data['extra_barcodes'] ?? '')))->map(fn ($b) => trim($b))->filter()
+            ->reject(fn ($b) => $b === $data['barcode'])->unique()->values();
+        $all = $extra->concat(array_filter([$data['barcode']]));
+        foreach ($extra as $b) {
+            if (mb_strlen($b) > 64) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['extra_barcodes' => "الباركود {$b} أطول من 64 حرفاً."]);
+            }
+        }
+        $taken = Item::whereIn('barcode', $all)->when($item, fn ($q) => $q->whereKeyNot($item->id))->pluck('barcode')
+            ->merge(\App\Models\ItemBarcode::whereIn('barcode', $all)->when($item, fn ($q) => $q->where('item_id', '!=', $item->id))->pluck('barcode'));
+        if ($taken->isNotEmpty()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['extra_barcodes' => 'الباركود مستخدم لصنف آخر: '.$taken->unique()->join('، ')]);
+        }
+        $data['extra_barcodes'] = $extra->all();
         unset($data['image']);
         $data['min_qty'] = (int) ($data['min_qty'] ?? 0);
-        $data['barcode'] = ($data['barcode'] ?? null) ?: null;
         foreach (['is_spare_part', 'track_imei', 'is_active'] as $flag) {
             $data[$flag] = $request->boolean($flag);
         }
 
         return $data;
+    }
+
+    private function syncBarcodes(Item $item, array $codes): void
+    {
+        $item->barcodes()->whereNotIn('barcode', $codes)->delete();
+        foreach ($codes as $code) {
+            $item->barcodes()->firstOrCreate(['barcode' => $code]);
+        }
     }
 
     /** حفظ الصورة في public/uploads/items مع تصغيرها لتكون خفيفة على الهاتف */

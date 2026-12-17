@@ -24,6 +24,8 @@ class SettingController extends Controller
             'company_phone' => 'nullable|string|max:50',
             'default_valuation_method' => ['required', Rule::in(array_keys(FiscalYear::METHODS))],
             'locked_until' => 'nullable|date',
+            'card_fee_rate' => 'nullable|numeric|min:0|max:20',
+            'price_round' => 'nullable|numeric|min:0|max:100',
         ]);
         foreach ($data as $key => $value) {
             Setting::put($key, $value ?? '');

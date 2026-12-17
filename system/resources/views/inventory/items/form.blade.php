@@ -21,6 +21,9 @@
         <div class="col-6 col-md-4"><label class="form-label">سعر البيع (د.ل)</label><input class="form-control num" name="sale_price" inputmode="decimal" value="{{ old('sale_price', $item->sale_price !== null ? amount($item->sale_price) : '') }}" required></div>
         <div class="col-6 col-md-4"><label class="form-label">سعر الجملة (د.ل)</label><input class="form-control num" name="wholesale_price" inputmode="decimal" value="{{ old('wholesale_price', $item->wholesale_price !== null ? amount($item->wholesale_price) : '') }}"></div>
         <div class="col-6 col-md-4"><label class="form-label">حد إعادة الطلب</label><input class="form-control num" name="min_qty" inputmode="numeric" value="{{ old('min_qty', $item->min_qty) }}"></div>
+        <div class="col-12 col-md-6"><label class="form-label">باركودات إضافية</label>
+            <textarea class="form-control num" name="extra_barcodes" rows="2" placeholder="باركود في كل سطر">{{ old('extra_barcodes', $item->exists ? $item->barcodes->pluck('barcode')->join("\n") : '') }}</textarea>
+            <div class="form-text">لنفس الصنف إذا وصل بباركود مختلف. البحث والبيع يتعرف على أي منها.</div></div>
         <div class="col-12"><label class="form-label">صورة الصنف</label>
             <div class="d-flex gap-3 align-items-center">
                 @if ($item->imageUrl())<img src="{{ $item->imageUrl() }}" width="64" height="64" class="rounded border object-fit-cover" alt="">@endif

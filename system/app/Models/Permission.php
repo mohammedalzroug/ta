@@ -38,6 +38,7 @@ class Permission extends Model
                 'stock.opening' => 'إدخال أرصدة افتتاحية للمخزون',
                 'stock.adjust' => 'تسوية المخزون (الجرد)',
                 'stock.transfer' => 'نقل بضاعة بين المستودعات',
+                'items.prices' => 'تحديث أسعار البيع بسعر الصرف',
                 'reports.stock' => 'تقرير المخزون وكرت الصنف',
             ],
             'المشتريات والموردون' => [
@@ -78,13 +79,19 @@ class Permission extends Model
                 'vouchers.payment' => 'سند صرف (مصروفات وغيرها)',
                 'vouchers.receipt' => 'سند قبض عام',
                 'vouchers.transfer' => 'تحويل بين الصناديق والمصارف',
+                'cards.settle' => 'تسوية مبيعات البطاقات وخصم العمولة',
+                'bank.reconcile' => 'مطابقة كشف المصرف',
                 'reports.expenses' => 'تقرير المصروفات',
             ],
             'المرتبات' => [
                 'payroll.advances' => 'صرف سلف الموظفين',
                 'payroll.manage' => 'إعداد وترحيل كشف المرتبات',
-                'payroll.pay' => 'صرف المرتبات',
+                'payroll.pay' => 'صرف المرتبات بسند دفع',
                 'reports.payroll' => 'تقارير المرتبات الشهرية والسنوية',
+            ],
+            'الأصول الثابتة' => [
+                'assets.manage' => 'تسجيل الأصول الثابتة وتصنيفاتها',
+                'assets.depreciate' => 'احتساب وترحيل الإهلاك',
             ],
             'الإقفال والتقارير المالية' => [
                 'fx.revalue' => 'إعادة تقييم أرصدة الدولار',

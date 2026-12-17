@@ -14,6 +14,7 @@
     ])->filter(fn ($t) => auth()->user()->can($t[2]));
 @endphp
 <x-page-header :title="$inv->kindLabel().' — '.$inv->number">
+    <a href="{{ route('labels.create', ['purchase' => $inv->id]) }}" class="btn btn-outline-secondary"><i class="bi bi-upc-scan"></i> ملصقات</a>
     @if ($inv->inTransit())
         @can('purchases.import')<a href="{{ route('purchases.receive', $inv) }}" class="btn btn-brand"><i class="bi bi-box-arrow-in-down"></i> استلام البضاعة</a>@endcan
         @can('purchases.cancel')<button class="btn btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#cancelbox"><i class="bi bi-x-circle"></i> إلغاء الفاتورة</button>@endcan

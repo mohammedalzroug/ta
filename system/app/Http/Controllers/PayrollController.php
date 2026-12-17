@@ -29,9 +29,12 @@ class PayrollController extends Controller
 
     public function show(Request $request, Payroll $payroll, TreasuryService $treasury)
     {
+        $payroll->load('lines.employee.branch', 'lines.employee.payableAccount', 'journalEntry', 'payEntry', 'payAccount');
+
         return view('finance.payroll.show', [
-            'p' => $payroll->load('lines.employee.branch', 'journalEntry', 'payEntry', 'payAccount'),
-            'accounts' => $treasury->moneyAccounts($request->user(), 'LYD'),
+            'p' => $payroll,
+            // المستحق الحالي لكل موظف (يبقى في حسابه حتى يُصرف بسند صرف مرتب)
+            'due' => $payroll->lines->mapWithKeys(fn ($l) => [$l->id => \App\Support\Money::fromMinor($treasury->balance($l->employee->payableAccount)['base'])]),
         ]);
     }
 
@@ -48,14 +51,6 @@ class PayrollController extends Controller
         $service->post($payroll, $request->user());
 
         return back()->with('success', 'تم ترحيل الكشف: المرتبات مستحقة للموظفين.');
-    }
-
-    public function pay(Request $request, Payroll $payroll, PayrollService $service)
-    {
-        $data = $request->validate(['account_id' => 'required|integer', 'pay_date' => 'required|date']);
-        $service->pay($payroll, (int) $data['account_id'], $data['pay_date'], $request->user());
-
-        return back()->with('success', 'تم صرف المرتبات.');
     }
 
     public function destroy(Payroll $payroll, PayrollService $service)

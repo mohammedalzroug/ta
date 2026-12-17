@@ -19,7 +19,7 @@
         <tr onclick="location='{{ route('vouchers.show', $v) }}'" style="cursor:pointer">
             <td><a href="{{ route('vouchers.show', $v) }}" class="num">{{ $v->number }}</a> <span class="badge text-bg-light border">{{ $v->typeLabel() }}</span>@if ($v->party)<div class="small text-muted">{{ $v->party }}</div>@endif</td>
             <td class="num small">{{ $v->voucher_date->format('Y-m-d') }}</td>
-            <td>{{ $v->type === 'advance' ? $v->employee?->name : $v->counterAccount->name }}@if ($v->notes)<div class="small text-muted">{{ \Illuminate\Support\Str::limit($v->notes, 50) }}</div>@endif</td>
+            <td>{{ in_array($v->type, ['advance', 'salary'], true) ? $v->employee?->name : $v->counterAccount->name }}@if ($v->notes)<div class="small text-muted">{{ \Illuminate\Support\Str::limit($v->notes, 50) }}</div>@endif</td>
             <td class="d-none d-md-table-cell small">{{ $v->moneyAccount->name }}</td>
             <td class="num fw-semibold {{ $v->type === 'receipt' ? 'text-success' : '' }}">{{ money($v->amount, $v->currency_code) }}</td>
         </tr>

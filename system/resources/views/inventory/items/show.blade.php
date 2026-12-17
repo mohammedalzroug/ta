@@ -3,6 +3,7 @@
 @section('content')
 @php $showCost = auth()->user()->can('inventory.costs'); $col = $method === 'fifo' ? 'fifo_value' : 'avg_value'; @endphp
 <x-page-header :title="$item->name">
+    <a href="{{ route('labels.create', ['item' => $item->id]) }}" class="btn btn-outline-secondary"><i class="bi bi-upc-scan"></i> ملصق</a>
     @can('items.manage')<a href="{{ route('items.edit', $item) }}" class="btn btn-outline-secondary"><i class="bi bi-pencil"></i> تعديل</a>@endcan
 </x-page-header>
 <div class="row g-3 mb-3">
@@ -13,7 +14,7 @@
                 <div class="small">
                     <div><span class="text-muted">الكود:</span> <b class="num">{{ $item->code }}</b></div>
                     <div><span class="text-muted">القسم:</span> {{ $item->category->name }}</div>
-                    @if ($item->barcode)<div><span class="text-muted">الباركود:</span> <span class="num">{{ $item->barcode }}</span></div>@endif
+                    @if ($item->allBarcodes())<div><span class="text-muted">الباركود:</span> <span class="num">{{ implode(' · ', $item->allBarcodes()) }}</span></div>@endif
                     <div><span class="text-muted">سعر البيع:</span> <b class="num">{{ money($item->sale_price) }}</b></div>
                     @if ($item->wholesale_price)<div><span class="text-muted">سعر الجملة:</span> <span class="num">{{ money($item->wholesale_price) }}</span></div>@endif
                     @if ($showCost && $item->last_cost)<div><span class="text-muted">آخر تكلفة:</span> <span class="num">{{ money($item->last_cost) }}</span></div>@endif

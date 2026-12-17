@@ -41,6 +41,7 @@ class BaseSeeder extends Seeder
                 'sales.services', 'shifts.close', 'shifts.manage', 'employees.view', 'employees.manage', 'reports.staff',
                 'vouchers.view', 'vouchers.payment', 'vouchers.receipt', 'vouchers.transfer', 'reports.expenses',
                 'payroll.advances', 'payroll.manage', 'payroll.pay', 'reports.payroll', 'fx.revalue', 'reports.financial', 'reports.analytics',
+                'items.prices', 'cards.settle', 'bank.reconcile', 'assets.manage', 'assets.depreciate',
             ]],
             'purchaser' => ['مسؤول مشتريات', [
                 'inventory.view', 'inventory.costs', 'reports.stock', 'items.manage',
@@ -66,6 +67,8 @@ class BaseSeeder extends Seeder
             'company_name' => 'محل الهواتف',
             'company_phone' => '',
             'default_valuation_method' => 'average',
+            'card_fee_rate' => '1',
+            'price_round' => '5',
             'locked_until' => '',
         ] as $key => $value) {
             if (Setting::get($key) === null) {
@@ -84,5 +87,6 @@ class BaseSeeder extends Seeder
         }
 
         $this->call(ChartOfAccountsSeeder::class);
+        app(\App\Services\Finance\FixedAssetService::class)->seedDefaults();
     }
 }

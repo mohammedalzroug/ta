@@ -77,7 +77,22 @@ class SalesController extends Controller
     public function store(Request $request, string $kind, SalesService $service)
     {
         $this->authorizeKind($kind);
-        $data = $request->validate([
+        $data = $request->validate(self::rules());
+        $data['services'] = array_values(array_filter($data['services'] ?? [], fn ($sv) => ($sv['amount'] ?? '') !== '' || ($sv['description'] ?? '') !== ''));
+        abort_if($data['services'] && ! $request->user()->can('sales.services'), 403);
+        $inv = $service->post($kind, $data, $request->user());
+
+        if ($kind === 'pos') {
+            return redirect()->route('sales.create', 'pos')->with('success', "تم ترحيل الفاتورة {$inv->number} — ".money($inv->total))->with('last_invoice', $inv->id);
+        }
+
+        return redirect()->route('sales.show', $inv)->with('success', "تم ترحيل فاتورة الجملة {$inv->number}.");
+    }
+
+    /** قواعد التحقق لفاتورة البيع (تُستخدم أيضاً في مزامنة البيع دون إنترنت) */
+    public static function rules(): array
+    {
+        return [
             'invoice_date' => 'required|date',
             'warehouse_id' => 'required|integer',
             'customer_id' => 'nullable|integer',
@@ -103,16 +118,8 @@ class SalesController extends Controller
             'payments.*.amount' => 'nullable|string|max:30',
             'payments.*.account_id' => 'nullable|integer',
             'payments.*.reference' => 'nullable|string|max:60',
-        ]);
-        $data['services'] = array_values(array_filter($data['services'] ?? [], fn ($sv) => ($sv['amount'] ?? '') !== '' || ($sv['description'] ?? '') !== ''));
-        abort_if($data['services'] && ! $request->user()->can('sales.services'), 403);
-        $inv = $service->post($kind, $data, $request->user());
-
-        if ($kind === 'pos') {
-            return redirect()->route('sales.create', 'pos')->with('success', "تم ترحيل الفاتورة {$inv->number} — ".money($inv->total))->with('last_invoice', $inv->id);
-        }
-
-        return redirect()->route('sales.show', $inv)->with('success', "تم ترحيل فاتورة الجملة {$inv->number}.");
+            'client_uuid' => 'nullable|string|max:40',
+        ];
     }
 
     public function show(Request $request, SalesInvoice $sale)
@@ -127,7 +134,7 @@ class SalesController extends Controller
     {
         $this->authorizeView($sale);
 
-        return view('sales.invoices.receipt', ['inv' => $sale->load(['lines.item', 'payments', 'customer', 'branch', 'seller', 'services']),
+        return view('sales.invoices.receipt', ['printer' => \App\Models\Printer::for('receipt', $sale->branch_id), 'inv' => $sale->load(['lines.item', 'payments', 'customer', 'branch', 'seller', 'services']),
             'company' => Setting::get('company_name', 'محل الهواتف'), 'phone' => Setting::get('company_phone')]);
     }
 

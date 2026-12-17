@@ -77,12 +77,21 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');
         Route::post('/settings/years', [SettingController::class, 'storeYear'])->name('settings.years.store');
         Route::put('/settings/years/{year}', [SettingController::class, 'updateYear'])->name('settings.years.update');
+        Route::get('/settings/printers', [\App\Http\Controllers\PrinterController::class, 'index'])->name('printers.index');
+        Route::post('/settings/printers', [\App\Http\Controllers\PrinterController::class, 'store'])->name('printers.store');
+        Route::get('/settings/printers/{printer}', [\App\Http\Controllers\PrinterController::class, 'edit'])->name('printers.edit');
+        Route::put('/settings/printers/{printer}', [\App\Http\Controllers\PrinterController::class, 'update'])->name('printers.update');
+        Route::delete('/settings/printers/{printer}', [\App\Http\Controllers\PrinterController::class, 'destroy'])->name('printers.destroy');
     });
 
     Route::get('/audit', [AuditLogController::class, 'index'])->name('audit.index')->middleware('can:audit.view');
 
     // المخزون
     Route::get('/items/search', ItemSearchController::class)->name('items.search');
+    Route::get('/prices', [\App\Http\Controllers\PriceUpdateController::class, 'index'])->name('prices.index')->middleware('can:items.prices');
+    Route::post('/prices', [\App\Http\Controllers\PriceUpdateController::class, 'apply'])->name('prices.apply')->middleware('can:items.prices');
+    Route::get('/labels', [\App\Http\Controllers\LabelController::class, 'create'])->name('labels.create')->middleware('can:inventory.view');
+    Route::post('/labels/print', [\App\Http\Controllers\LabelController::class, 'print'])->name('labels.print')->middleware('can:inventory.view');
     Route::get('/items', [ItemController::class, 'index'])->name('items.index')->middleware('can:inventory.view');
     Route::resource('items', ItemController::class)->except(['index', 'show'])->middleware('can:items.manage');
     Route::get('/items/{item}', [ItemController::class, 'show'])->name('items.show')->middleware('can:inventory.view');
@@ -142,6 +151,13 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::get('/sales', [SalesController::class, 'index'])->name('sales.index');
     Route::get('/sales/new/{kind}', [SalesController::class, 'create'])->name('sales.create');
+    Route::get('/sales/offline-data', [\App\Http\Controllers\OfflineSalesController::class, 'data'])->name('offline.data');
+    Route::post('/sales/sync', [\App\Http\Controllers\OfflineSalesController::class, 'sync'])->name('offline.sync');
+    Route::middleware('can:shifts.manage')->group(function () {
+        Route::get('/offline-sales', [\App\Http\Controllers\OfflineSalesController::class, 'index'])->name('offline.index');
+        Route::post('/offline-sales/{failure}/retry', [\App\Http\Controllers\OfflineSalesController::class, 'retry'])->name('offline.retry');
+        Route::post('/offline-sales/{failure}/dismiss', [\App\Http\Controllers\OfflineSalesController::class, 'dismiss'])->name('offline.dismiss');
+    });
     Route::post('/sales/new/{kind}', [SalesController::class, 'store'])->name('sales.store');
     Route::get('/sales/{sale}', [SalesController::class, 'show'])->name('sales.show');
     Route::get('/sales/{sale}/receipt', [SalesController::class, 'receipt'])->name('sales.receipt');
@@ -216,10 +232,31 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/payroll', [PayrollController::class, 'store'])->name('payroll.store');
         Route::get('/payroll/{payroll}', [PayrollController::class, 'show'])->name('payroll.show');
         Route::put('/payroll/{payroll}', [PayrollController::class, 'update'])->name('payroll.update');
-        Route::post('/payroll/{payroll}/post', [PayrollController::class, 'post'])->name('payroll.post');
+        Route::middleware('can:assets.manage')->group(function () {
+        Route::get('/assets', [\App\Http\Controllers\FixedAssetController::class, 'index'])->name('assets.index');
+        Route::get('/assets/new', [\App\Http\Controllers\FixedAssetController::class, 'create'])->name('assets.create');
+        Route::post('/assets', [\App\Http\Controllers\FixedAssetController::class, 'store'])->name('assets.store');
+        Route::get('/asset-categories', [\App\Http\Controllers\FixedAssetController::class, 'categories'])->name('asset-categories.index');
+        Route::post('/asset-categories', [\App\Http\Controllers\FixedAssetController::class, 'storeCategory'])->name('asset-categories.store');
+        Route::put('/asset-categories/{category}', [\App\Http\Controllers\FixedAssetController::class, 'updateCategory'])->name('asset-categories.update');
+    });
+    Route::middleware('can:assets.depreciate')->group(function () {
+        Route::get('/depreciation', [\App\Http\Controllers\FixedAssetController::class, 'depreciation'])->name('depreciation.index');
+        Route::post('/depreciation', [\App\Http\Controllers\FixedAssetController::class, 'runDepreciation'])->name('depreciation.run');
+        Route::delete('/depreciation/{run}', [\App\Http\Controllers\FixedAssetController::class, 'cancelRun'])->name('depreciation.cancel');
+    });
+    Route::middleware('can:bank.reconcile')->group(function () {
+        Route::get('/bank-recs', [\App\Http\Controllers\BankReconciliationController::class, 'index'])->name('bank-recs.index');
+        Route::post('/bank-recs', [\App\Http\Controllers\BankReconciliationController::class, 'store'])->name('bank-recs.store');
+        Route::get('/bank-recs/{rec}', [\App\Http\Controllers\BankReconciliationController::class, 'show'])->name('bank-recs.show');
+        Route::put('/bank-recs/{rec}', [\App\Http\Controllers\BankReconciliationController::class, 'update'])->name('bank-recs.update');
+        Route::delete('/bank-recs/{rec}', [\App\Http\Controllers\BankReconciliationController::class, 'destroy'])->name('bank-recs.destroy');
+    });
+    Route::get('/card-settlements', [\App\Http\Controllers\CardSettlementController::class, 'index'])->name('card-settlements.index')->middleware('can:cards.settle');
+    Route::post('/card-settlements', [\App\Http\Controllers\CardSettlementController::class, 'store'])->name('card-settlements.store')->middleware('can:cards.settle');
+    Route::post('/payroll/{payroll}/post', [PayrollController::class, 'post'])->name('payroll.post');
         Route::delete('/payroll/{payroll}', [PayrollController::class, 'destroy'])->name('payroll.destroy');
     });
-    Route::post('/payroll/{payroll}/pay', [PayrollController::class, 'pay'])->name('payroll.pay')->middleware('can:payroll.pay');
 
     Route::get('/closing', [ClosingController::class, 'index'])->name('closing.index');
     Route::post('/closing/revalue', [ClosingController::class, 'revalue'])->name('closing.revalue')->middleware('can:fx.revalue');

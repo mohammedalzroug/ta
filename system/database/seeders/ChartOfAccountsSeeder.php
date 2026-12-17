@@ -31,6 +31,7 @@ class ChartOfAccountsSeeder extends Seeder
                     ['1109', 'بضاعة في الطريق', 'goods_in_transit', false, ['allow_manual' => false]],
                     ['1110', 'سلف الموظفين', 'employee_advances', true],
                     ['1111', 'عجز نقدي على الموظفين', 'employee_shortages', true],
+                    ['1112', 'شركة خدمات الدفع (صافي البطاقات)', 'card_processor', false],
                 ]],
                 ['12', 'الأصول الثابتة', 'fixed_assets', true, [], [
                     ['1201', 'الأثاث والديكور', 'fa_furniture', false],

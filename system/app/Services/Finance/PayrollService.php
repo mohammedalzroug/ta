@@ -161,38 +161,6 @@ class PayrollService
         });
     }
 
-    public function pay(Payroll $payroll, int $accountId, string $date, User $user): Payroll
-    {
-        if ($payroll->status !== 'posted') {
-            throw new AccountingException('يُصرف الكشف بعد ترحيله، ومرة واحدة.');
-        }
-        $date = Carbon::parse($date)->toDateString();
-        $this->journal->assertDateIsOpen($date);
-        $account = $this->treasury->assertMoneyAccount($accountId, $user, 'LYD');
-        $lines = [];
-        $total = 0;
-        foreach ($payroll->lines()->with('employee')->get() as $l) {
-            $net = Money::toMinor($l->net);
-            if ($net > 0) {
-                $total += $net;
-                $lines[] = ['account_id' => $l->employee->payable_account_id, 'debit' => $l->net, 'memo' => "صرف مرتب {$payroll->month} — {$l->employee->name}"];
-            }
-        }
-        if (! $total) {
-            throw new AccountingException('لا يوجد صافٍ للصرف.');
-        }
-        $lines[] = ['account' => $account, 'credit' => Money::fromMinor($total)];
-
-        return DB::transaction(function () use ($payroll, $lines, $date, $account, $user) {
-            $entry = $this->journal->post(['entry_date' => $date, 'description' => "صرف مرتبات شهر {$payroll->month} — {$payroll->number}",
-                'reference' => $payroll->number, 'branch_id' => $account->branch_id, 'source_type' => 'payroll_pay', 'source_id' => $payroll->id, 'lines' => $lines]);
-            $payroll->update(['status' => 'paid', 'pay_account_id' => $account->id, 'pay_entry_id' => $entry->id, 'paid_at' => now()]);
-            AuditLog::record('payroll.pay', "صرف مرتبات {$payroll->month}", $payroll, ['net' => $payroll->net]);
-
-            return $payroll;
-        });
-    }
-
     public function delete(Payroll $payroll): void
     {
         $this->assertDraft($payroll);

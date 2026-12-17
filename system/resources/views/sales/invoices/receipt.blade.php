@@ -4,8 +4,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>إيصال {{ $inv->number }}</title>
 <style>
-    @page { size: 80mm auto; margin: 0; }
-    body { font-family: Tahoma, Arial, sans-serif; width: 72mm; margin: 0 auto; padding: 3mm 0; font-size: 12px; color: #000; }
+    @php $pw = $printer?->paperWidth() ?? 80; @endphp
+    @page { size: {{ $pw }}mm auto; margin: 0; }
+    body { font-family: Tahoma, Arial, sans-serif; width: {{ $pw - 8 }}mm; margin: 0 auto; padding: 3mm 0; font-size: 12px; color: #000; }
     h1 { font-size: 16px; text-align: center; margin: 0 0 2px; }
     .c { text-align: center; } .num { direction: ltr; unicode-bidi: embed; font-variant-numeric: tabular-nums; }
     hr { border: 0; border-top: 1px dashed #000; margin: 5px 0; }

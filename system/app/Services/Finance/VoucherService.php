@@ -22,6 +22,8 @@ use Illuminate\Support\Facades\DB;
  *  قبض:   مدين الصندوق / دائن الحساب المقابل (إيراد أو غيره).
  *  تحويل: مدين الصندوق المحوَّل إليه / دائن المحوَّل منه (نفس العملة؛ الدولار بمتوسط تكلفته).
  *  سلفة:  مدين سلف الموظف / دائن الصندوق.
+ *  مرتب:  مدين حساب المرتب المستحق للموظف / دائن الصندوق (بحد رصيده المستحق).
+ *  تحويل من شركة خدمات الدفع إلى المصرف: صافي البطاقات بعد العمولة عند إيداعه في المصرف.
  * الصرف من الدولار بمتوسط تكلفته في الخزنة؛ القبض بالدولار بسعر يوم القبض.
  */
 class VoucherService
@@ -43,7 +45,9 @@ class VoucherService
         }
         $date = Carbon::parse($data['voucher_date'] ?? now())->toDateString();
         $year = $this->journal->assertDateIsOpen($date);
-        $money = $this->moneyAccount($data['money_account_id'] ?? null, $user);
+        $processor = Account::bySystemKey('card_processor');
+        $fromProcessor = $type === 'transfer' && $processor && (int) ($data['money_account_id'] ?? 0) === $processor->id;
+        $money = $fromProcessor ? $processor : $this->moneyAccount($data['money_account_id'] ?? null, $user);
         $usd = $money->isForeign();
         $amount = Money::toMinor($data['amount'] ?? 0);
         if ($amount <= 0) {
@@ -54,6 +58,7 @@ class VoucherService
         $counter = match ($type) {
             'transfer' => $this->moneyAccount($data['counter_account_id'] ?? null, $user),
             'advance' => ($employee = Employee::active()->find($data['employee_id'] ?? 0) ?? throw new AccountingException('اختر الموظف.'))->advanceAccount,
+            'salary' => ($employee = Employee::find($data['employee_id'] ?? 0) ?? throw new AccountingException('اختر الموظف.'))->payableAccount,
             default => $this->counterAccount($data['counter_account_id'] ?? null),
         };
         if ($counter->id === $money->id) {
@@ -62,14 +67,29 @@ class VoucherService
         if ($type === 'transfer' && $counter->isForeign() !== $usd) {
             throw new AccountingException('التحويل بين حسابين بنفس العملة فقط. لشراء الدولار استخدم شاشة خزنة الدولار.');
         }
-        if ($type === 'advance' && $usd) {
-            throw new AccountingException('السلفة تُصرف بالدينار.');
+        if (in_array($type, ['advance', 'salary'], true) && $usd) {
+            throw new AccountingException('السلف والمرتبات تُصرف بالدينار.');
+        }
+        if ($type === 'salary') {
+            $due = $this->treasury->balance($counter)['base'];
+            if ($amount > $due) {
+                throw new AccountingException(sprintf('المرتب المستحق لـ %s هو %s د.ل فقط.', $employee->name, number_format(max(0, $due) / 1000, 3)));
+            }
+        }
+        if ($fromProcessor) {
+            if ($counter->id === $processor->id || $usd) {
+                throw new AccountingException('حوّل صافي البطاقات إلى حساب المصرف.');
+            }
+            $avail = $this->treasury->balance($processor)['base'];
+            if ($amount > $avail) {
+                throw new AccountingException(sprintf('رصيد %s هو %s د.ل فقط (الصافي المؤكد من تسويات البطاقات).', $processor->name, number_format(max(0, $avail) / 1000, 3)));
+            }
         }
 
         // القيمة بالدينار
         $rate = '1';
         $base = $amount;
-        $out = in_array($type, ['payment', 'transfer', 'advance'], true);
+        $out = in_array($type, ['payment', 'transfer', 'advance', 'salary'], true);
         if ($usd) {
             if ($out) {
                 $base = $this->treasury->safeOutBase($money, $amount);

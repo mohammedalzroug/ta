@@ -297,6 +297,8 @@ class PurchaseService
             $update = ['last_cost' => Money::fromMinor($unitCost)];
             if ($attrs['sale_price'] !== null) {
                 $update['sale_price'] = $attrs['sale_price'];
+                // سعر الدولار الذي بُني عليه سعر البيع (لتحديث الأسعار عند تغير سعر الصرف)
+                $update['price_rate'] = $inv->kind === 'import' ? $inv->fx_rate : (\App\Models\ExchangeRate::rateFor('USD', $date) ?: null);
             }
             $l['item']->update($update);
         }

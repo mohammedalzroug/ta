@@ -43,6 +43,11 @@ class SalesService
         if (! isset(SalesInvoice::KINDS[$kind])) {
             throw new AccountingException('نوع فاتورة غير معروف.');
         }
+        // معرّف الفاتورة من الجهاز: إعادة الإرسال (ضغطتان أو مزامنة بعد انقطاع) لا تُنشئ فاتورة ثانية
+        $uuid = trim((string) ($data['client_uuid'] ?? '')) ?: null;
+        if ($uuid && ($existing = SalesInvoice::where('client_uuid', $uuid)->first())) {
+            return $existing;
+        }
         $date = Carbon::parse($data['invoice_date'] ?? now())->toDateString();
         $year = $this->journal->assertDateIsOpen($date);
         $wh = Warehouse::allowedFor($user)->find($data['warehouse_id'] ?? null) ?? throw new AccountingException('اختر مستودعاً ضمن صلاحياتك.');
@@ -199,7 +204,7 @@ class SalesService
         }
         unset($p);
 
-        return DB::transaction(function () use ($kind, $data, $date, $year, $wh, $currency, $usd, $rate, $customer, $lines, $services, $subtotal, $discount, $total, $totalBase, $discountBase, $payments, $credit, $user) {
+        return DB::transaction(function () use ($kind, $data, $date, $year, $wh, $currency, $usd, $rate, $customer, $lines, $services, $subtotal, $discount, $total, $totalBase, $discountBase, $payments, $credit, $user, $uuid) {
             $shift = $this->shifts->ensureOpen($user, $wh->branch_id);
             $due = $credit > 0 ? (($data['due_date'] ?? null) ?: Carbon::parse($date)->addDays($customer->payment_days)->toDateString()) : null;
             $inv = SalesInvoice::create([
@@ -211,6 +216,7 @@ class SalesService
                 'subtotal' => Money::fromMinor($subtotal), 'discount' => Money::fromMinor($discount), 'total' => Money::fromMinor($total),
                 'total_base' => Money::fromMinor($totalBase), 'credit_amount' => Money::fromMinor($credit),
                 'seller_id' => $user->id, 'notes' => $data['notes'] ?? null, 'created_by' => $user->id, 'shift_id' => $shift->id,
+                'client_uuid' => $uuid,
             ]);
             foreach ($services as $sv) {
                 $inv->services()->create(['service_type' => $sv['type'], 'description' => $sv['description'], 'amount' => Money::fromMinor($sv['total']),

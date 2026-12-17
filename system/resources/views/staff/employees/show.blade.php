@@ -4,6 +4,7 @@
 <x-page-header :title="$e->name">
     @can('employees.manage')<a href="{{ route('employees.edit', $e) }}" class="btn btn-outline-secondary"><i class="bi bi-pencil"></i> تعديل</a>@endcan
     @can('payroll.advances')@if (Route::has('vouchers.create'))<a href="{{ route('vouchers.create', ['type' => 'advance', 'employee_id' => $e->id]) }}" class="btn btn-outline-secondary"><i class="bi bi-cash"></i> سلفة</a>@endif @endcan
+    @can('payroll.pay')@if ((float) $balances['payable'] > 0)<a href="{{ route('vouchers.create', ['type' => 'salary', 'employee_id' => $e->id]) }}" class="btn btn-brand"><i class="bi bi-wallet"></i> صرف المرتب</a>@endif @endcan
 </x-page-header>
 <div class="row g-3 mb-3">
     @foreach ([['المستحق له', $balances['payable'], $e->payableAccount, 'bi-wallet2', 'green'], ['السلف', $balances['advances'], $e->advanceAccount, 'bi-cash', 'orange'], ['عجز الخزينة', $balances['shortages'], $e->shortageAccount, 'bi-exclamation-triangle', 'red'], ['دينه كعميل', $balances['customer'], $e->customer?->account, 'bi-person', 'blue']] as [$label, $val, $acc, $ic, $color])

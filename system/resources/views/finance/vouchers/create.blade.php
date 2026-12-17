@@ -16,13 +16,19 @@
         <div class="col-6"><label class="form-label">المبلغ (<span id="curlbl">د.ل</span>)</label><input class="form-control num" name="amount" value="{{ old('amount') }}" inputmode="decimal" required></div>
         <div class="col-12"><label class="form-label">{{ $type === 'transfer' ? 'من' : ($out ? 'يُصرف من' : 'يُستلم في') }}</label>
             <select class="form-select" name="money_account_id" id="money" required>
+                @if ($processor ?? null)<option value="{{ $processor->id }}" data-cur="LYD" data-processor="1" @selected(old('money_account_id', request('from')) == $processor->id)>{{ $processor->name }}</option>@endif
                 @foreach ($money as $a)<option value="{{ $a->id }}" data-cur="{{ $a->isForeign() ? 'USD' : 'LYD' }}" @selected(old('money_account_id') == $a->id)>{{ $a->name }}{{ $a->isForeign() ? ' ($)' : '' }}</option>@endforeach
             </select></div>
         @if ($type === 'transfer')
             <div class="col-12"><label class="form-label">إلى</label>
                 <select class="form-select" name="counter_account_id" id="to" required>
                     @foreach ($money as $a)<option value="{{ $a->id }}" data-cur="{{ $a->isForeign() ? 'USD' : 'LYD' }}" @selected(old('counter_account_id') == $a->id)>{{ $a->name }}{{ $a->isForeign() ? ' ($)' : '' }}</option>@endforeach
-                </select><div class="form-text">بين حسابين بنفس العملة. الإيداع في المصرف أو السحب منه يكون بالتحويل.</div></div>
+                </select><div class="form-text">بين حسابين بنفس العملة. الإيداع في المصرف أو السحب منه يكون بالتحويل. عند إيداع شركة خدمات الدفع لصافي البطاقات في المصرف: من «{{ $processor?->name }}» إلى المصرف.</div></div>
+        @elseif ($type === 'salary')
+            <div class="col-12"><label class="form-label">الموظف</label>
+                <select class="form-select" name="employee_id" id="emp" required><option value="">— اختر —</option>
+                    @foreach ($employees as $e)<option value="{{ $e->id }}" data-due="{{ $e->due }}" @selected(old('employee_id', request('employee_id')) == $e->id)>{{ $e->name }} — المستحق {{ amount($e->due) }}</option>@endforeach
+                </select><div class="form-text">يُخصم من حساب «مستحقات الموظف» الذي تُرحّل إليه صافي المرتبات من كشف المرتبات. يمكن صرف جزء منه.</div></div>
         @elseif ($type === 'advance')
             <div class="col-12"><label class="form-label">الموظف</label>
                 <select class="form-select" name="employee_id" required><option value="">— اختر —</option>
@@ -49,7 +55,8 @@
 @push('scripts')
 <script>
 (() => {
-    const money = document.getElementById('money'), to = document.getElementById('to');
+    const money = document.getElementById('money'), to = document.getElementById('to'), emp = document.getElementById('emp'), amt = document.querySelector('[name=amount]');
+    if (emp) { const fill = () => { const d = emp.selectedOptions[0]?.dataset.due; if (d && !amt.dataset.touched) amt.value = (+d).toFixed(3); }; emp.addEventListener('change', fill); amt.addEventListener('input', () => amt.dataset.touched = 1); if (!amt.value) fill(); }
     const sync = () => {
         const cur = money.selectedOptions[0]?.dataset.cur || 'LYD';
         document.getElementById('curlbl').textContent = cur === 'USD' ? 'دولار' : 'د.ل';

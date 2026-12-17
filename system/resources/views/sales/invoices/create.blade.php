@@ -16,6 +16,7 @@
     @if ($recent !== null)<button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="offcanvas" data-bs-target="#recentBox" title="فواتيري اليوم"><i class="bi bi-clock-history"></i><span class="d-none d-lg-inline"> فواتيري اليوم</span></button>@endif
     @can('sales.return')<a href="{{ route('sales-returns.create') }}" class="btn btn-outline-secondary btn-sm" title="مرتجع"><i class="bi bi-arrow-return-right"></i><span class="d-none d-lg-inline"> مرتجع</span></a>@endcan
     @if ($canServices)<button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#svcModal" title="إضافة خدمة"><i class="bi bi-tools"></i><span class="d-none d-lg-inline"> خدمة</span></button>@endif
+    @if ($pos)<button type="button" class="btn btn-sm btn-outline-success d-none" id="net-pill" title="حالة الاتصال والمزامنة"><i class="bi bi-wifi"></i> <span id="net-text"></span></button>@endif
     @can('shifts.close')<a href="{{ route('shifts.current') }}" class="btn btn-outline-secondary btn-sm" title="الوردية وإقفالها"><i class="bi bi-door-closed"></i><span class="d-none d-lg-inline"> {{ $shift ? 'الوردية '.$shift->number : 'الوردية' }}</span></a>@endcan
 </x-page-header>
 @if ($last)
@@ -28,6 +29,7 @@
 
 <form method="POST" action="{{ route('sales.store', $kind) }}" id="saleform" autocomplete="off">
 @csrf
+<input type="hidden" name="client_uuid" id="client-uuid">
 <input type="hidden" name="customer_id" id="cust-id" value="{{ $customer?->id }}">
 
 <div class="pos-grid">
@@ -225,6 +227,10 @@
     <div class="modal-body p-0 bg-black"><video id="camvideo" playsinline muted style="width:100%;max-height:70vh"></video></div>
 </div></div></div>
 @push('scripts')
+@if ($pos)
+<script>window.POS_OFFLINE_CONFIG = {user: @json(auth()->id()), data: @json(route('offline.data')), sync: @json(route('offline.sync')), ping: @json(url('/up')), sw: @json(asset('sw.js')), csrf: @json(csrf_token())};</script>
+<script src="{{ asset('js/pos-offline.js') }}" defer></script>
+@endif
 <script>
 (() => {
     const POS = @json($pos), CAN_PRICE = @json($canPrice), SEARCH = @json(route('items.search')), CUST = @json(route('customers.search'));
@@ -426,8 +432,14 @@
 
     // ===== البحث والاختصارات =====
     async function fetchItems(params) {
-        const r = await fetch(SEARCH + '?' + new URLSearchParams({...params, warehouse_id: wh.value}), {headers: {Accept: 'application/json'}});
-        return r.ok ? r.json() : [];
+        try {
+            const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 4000);
+            const r = await fetch(SEARCH + '?' + new URLSearchParams({...params, warehouse_id: wh.value}), {headers: {Accept: 'application/json'}, signal: ctl.signal});
+            clearTimeout(t);
+            if (r.ok) return r.json();
+            if (!window.POS_OFFLINE) return [];
+        } catch (e) { if (!window.POS_OFFLINE) return []; }
+        return window.POS_OFFLINE.search(params, wh.value); // دون اتصال: البحث في النسخة المحفوظة على الجهاز
     }
     let timer, last = [];
     function show(list) {
@@ -547,9 +559,21 @@
         for (const el of box.children) { const it = info.get(el.querySelector('[data-name=item_id]').value); if (it) { el.dataset.stock = it.qty; el.querySelector('.avail').innerHTML = stockBadge(it.qty); } }
         refreshTop();
     });
-    document.getElementById('saleform').addEventListener('submit', e => {
+    const newUuid = () => { const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+        const h = [...b].map(x => x.toString(16).padStart(2, '0')).join(''); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`; };
+    document.getElementById('client-uuid').value = newUuid();
+    document.getElementById('saleform').addEventListener('submit', async e => {
         if (!POS && !confirm('ترحيل فاتورة الجملة؟')) { e.preventDefault(); return; }
         document.getElementById('submit').disabled = true;
+        if (!POS || !window.POS_OFFLINE) return;
+        // نقطة البيع: إذا لم يتوفر اتصال بالخادم تُحفظ الفاتورة على الجهاز وتُرسل لاحقاً
+        e.preventDefault();
+        const form = e.target;
+        if (await window.POS_OFFLINE.online()) { form.submit(); return; }
+        window.POS_OFFLINE.queue(form, totals().total);
+        resetCart();
+        document.getElementById('client-uuid').value = newUuid();
+        search.focus();
     });
 
     (async () => {

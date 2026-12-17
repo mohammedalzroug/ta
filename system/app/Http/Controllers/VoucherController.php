@@ -33,7 +33,15 @@ class VoucherController extends Controller
             'type' => $type, 'label' => Voucher::TYPES[$type][0],
             'money' => $service->moneyAccounts($request->user()),
             'counters' => in_array($type, ['payment', 'receipt'], true) ? VoucherService::counterOptions($type) : collect(),
-            'employees' => $type === 'advance' ? Employee::active()->orderBy('name')->get() : collect(),
+            'employees' => match ($type) {
+                'advance' => Employee::active()->orderBy('name')->get(),
+                // صرف المرتب: الموظفون الذين لهم رصيد مستحق، مع الرصيد للاقتراح
+                'salary' => Employee::with('payableAccount')->orderBy('name')->get()
+                    ->map(fn ($e) => tap($e, fn ($e) => $e->due = \App\Support\Money::fromMinor(app(\App\Services\Purchasing\TreasuryService::class)->balance($e->payableAccount)['base'])))
+                    ->filter(fn ($e) => (float) $e->due > 0 || (int) request('employee_id') === $e->id)->values(),
+                default => collect(),
+            },
+            'processor' => $type === 'transfer' ? \App\Models\Account::bySystemKey('card_processor') : null,
             'rate' => ExchangeRate::rateFor('USD', now()->toDateString()),
         ]);
     }

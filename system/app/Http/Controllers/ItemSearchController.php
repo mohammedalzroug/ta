@@ -28,7 +28,8 @@ class ItemSearchController extends Controller
                 return response()->json([]);
             }
             // تطابق تام للباركود أو الكود أولاً (قارئ الباركود)
-            $exact = (clone $q)->where(fn ($w) => $w->where('barcode', $term)->orWhere('code', $term))->first();
+            $exact = (clone $q)->where(fn ($w) => $w->where('barcode', $term)->orWhere('code', $term)
+                ->orWhereIn('id', \App\Models\ItemBarcode::select('item_id')->where('barcode', $term)))->first();
             if ($exact) {
                 $q->whereKey($exact->id);
             } else {

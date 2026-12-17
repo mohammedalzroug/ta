@@ -152,9 +152,17 @@ class FinanceTest extends TestCase
         $this->assertSame('0.000', $this->bal($tech->shortageAccount));
         $this->assertSame('0.000', $this->bal($tech->customer->account));
         $this->assertSame('850.000', $this->bal($tech->payableAccount));
-        $svc->pay($p, $this->cash()->id, now()->toDateString(), $this->admin);
+        // الصرف بسند صرف مرتب، بحد المستحق
+        try {
+            $this->voucher(['type' => 'salary', 'employee_id' => $tech->id, 'amount' => '900']);
+            $this->fail('over salary');
+        } catch (AccountingException $e) {
+            $this->assertStringContainsString('المستحق', $e->getMessage());
+        }
+        $this->voucher(['type' => 'salary', 'employee_id' => $tech->id, 'amount' => '500']);
+        $this->assertSame('350.000', $this->bal($tech->payableAccount));
+        $this->voucher(['type' => 'salary', 'employee_id' => $tech->id, 'amount' => '350']);
         $this->assertSame('0.000', $this->bal($tech->payableAccount));
-        $this->assertSame('paid', $p->fresh()->status);
         $this->expectException(AccountingException::class);
         $svc->update($p->fresh(), [$l->id => ['bonus' => '1']]);
     }

@@ -10,13 +10,14 @@ class Item extends Model
 {
     protected $fillable = [
         'code', 'name', 'category_id', 'barcode', 'unit', 'sale_price', 'wholesale_price', 'min_qty',
-        'is_spare_part', 'track_imei', 'image', 'last_cost', 'is_active', 'description',
+        'is_spare_part', 'track_imei', 'image', 'last_cost', 'is_active', 'description', 'price_rate',
     ];
 
     protected $casts = [
         'sale_price' => 'decimal:3',
         'wholesale_price' => 'decimal:3',
         'last_cost' => 'decimal:3',
+        'price_rate' => 'decimal:4',
         'is_spare_part' => 'boolean',
         'track_imei' => 'boolean',
         'is_active' => 'boolean',
@@ -27,6 +28,24 @@ class Item extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(ItemCategory::class, 'category_id');
+    }
+
+    public function barcodes(): HasMany
+    {
+        return $this->hasMany(ItemBarcode::class);
+    }
+
+    /** كل باركودات الصنف: الرئيسي ثم الإضافية */
+    public function allBarcodes(): array
+    {
+        return array_values(array_filter(array_merge([$this->barcode], $this->barcodes->pluck('barcode')->all())));
+    }
+
+    /** الصنف صاحب الباركود (الرئيسي أو الإضافي) */
+    public static function findByBarcode(string $code): ?self
+    {
+        return static::where('barcode', $code)->first()
+            ?? static::whereKey(ItemBarcode::where('barcode', $code)->value('item_id'))->first();
     }
 
     public function balances(): HasMany
@@ -52,7 +71,8 @@ class Item extends Model
         }
 
         return $q->where(fn ($w) => $w->where('name', 'like', "%{$term}%")
-            ->orWhere('code', $term)->orWhere('barcode', $term));
+            ->orWhere('code', $term)->orWhere('barcode', $term)
+            ->orWhereIn('id', ItemBarcode::select('item_id')->where('barcode', $term)));
     }
 
     public static function nextCode(): string

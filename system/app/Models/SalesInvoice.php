@@ -15,7 +15,7 @@ class SalesInvoice extends Model
     protected $fillable = [
         'number', 'kind', 'status', 'invoice_date', 'due_date', 'customer_id', 'customer_name', 'customer_phone', 'currency_code', 'fx_rate',
         'warehouse_id', 'branch_id', 'subtotal', 'discount', 'total', 'total_base', 'credit_amount', 'cost_total', 'seller_id', 'notes',
-        'journal_entry_id', 'created_by', 'shift_id',
+        'journal_entry_id', 'created_by', 'shift_id', 'client_uuid',
     ];
 
     protected $casts = [

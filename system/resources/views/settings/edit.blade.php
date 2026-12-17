@@ -17,6 +17,11 @@
                     </select></div>
                 <div class="col-12"><label class="form-label">إقفال الفترات حتى تاريخ</label><input type="date" class="form-control" name="locked_until" value="{{ old('locked_until', setting('locked_until')) }}">
                     <div class="form-text">لا يُسمح بأي قيد بتاريخ يساوي هذا التاريخ أو قبله (مثلاً بعد مراجعة شهر وإقفاله). اتركه فارغاً لعدم الإقفال.</div></div>
+                <div class="col-6"><label class="form-label">عمولة البطاقات المصرفية %</label><input class="form-control num" name="card_fee_rate" value="{{ old('card_fee_rate', setting('card_fee_rate', '0')) }}" inputmode="decimal">
+                    <div class="form-text">تُخصم في التسوية اليومية للبطاقات.</div></div>
+                <div class="col-6"><label class="form-label">تقريب الأسعار عند تحديثها بسعر الصرف</label><input class="form-control num" name="price_round" value="{{ old('price_round', setting('price_round', '5')) }}" inputmode="decimal">
+                    <div class="form-text">مثال 5: يُقرّب السعر لأقرب 5 دينار.</div></div>
+                <div class="col-12 small"><a href="{{ route('printers.index') }}"><i class="bi bi-printer"></i> الطابعات</a> · @can('assets.manage')<a href="{{ route('asset-categories.index') }}"><i class="bi bi-sliders"></i> تصنيفات الأصول ونسب الإهلاك</a>@endcan</div>
             </div>
             <button class="btn btn-brand mt-3">حفظ</button>
         </form>
@@ -52,7 +57,7 @@
             </tbody>
         </table>
         </div>
-        <div class="form-text">سياسة التقييم تُختار لكل سنة مالية، وتُقفل بعد أول حركة فيها (مبدأ الثبات المحاسبي). إقفال السنة المالية وترحيل الأرباح يأتي في المرحلة السادسة.</div>
+        <div class="form-text">سياسة التقييم تُختار لكل سنة مالية، وتُقفل بعد أول حركة فيها (مبدأ الثبات المحاسبي). إقفال السنة وترحيل الأرباح من شاشة «إعادة التقييم والإقفال».</div>
     </div>
     <div class="card p-3">
         <div class="fw-bold mb-2">إضافة سنة مالية</div>

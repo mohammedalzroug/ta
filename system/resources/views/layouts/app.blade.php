@@ -78,6 +78,8 @@
                     ['stock-docs.index', 'bi-files', 'مستندات المخزون', 'inventory.view', 'stock-docs.index|stock-docs.show'],
                     ['reports.stock', 'bi-clipboard-data', 'تقرير المخزون', 'reports.stock', 'reports.stock'],
                     ['reports.item-ledger', 'bi-arrow-left-right', 'حركة الصنف', 'inventory.view', 'reports.item-ledger'],
+                    ['labels.create', 'bi-upc-scan', 'طباعة ملصقات الباركود', 'inventory.view', 'labels.*'],
+                    ['prices.index', 'bi-currency-exchange', 'تحديث الأسعار بسعر الصرف', 'items.prices', 'prices.*'],
                 ]],
                 ['المشتريات والموردون', [
                     ['purchases.create', 'bi-cart-plus', 'فاتورة مشتريات محلية', 'purchases.local', 'purchases.create:local', ['kind' => 'local']],
@@ -94,14 +96,22 @@
                     ['vouchers.create', 'bi-box-arrow-up', 'سند صرف (مصروفات)', 'vouchers.payment', 'vouchers.create:payment', ['type' => 'payment']],
                     ['vouchers.create', 'bi-box-arrow-in-down', 'سند قبض', 'vouchers.receipt', 'vouchers.create:receipt', ['type' => 'receipt']],
                     ['vouchers.create', 'bi-arrow-left-right', 'تحويل بين الصناديق', 'vouchers.transfer', 'vouchers.create:transfer', ['type' => 'transfer']],
+                    ['card-settlements.index', 'bi-credit-card', 'تسوية البطاقات اليومية', 'cards.settle', 'card-settlements.*'],
+                    ['bank-recs.index', 'bi-bank2', 'مطابقة المصرف', 'bank.reconcile', 'bank-recs.*'],
                     ['vouchers.index', 'bi-journal-check', 'السندات', 'vouchers.view', 'vouchers.index|vouchers.show'],
                     ['reports.expenses', 'bi-pie-chart', 'تقرير المصروفات', 'reports.expenses', 'reports.expenses'],
                 ]],
                 ['المرتبات', [
                     ['vouchers.create', 'bi-cash', 'سلفة موظف', 'payroll.advances', 'vouchers.create:advance', ['type' => 'advance']],
-                    ['payroll.index', 'bi-people-fill', 'كشوف المرتبات', 'payroll.manage', 'payroll.*'],
+                    ['payroll.index', 'bi-people-fill', 'احتساب المرتبات', 'payroll.manage', 'payroll.*'],
+                    ['vouchers.create', 'bi-wallet', 'صرف مرتب (سند دفع)', 'payroll.pay', 'vouchers.create:salary', ['type' => 'salary']],
                     ['reports.payroll', 'bi-calendar3', 'تقرير المرتبات', 'reports.payroll', 'reports.payroll'],
                     ['reports.staff', 'bi-tools', 'الفنيون والعمولات والورديات', 'reports.staff', 'reports.staff'],
+                ]],
+                ['الأصول الثابتة', [
+                    ['assets.index', 'bi-building', 'سجل الأصول الثابتة', 'assets.manage', 'assets.index|assets.create|assets.show|assets.edit'],
+                    ['depreciation.index', 'bi-graph-down', 'الإهلاك', 'assets.depreciate', 'depreciation.*'],
+                    ['asset-categories.index', 'bi-sliders', 'تصنيفات ونسب الإهلاك', 'assets.manage', 'asset-categories.*'],
                 ]],
                 ['التقارير المالية', [
                     ['reports.analytics', 'bi-graph-up', 'التحليلات', 'reports.analytics', 'reports.analytics'],
@@ -118,6 +128,8 @@
                     ['users.index', 'bi-people', 'المستخدمون', 'users.manage', 'users.*'],
                     ['roles.index', 'bi-shield-lock', 'الأدوار والصلاحيات', 'roles.manage', 'roles.*'],
                     ['settings.edit', 'bi-gear', 'الإعدادات والسنوات المالية', 'settings.manage', 'settings.*'],
+                    ['printers.index', 'bi-printer', 'الطابعات', 'settings.manage', 'printers.*'],
+                    ['offline.index', 'bi-wifi-off', 'مبيعات دون إنترنت تحتاج مراجعة', 'shifts.manage', 'offline.*'],
                     ['audit.index', 'bi-clock-history', 'سجل العمليات', 'audit.view', 'audit.*'],
                 ]],
             ];

@@ -47,17 +47,21 @@
     <form method="POST" action="{{ route('payroll.post', $p) }}" id="postform" onsubmit="return confirm('ترحيل الكشف؟ لن يمكن تعديله بعد ذلك.')">@csrf</form>
     <form method="POST" action="{{ route('payroll.destroy', $p) }}" id="delform" onsubmit="return confirm('حذف المسودة؟')">@csrf @method('DELETE')</form>
 @endif
-@if ($p->status === 'posted')
-    @can('payroll.pay')
-    <div class="card p-3 no-print" style="max-width:560px">
-        <div class="fw-semibold mb-2"><i class="bi bi-cash-stack"></i> صرف الصافي <span class="num">{{ money($p->net) }}</span></div>
-        <form method="POST" action="{{ route('payroll.pay', $p) }}" class="row g-2" onsubmit="return confirm('صرف المرتبات؟')">@csrf
-            <div class="col-6"><select class="form-select" name="account_id">@foreach ($accounts as $a)<option value="{{ $a->id }}">{{ $a->name }}</option>@endforeach</select></div>
-            <div class="col-6"><input type="date" class="form-control" name="pay_date" value="{{ now()->toDateString() }}"></div>
-            <div class="col-12"><button class="btn btn-brand w-100"><i class="bi bi-check2-circle"></i> صرف</button></div>
-        </form>
-    </div>
-    @endcan
+@if ($p->status !== 'draft')
+<div class="card mb-3 no-print" style="max-width:760px">
+    <div class="card-header bg-white fw-semibold"><i class="bi bi-wallet"></i> صرف المرتبات بسند دفع</div>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th>الموظف</th><th class="num">صافي الكشف</th><th class="num">المستحق حالياً</th><th></th></tr></thead>
+        <tbody>
+        @foreach ($p->lines as $l)
+            <tr><td>{{ $l->employee->name }}</td><td class="num">{{ amount($l->net) }}</td>
+                <td class="num fw-semibold {{ (float) $due[$l->id] > 0 ? '' : 'text-success' }}">{{ (float) $due[$l->id] > 0 ? amount($due[$l->id]) : 'مصروف' }}</td>
+                <td class="text-end">@can('payroll.pay')@if ((float) $due[$l->id] > 0)<a href="{{ route('vouchers.create', ['type' => 'salary', 'employee_id' => $l->employee_id]) }}" class="btn btn-sm btn-brand"><i class="bi bi-cash-stack"></i> صرف</a>@endif @endcan</td></tr>
+        @endforeach
+        </tbody>
+    </table></div>
+    <div class="card-footer bg-white small text-muted">الصافي يُرحّل إلى حساب «مستحقات» كل موظف ويبقى فيه حتى يُصرف بسند صرف مرتب (كاملاً أو على دفعات). المستحق الحالي يشمل أي أرصدة سابقة.</div>
+</div>
 @endif
 <div class="small text-muted mt-3">
     @if ($p->journalEntry)قيد الاستحقاق: @can('journal.view')<a href="{{ route('journal.show', $p->journalEntry) }}" class="num">{{ $p->journalEntry->number }}</a>@else<span class="num">{{ $p->journalEntry->number }}</span>@endcan @endif

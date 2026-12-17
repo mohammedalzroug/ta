@@ -13,6 +13,7 @@ class Voucher extends Model
         'receipt' => ['سند قبض', 'RV', 'vouchers.receipt'],
         'transfer' => ['تحويل بين الصناديق', 'TV', 'vouchers.transfer'],
         'advance' => ['سلفة موظف', 'AV', 'payroll.advances'],
+        'salary' => ['صرف مرتب', 'SV', 'payroll.pay'],
     ];
 
     protected $fillable = [

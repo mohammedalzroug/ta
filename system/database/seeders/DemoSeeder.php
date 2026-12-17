@@ -331,6 +331,26 @@ class DemoSeeder extends Seeder
         // مسودة كشف مرتبات الشهر الحالي لتجربتها
         app(\App\Services\Finance\PayrollService::class)->draft(now()->format('Y-m'), ['advance_pct' => 50], $admin);
 
+        // المرحلة 7: طابعات، باركود إضافي، أصول ثابتة وإهلاك، تسوية بطاقات، سعر دولار الهواتف
+        \App\Models\Printer::create(['name' => 'طابعة الكاشير — الرئيسي', 'type' => 'receipt80', 'documents' => ['receipt'], 'branch_id' => $main->id, 'is_active' => true, 'notes' => 'حرارية USB']);
+        \App\Models\Printer::create(['name' => 'طابعة الملصقات', 'type' => 'label', 'label_width' => 40, 'label_height' => 25, 'documents' => ['labels'], 'is_active' => true]);
+        $charger = \App\Models\Item::where('barcode', '6970000000005')->first();
+        $charger?->barcodes()->create(['barcode' => '6970000000105']);
+        $rateNow = \App\Models\ExchangeRate::rateFor('USD', now()->toDateString());
+        \App\Models\Item::whereIn('category_id', \App\Models\ItemCategory::where('name', 'هواتف ذكية')->pluck('id'))->whereNull('price_rate')->update(['price_rate' => $rateNow]);
+        $fa = app(\App\Services\Finance\FixedAssetService::class);
+        $cat = fn ($n) => \App\Models\AssetCategory::where('name', $n)->value('id');
+        $fa->register(['name' => 'واجهات عرض زجاجية', 'asset_category_id' => $cat('الأثاث والديكورات'), 'branch_id' => $main->id, 'acquired_at' => $d(20), 'cost' => 6000,
+            'funding' => 'cash', 'money_account_id' => $cashMain], $admin);
+        $fa->register(['name' => 'جهاز كمبيوتر الكاشير', 'asset_category_id' => $cat('أجهزة الحاسوب والبرمجيات'), 'branch_id' => $main->id, 'acquired_at' => now()->subYear()->startOfYear()->toDateString(),
+            'cost' => 2400, 'funding' => 'opening', 'entry_date' => $d(28), 'opening_accumulated' => 600], $admin);
+        $fa->run($d(1), $admin);
+        $cs = app(\App\Services\Finance\CardSettlementService::class);
+        $open = $cs->preview($d(1))['open'];
+        if ((float) $open > 0) {
+            $cs->post(['settle_date' => $d(1), 'gross' => $open, 'notes' => 'مطابق لكشف الجهاز'], $admin);
+        }
+
         // إعادة تقييم الدولار اليوم بسعر أعلى قليلاً
         $rate = (float) \App\Models\ExchangeRate::rateFor('USD', now()->toDateString()) + 0.05;
         app(\App\Services\Finance\ClosingService::class)->revalue(now()->toDateString(), $rate, $admin);
