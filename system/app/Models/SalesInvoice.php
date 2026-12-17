@@ -10,7 +10,8 @@ class SalesInvoice extends Model
 {
     public const KINDS = ['pos' => ['فاتورة مبيعات', 'PS'], 'wholesale' => ['فاتورة جملة', 'WS']];
 
-    public const METHODS = ['cash' => 'نقداً', 'card' => 'بطاقة مصرفية', 'transfer' => 'تحويل / حوالة', 'credit' => 'آجل', 'delivery' => 'توصيل (عند الاستلام)'];
+    public const METHODS = ['cash' => 'نقداً', 'card' => 'بطاقة مصرفية', 'transfer' => 'تحويل / حوالة', 'credit' => 'آجل', 'delivery' => 'توصيل (عند الاستلام)',
+        'usd' => 'دولار نقداً', 'change' => 'الباقي المُرجع بالدينار'];
 
     protected $fillable = [
         'number', 'kind', 'status', 'invoice_date', 'due_date', 'customer_id', 'customer_name', 'customer_phone', 'currency_code', 'fx_rate',
@@ -95,7 +96,7 @@ class SalesInvoice extends Model
 
     public function paymentSummary(): string
     {
-        return $this->payments->map(fn ($p) => self::METHODS[$p->method] ?? $p->method)->unique()->implode(' + ');
+        return $this->payments->where('method', '!=', 'change')->map(fn ($p) => self::METHODS[$p->method] ?? $p->method)->unique()->implode(' + ');
     }
 
     public function scopeAllowedFor($q, User $user)

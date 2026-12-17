@@ -66,7 +66,7 @@
     <div class="col-md-6"><div class="card p-3 h-100">
         <b class="small mb-2">الدفع</b>
         @foreach ($inv->payments as $p)
-            <div class="d-flex justify-content-between small"><span>{{ $p->methodLabel() }} @if ($p->method === 'cash' && $p->account)<span class="text-muted">— {{ $p->account->name }}</span>@endif @if ($p->reference)<div class="text-muted">{{ $p->referenceText() }}</div>@endif</span><span class="num">{{ money($p->amount, $inv->currency_code) }}</span></div>
+            <div class="d-flex justify-content-between small"><span>{{ $p->methodLabel() }} @if ($p->method === 'cash' && $p->account)<span class="text-muted">— {{ $p->account->name }}</span>@endif @if ($p->reference)<div class="text-muted">{{ $p->referenceText() }}</div>@endif @if ($p->fxText())<div class="text-muted num">{{ $p->fxText() }}</div>@endif</span><span class="num">{{ money($p->amount, $inv->currency_code) }}</span></div>
         @endforeach
     </div></div>
     <div class="col-md-6"><div class="card p-3">

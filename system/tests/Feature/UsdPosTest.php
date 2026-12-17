@@ -165,4 +165,91 @@ class UsdPosTest extends TestCase
         $this->assertSame(['fx' => 200000, 'base' => 1500000], $this->bal(Account::bySystemKey('usd_safe')));
         $this->assertSame(9, app(\App\Services\Inventory\InventoryService::class)->qtyOf($this->phone, $this->w1));
     }
+
+    private function sellLyd(array $payments, int $qty = 1)
+    {
+        return app(SalesService::class)->post('pos', ['invoice_date' => now()->toDateString(), 'warehouse_id' => $this->w1->id,
+            'lines' => [['item_id' => $this->phone->id, 'qty' => $qty]], 'payments' => $payments], $this->cashier);
+    }
+
+    public function test_mixed_payment_dollars_and_dinars_in_one_lyd_invoice(): void
+    {
+        // هاتف 1500 د.ل: 100$ (= 750 د.ل بسعر 7.5) + 750 د.ل نقداً
+        $inv = $this->sellLyd([['method' => 'usd', 'amount' => 100], ['method' => 'cash', 'amount' => 750]]);
+        $this->assertSame('LYD', $inv->currency_code);
+        $this->assertSame('1500.000', $inv->total);
+        $usdPay = $inv->payments->firstWhere('method', 'usd');
+        $this->assertSame('750.000', $usdPay->amount_base);
+        $this->assertSame('100.000', $usdPay->fx_amount);
+        $this->assertSame('دولار نقداً + نقداً', $inv->paymentSummary());
+
+        $usdBox = Account::where('system_key', 'cash_user_usd.'.$this->cashier->id)->first();
+        $cashBox = Account::where('system_key', 'cash_user.'.$this->cashier->id)->first();
+        $this->assertSame(['fx' => 100000, 'base' => 750000], $this->bal($usdBox));
+        $this->assertSame(750000, $this->bal($cashBox)['base']);
+        $shift = \App\Models\Shift::openFor($this->cashier);
+        $this->assertSame($usdBox->id, $shift->usd_account_id);
+        $s = app(ShiftService::class);
+        $this->assertSame(100000, $s->expectedUsd($shift));
+        $this->assertSame(750000, $s->expectedCash($shift));
+        $sum = $s->summary($shift);
+        $this->assertSame('100.000', $sum['usd_mixed']);
+        $this->assertSame(1, $sum['usd_mixed_n']);
+    }
+
+    public function test_paying_more_in_dollars_gives_change_in_dinars(): void
+    {
+        $this->sellLyd([['method' => 'cash', 'amount' => 1500]]); // نقد في الخزينة للباقي
+        // 210$ × 7.5 = 1575 د.ل لفاتورة 1500 ← الباقي 75 د.ل من خزينة الكاشير
+        $inv = $this->sellLyd([['method' => 'usd', 'amount' => 210]]);
+        $change = $inv->payments->firstWhere('method', 'change');
+        $this->assertSame('-75.000', $change->amount);
+        $this->assertSame('دولار نقداً', $inv->paymentSummary());
+        $cashBox = Account::where('system_key', 'cash_user.'.$this->cashier->id)->first();
+        $this->assertSame(1425000, $this->bal($cashBox)['base']);
+        $usdBox = Account::where('system_key', 'cash_user_usd.'.$this->cashier->id)->first();
+        $this->assertSame(['fx' => 210000, 'base' => 1575000], $this->bal($usdBox));
+        $entry = $inv->journalEntry ?? \App\Models\JournalEntry::find($inv->journal_entry_id);
+        $this->assertSame((float) $entry->lines->sum('debit'), (float) $entry->lines->sum('credit'));
+
+        // إقفال الوردية: 210$ تذهب للخزنة الرئيسية، والدينار المتبقي لخزينة الإيرادات
+        $shift = \App\Models\Shift::openFor($this->cashier);
+        $s = app(ShiftService::class);
+        $s->submit($shift, ['declared_cash' => '1425', 'declared_usd' => '210'], $this->cashier);
+        $s->close($shift->fresh(), ['counted_cash' => '1425', 'counted_usd' => '210'], $this->admin);
+        $this->assertSame(['fx' => 0, 'base' => 0], $this->bal($usdBox));
+        $this->assertSame(210000, $this->bal(Account::bySystemKey('usd_safe'))['fx']);
+    }
+
+    public function test_mixed_payment_rules(): void
+    {
+        // الباقي لا يُرد إلا من زيادة الدولار
+        try {
+            // الدينار وحده أكثر من الفاتورة
+            $this->sellLyd([['method' => 'usd', 'amount' => 100], ['method' => 'cash', 'amount' => 1600]]);
+            $this->fail('لا باقٍ من الدينار');
+        } catch (AccountingException $e) {
+            $this->assertStringContainsString('الباقي يُرد فقط', $e->getMessage());
+        }
+        // 100$ + 900 د.ل لفاتورة 1500: الباقي 150 د.ل (الدينار وحده أقل من الفاتورة)
+        $ok = $this->sellLyd([['method' => 'usd', 'amount' => 100], ['method' => 'cash', 'amount' => 900]]);
+        $this->assertSame('-150.000', $ok->payments->firstWhere('method', 'change')->amount);
+        try {
+            $this->sellLyd([['method' => 'usd', 'amount' => 500]]);
+            $this->fail('الباقي أكبر مما في خزينة الكاشير');
+        } catch (AccountingException $e) {
+            // الباقي 2250 د.ل والخزينة فيها 750 فقط: لا تصبح خزينة الكاشير سالبة
+            $this->assertStringContainsString('بأكثر من رصيده', $e->getMessage());
+        }
+        // الكاشير لا يغيّر سعر الصرف (يُطبّق سعر اليوم)
+        $inv = app(SalesService::class)->post('pos', ['invoice_date' => now()->toDateString(), 'warehouse_id' => $this->w1->id, 'usd_rate' => '10',
+            'lines' => [['item_id' => $this->phone->id, 'qty' => 1]], 'payments' => [['method' => 'usd', 'amount' => 200]]], $this->cashier);
+        $this->assertSame('7.5000', number_format((float) $inv->payments->first()->fx_rate, 4, '.', ''));
+        // بدون صلاحية الدولار
+        $role = Role::where('key', 'cashier')->first();
+        $role->permissions()->detach(\App\Models\Permission::where('key', 'sales.usd')->value('id'));
+        $this->cashier = $this->cashier->fresh();
+        $this->expectException(AccountingException::class);
+        $this->sellLyd([['method' => 'usd', 'amount' => 200]]);
+    }
 }

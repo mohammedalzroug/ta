@@ -121,7 +121,7 @@ class SalesController extends Controller
             'lines.*.unit_price' => 'nullable|string|max:30',
             'lines.*.imei' => 'nullable|string|max:1000',
             'payments' => 'required|array|min:1',
-            'payments.*.method' => 'required|in:cash,card,transfer,credit,delivery',
+            'payments.*.method' => 'required|in:cash,card,transfer,credit,delivery,usd',
             'payments.*.amount' => 'nullable|string|max:30',
             'payments.*.account_id' => 'nullable|integer',
             'payments.*.reference' => 'nullable|string|max:60',

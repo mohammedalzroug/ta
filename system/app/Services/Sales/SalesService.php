@@ -169,6 +169,7 @@ class SalesService
         if (count($data['payments'] ?? []) === 1 && ($data['payments'][0]['amount'] ?? null) === 'AUTO') {
             $data['payments'][0]['amount'] = Money::fromMinor($total);
         }
+        $usdRate = null;
         foreach ($data['payments'] ?? [] as $p) {
             $amount = Money::toMinor($p['amount'] ?? 0);
             if ($amount === 0) {
@@ -178,6 +179,21 @@ class SalesService
                 throw new AccountingException('مبلغ دفع سالب.');
             }
             $method = $p['method'] ?? '';
+            // دفع مختلط: دولار نقداً في فاتورة بالدينار — المبلغ المكتوب بالدولار ويُحسب بسعر صرف اليوم
+            if ($method === 'usd') {
+                if ($usd) {
+                    throw new AccountingException('الفاتورة بالدولار: اختر «نقداً».');
+                }
+                if (! $user->can('sales.usd')) {
+                    throw new AccountingException('ليست لديك صلاحية قبض الدولار.');
+                }
+                $usdRate ??= $this->rate($canPrice ? ($data['usd_rate'] ?? null) : null, $date);
+                $base = Money::toMinor(Money::multiply(Money::fromMinor($amount), $usdRate));
+                $payments[] = ['method' => 'usd', 'account' => $this->usdCashAccount($p['account_id'] ?? null, $user), 'amount' => $base, 'base' => $base,
+                    'fx' => $amount, 'fx_rate' => $usdRate, 'reference' => null];
+
+                continue;
+            }
             $account = match ($method) {
                 'cash' => $usd ? $this->usdCashAccount($p['account_id'] ?? null, $user) : $this->cashAccount($p['account_id'] ?? null, $user),
                 'card', 'transfer' => $usd ? throw new AccountingException('البطاقة والتحويل للبيع بالدينار فقط.')
@@ -191,6 +207,19 @@ class SalesService
             }
             $ref = in_array($method, ['card', 'transfer'], true) ? mb_substr(trim((string) ($p['reference'] ?? '')), 0, 60) : '';
             $payments[] = ['method' => $method, 'account' => $account, 'amount' => $amount, 'reference' => $ref !== '' ? $ref : null];
+        }
+        // الزبون دفع بالدولار أكثر من الفاتورة: الباقي يُرد له بالدينار من خزينة الكاشير
+        $paid = array_sum(array_column($payments, 'amount'));
+        $usdPaid = array_sum(array_map(fn ($p) => $p['method'] === 'usd' ? $p['amount'] : 0, $payments));
+        if ($paid > $total && $usdPaid > 0) {
+            $change = $paid - $total;
+            if ($change >= $usdPaid) {
+                throw new AccountingException('الدفعات تزيد عن الفاتورة. الباقي يُرد فقط من زيادة الدولار.');
+            }
+            if ($credit > 0) {
+                throw new AccountingException('لا يمكن رد باقٍ مع البيع الآجل؛ قلّل المبلغ الآجل.');
+            }
+            $payments[] = ['method' => 'change', 'account' => $this->cashAccount(null, $user), 'amount' => -$change, 'base' => -$change, 'reference' => null];
         }
         if ($delivery && (count($payments) !== 1)) {
             throw new AccountingException('فاتورة التوصيل تُحصَّل كاملة عند التسليم: اجعل «توصيل» طريقة الدفع الوحيدة.');
@@ -210,6 +239,11 @@ class SalesService
         }
         $baseLeft = $totalBase;
         foreach ($payments as $i => &$p) {
+            if (! $usd) {
+                $p['base'] ??= $p['amount'];
+
+                continue;
+            }
             $p['base'] = $i === array_key_last($payments) ? $baseLeft : $toBase($p['amount']);
             $baseLeft -= $p['base'];
         }
@@ -218,7 +252,7 @@ class SalesService
         return DB::transaction(function () use ($kind, $data, $date, $year, $wh, $currency, $usd, $rate, $customer, $lines, $services, $subtotal, $discount, $total, $totalBase, $discountBase, $payments, $credit, $user, $uuid, $delivery) {
             $shift = $this->shifts->ensureOpen($user, $wh->branch_id);
             // دولار الكاشير يُتابع مع ورديته ويُجرد عند إقفالها
-            if ($usd && collect($payments)->contains(fn ($p) => $p['account'] && \App\Services\Finance\CashBoxService::isPersonalUsd($p['account']))) {
+            if (collect($payments)->contains(fn ($p) => $p['account'] && \App\Services\Finance\CashBoxService::isPersonalUsd($p['account']))) {
                 $this->shifts->attachUsd($shift);
             }
             $due = $credit > 0 ? (($data['due_date'] ?? null) ?: Carbon::parse($date)->addDays($customer->payment_days)->toDateString()) : null;
@@ -254,14 +288,25 @@ class SalesService
             }
             foreach ($payments as $p) {
                 $inv->payments()->create(['method' => $p['method'], 'account_id' => $p['account']?->id ?? ($p['method'] === 'credit' ? $customer->account_id : null), 'reference' => $p['reference'],
-                    'amount' => Money::fromMinor($p['amount']), 'amount_base' => Money::fromMinor($p['base'])]);
+                    'amount' => Money::fromMinor($p['amount']), 'amount_base' => Money::fromMinor($p['base']),
+                    'fx_amount' => isset($p['fx']) ? Money::fromMinor($p['fx']) : null, 'fx_rate' => $p['fx_rate'] ?? null]);
             }
 
             $journal = [];
             foreach ($payments as $p) {
                 $acc = $p['method'] === 'credit' ? $customer->account : $p['account'];
-                $journal[] = ['account' => $acc, 'debit' => Money::fromMinor($p['base']), 'memo' => SalesInvoice::METHODS[$p['method']].($p['reference'] ? ' — '.$p['reference'] : '')]
-                    + ($usd ? ['fx_debit' => Money::fromMinor($p['amount']), 'fx_rate' => $rate] : []);
+                $memo = SalesInvoice::METHODS[$p['method']].($p['reference'] ? ' — '.$p['reference'] : '');
+                if ($p['method'] === 'change') {
+                    $journal[] = ['account' => $acc, 'credit' => Money::fromMinor(-$p['base']), 'memo' => $memo];
+
+                    continue;
+                }
+                if ($p['method'] === 'usd') {
+                    $memo .= ' '.Money::fromMinor($p['fx']).' $ × '.rtrim(rtrim($p['fx_rate'], '0'), '.');
+                }
+                $journal[] = ['account' => $acc, 'debit' => Money::fromMinor($p['base']), 'memo' => $memo]
+                    + ($usd ? ['fx_debit' => Money::fromMinor($p['amount']), 'fx_rate' => $rate] : [])
+                    + ($p['method'] === 'usd' ? ['fx_debit' => Money::fromMinor($p['fx']), 'fx_rate' => $p['fx_rate']] : []);
             }
             if ($discountBase > 0) {
                 $journal[] = ['account' => 'sales_discount', 'debit' => Money::fromMinor($discountBase)];

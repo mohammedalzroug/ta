@@ -9,9 +9,9 @@ class SalesPayment extends Model
 {
     public $timestamps = false;
 
-    protected $fillable = ['sales_invoice_id', 'method', 'account_id', 'reference', 'amount', 'amount_base'];
+    protected $fillable = ['sales_invoice_id', 'method', 'account_id', 'reference', 'amount', 'amount_base', 'fx_amount', 'fx_rate'];
 
-    protected $casts = ['amount' => 'decimal:3', 'amount_base' => 'decimal:3'];
+    protected $casts = ['amount' => 'decimal:3', 'amount_base' => 'decimal:3', 'fx_amount' => 'decimal:3', 'fx_rate' => 'decimal:4'];
 
     public function account(): BelongsTo
     {
@@ -20,6 +20,13 @@ class SalesPayment extends Model
 
     /** عنوان المرجع: رقم التفويض للبطاقة، والمصرف للتحويل */
     public const REFERENCE_LABELS = ['card' => 'رقم التفويض', 'transfer' => 'المصرف المحوِّل'];
+
+    /** الدولار المقبوض في فاتورة بالدينار: «160.00 $ × 7.32» */
+    public function fxText(): ?string
+    {
+        return $this->method === 'usd' && $this->fx_amount !== null
+            ? number_format((float) $this->fx_amount, 2).' $ × '.rtrim(rtrim((string) $this->fx_rate, '0'), '.') : null;
+    }
 
     public function referenceText(): ?string
     {

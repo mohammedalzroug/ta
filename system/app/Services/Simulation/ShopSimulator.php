@@ -484,6 +484,16 @@ class ShopSimulator
             $data['customer_id'] = $this->retail[mt_rand(0, count($this->retail) - 1)]->id;
             $data['payments'] = [['method' => 'credit', 'amount' => 'AUTO']];
             $type = 'بيع آجل لعميل';
+        } elseif ($p <= 97 && $user->can('sales.usd')) {
+            // دفع مختلط: نصف الفاتورة تقريباً بدولارات صحيحة والباقي بالدينار
+            $dollars = max(1, intdiv((int) ($total / 2 / (float) $this->rate()), 1000));
+            $usdBase = Money::toMinor(Money::multiply((string) $dollars, $this->rate()));
+            if ($usdBase >= $total) {
+                $data['payments'] = [['method' => 'usd', 'amount' => $dollars]];
+            } else {
+                $data['payments'] = [['method' => 'usd', 'amount' => $dollars], ['method' => 'cash', 'amount' => Money::fromMinor($total - $usdBase)]];
+            }
+            $type = 'دفع مختلط دولار ودينار';
         } else {
             $cash = intdiv($total, 2000) * 1000;
             $data['payments'] = [['method' => 'cash', 'amount' => Money::fromMinor($cash)], ['method' => 'card', 'amount' => Money::fromMinor($total - $cash), 'reference' => (string) mt_rand(100000, 999999)]];

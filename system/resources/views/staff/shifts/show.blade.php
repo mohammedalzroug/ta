@@ -42,6 +42,7 @@
             @if (($s['receipts_n'] ?? 0) > 0)<tr><td>قبض من العملاء <span class="small text-muted">({{ $s['receipts_n'] }})</span></td><td class="num text-end">{{ amount($s['receipts_total']) }}</td></tr>@endif
             <tr class="row-total"><td>حركة الخزينة من المبيعات (نقدي − مرتجع نقدي + قبض)</td><td class="num text-end">{{ amount($s['box_movement'] ?? 0) }}</td></tr>
             @if (($s['usd_invoices'] ?? 0) > 0)<tr><td>مبيعات بالدولار ({{ $s['usd_invoices'] }})</td><td class="num text-end">{{ number_format((float) $s['usd_sales'], 2) }} $</td></tr>@endif
+            @if (($s['usd_mixed_n'] ?? 0) > 0)<tr><td>دولار مقبوض في فواتير الدينار ({{ $s['usd_mixed_n'] }})</td><td class="num text-end">{{ number_format((float) $s['usd_mixed'], 2) }} $</td></tr>@endif
         </table></div>
     @if (! empty($s['adjustments']))
     <div class="card mb-3"><div class="card-header bg-white fw-semibold"><i class="bi bi-pencil-square"></i> تعديلات المحاسب ومصروفات الوردية</div>

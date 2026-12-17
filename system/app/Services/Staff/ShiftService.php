@@ -208,6 +208,9 @@ class ShiftService
             'expected_cash' => Money::fromMinor($expected),
             'usd_sales' => Money::fromMinor((int) SalesInvoice::whereIn('id', $invoiceIds)->where('currency_code', 'USD')->get()->sum(fn ($i) => Money::toMinor($i->total))),
             'usd_invoices' => SalesInvoice::whereIn('id', $invoiceIds)->where('currency_code', 'USD')->count(),
+            // دولار قُبض داخل فواتير بالدينار (دفع مختلط)
+            'usd_mixed' => Money::fromMinor((int) SalesPayment::whereIn('sales_invoice_id', $invoiceIds)->where('method', 'usd')->get()->sum(fn ($p) => Money::toMinor($p->fx_amount))),
+            'usd_mixed_n' => (int) ($methods['usd']->n ?? 0),
             'opening_usd' => $shift->usd_account_id ? Money::normalize($shift->opening_usd ?? 0) : null,
             'expected_usd' => $shift->usd_account_id ? Money::fromMinor($this->expectedUsd($shift)) : null,
             'adjustments' => $adjust->map(fn ($e) => ['id' => $e->id, 'number' => $e->number, 'description' => $e->description, 'total' => Money::normalize($e->total)])->all(),

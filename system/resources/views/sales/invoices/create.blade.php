@@ -2,6 +2,7 @@
 @section('title', $label)
 @section('focus', '1')
 @section('content')
+<style>.quickpay-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:4px}.quickpay-grid .btn{white-space:nowrap;padding-inline:.3rem}.quickpay-grid .btn.d-none{display:none!important}</style>
 @php
     $pos = $kind === 'pos';
     $canPrice = auth()->user()->can('sales.price_edit');
@@ -86,10 +87,11 @@
     @endif
     <div class="d-flex justify-content-between fs-5 my-1"><span>الصافي</span><b class="num" id="total">0</b></div>
 
-    <div class="btn-group w-100 mb-1" id="quickpay">
+    <div class="quickpay-grid mb-1" id="quickpay">
         <button type="button" class="btn btn-outline-success" data-all="cash"><i class="bi bi-cash"></i> نقداً</button>
         <button type="button" class="btn btn-outline-primary lyd-only" data-all="card"><i class="bi bi-credit-card"></i> بطاقة</button>
         <button type="button" class="btn btn-outline-info lyd-only" data-all="transfer"><i class="bi bi-phone"></i> تحويل</button>
+        @if ($canUsd)<button type="button" class="btn btn-outline-success lyd-only" data-all="usd"><i class="bi bi-currency-dollar"></i> دولار</button>@endif
         <button type="button" class="btn btn-outline-warning" data-all="credit"><i class="bi bi-hourglass-split"></i> آجل</button>
         @if ($canDelivery)<button type="button" class="btn btn-outline-dark lyd-only" data-all="delivery"><i class="bi bi-truck"></i> توصيل</button>@endif
     </div>
@@ -115,6 +117,7 @@
     </div>
     <div class="small text-end" id="change"></div>
     <div class="small" id="paystate"></div>
+    <input type="hidden" name="usd_rate" id="usd-rate">
 
     <a class="small text-decoration-none text-muted" data-bs-toggle="collapse" href="#more-box"><i class="bi bi-sliders"></i> المزيد: التاريخ{{ $warehouses->count() > 1 ? '، المستودع' : '' }}، اسم الزبون، ملاحظات</a>
     <div class="collapse {{ old('customer_name') || old('notes') ? 'show' : '' }}" id="more-box"><div class="row g-2 mt-1">
@@ -170,13 +173,14 @@
 <template id="paytpl">
     <div class="mb-1 pay-row">
         <select class="form-select form-select-sm pmethod" data-pname="method" style="max-width:120px">
-            <option value="cash">نقداً</option><option value="card" class="lyd-only">بطاقة</option><option value="transfer" class="lyd-only">تحويل</option><option value="credit">آجل</option>@if ($canDelivery)<option value="delivery" class="lyd-only">توصيل</option>@endif
+            <option value="cash">نقداً</option><option value="card" class="lyd-only">بطاقة</option><option value="transfer" class="lyd-only">تحويل</option>@if ($canUsd)<option value="usd" class="lyd-only">دولار $</option>@endif<option value="credit">آجل</option>@if ($canDelivery)<option value="delivery" class="lyd-only">توصيل</option>@endif
         </select>
         <input class="form-control form-control-sm num pamount" data-pname="amount" inputmode="decimal" placeholder="المبلغ" style="max-width:120px">
         <select class="form-select form-select-sm pacc" data-pname="account_id">
             @foreach ($lydAccounts as $a)<option value="{{ $a->id }}" data-cur="LYD" @selected($branchCash?->id === $a->id)>{{ $a->name }}</option>@endforeach
             @foreach ($usdAccounts as $a)<option value="{{ $a->id }}" data-cur="USD">{{ $a->name }}</option>@endforeach
         </select>
+        <span class="small text-muted num pfx d-none"></span>
         <button type="button" class="btn btn-sm btn-outline-danger premove"><i class="bi bi-x"></i></button>
         <input class="form-control form-control-sm pref d-none" data-pname="reference" maxlength="60">
     </div>
@@ -263,6 +267,10 @@
     const toNum = v => { const n = parseFloat(String(v || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫]/g, '.').replace(/[,\s]/g, '')); return isNaN(n) ? 0 : n; };
     const fmt = n => n.toLocaleString('en-US', {minimumFractionDigits: dec(), maximumFractionDigits: dec()});
     const round = n => Math.round(n * 1000) / 1000;
+    // الدفع بالدولار داخل فاتورة الدينار: المبلغ بالدولار × سعر اليوم
+    const dayRate = () => toNum(document.getElementById('rate')?.value);
+    const isUsdRow = r => r.querySelector('.pmethod').value === 'usd' && cur() !== 'USD';
+    const payVal = r => { const v = toNum(r.querySelector('.pamount').value); return isUsdRow(r) ? round(v * dayRate()) : v; };
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
     const priceOf = it => (!POS && it.wholesale_price && toNum(it.wholesale_price) > 0 ? toNum(it.wholesale_price) : toNum(it.sale_price));
     // بالدولار: سعر الدينار ÷ سعر الصرف (نفس حساب الخادم)
@@ -349,13 +357,23 @@
         document.getElementById('sub-row').classList.toggle('d-none', !(t.disc > 0));
         document.getElementById('total').textContent = document.getElementById('total2').textContent = fmt(t.total) + (cur() === 'USD' ? ' $' : ' د.ل');
         document.getElementById('cnt').textContent = t.qty;
-        if (autoPay && payBox.children.length === 1) payBox.querySelector('.pamount').value = t.total > 0 ? t.total : '';
-        const paid = round([...payBox.querySelectorAll('.pamount')].reduce((s, i) => s + toNum(i.value), 0));
+        if (autoPay && payBox.children.length === 1) {
+            const r0 = payBox.children[0];
+            r0.querySelector('.pamount').value = t.total > 0 ? (isUsdRow(r0) && dayRate() > 0 ? Math.ceil(t.total / dayRate() * 100) / 100 : t.total) : '';
+        }
+        const rows = [...payBox.children];
+        rows.forEach(r => { const fx = r.querySelector('.pfx'); fx.classList.toggle('d-none', !isUsdRow(r)); if (isUsdRow(r)) fx.textContent = toNum(r.querySelector('.pamount').value) + ' $ × ' + dayRate() + ' = ' + fmt(payVal(r)) + ' د.ل'; });
+        const usdRate = document.getElementById('usd-rate'); if (usdRate) usdRate.value = dayRate() || '';
+        const paid = round(rows.reduce((s, r) => s + payVal(r), 0));
+        const usdVal = round(rows.filter(isUsdRow).reduce((s, r) => s + payVal(r), 0));
         const credit = [...payBox.children].some(r => r.querySelector('.pmethod').value === 'credit' && toNum(r.querySelector('.pamount').value) > 0);
-        const diff = round(t.total - paid);
+        let diff = round(t.total - paid);
+        // زيادة من الدولار = باقٍ يُرد بالدينار
+        const usdChange = diff < 0 && usdVal > 0 && -diff < usdVal && !credit ? -diff : 0;
+        if (usdChange) diff = 0;
         const st = document.getElementById('paystate');
         let ok = (box.children.length > 0 || svcBox.children.length > 0) && t.total > 0 && diff === 0 && t.disc >= 0 && t.disc <= t.sub && ![...box.querySelectorAll('.qty')].some(q => !(parseInt(q.value) > 0));
-        st.innerHTML = diff > 0 ? `<span class="text-danger">متبقٍ <b class="num">${fmt(diff)}</b> — أضفه لطريقة دفع</span>` : diff < 0 ? `<span class="text-danger">الدفعات تزيد عن الفاتورة بـ <b class="num">${fmt(-diff)}</b></span>` : '';
+        st.innerHTML = usdChange ? `<span class="text-success">الباقي للزبون بالدينار: <b class="num">${fmt(usdChange)}</b></span>` : diff > 0 ? `<span class="text-danger">متبقٍ <b class="num">${fmt(diff)}</b> — أضفه لطريقة دفع</span>` : diff < 0 ? `<span class="text-danger">الدفعات تزيد عن الفاتورة بـ <b class="num">${fmt(-diff)}</b></span>` : '';
         const over = [...box.children].filter(el => el.dataset.stock !== '' && el.dataset.stock != null && (parseInt(el.querySelector('.qty').value) || 0) > parseFloat(el.dataset.stock));
         box.querySelectorAll('.jline').forEach(el => el.classList.toggle('over-stock', over.includes(el)));
         if (over.length) { ok = false; st.innerHTML += `<div class="text-danger"><i class="bi bi-exclamation-triangle"></i> الكمية المطلوبة أكبر من الرصيد: ${over.map(el => esc(el.querySelector('.item-name').textContent)).join('، ')}</div>`; }
@@ -376,8 +394,8 @@
     // دفع واحد: تكفي أزرار الطريقة. التقسيم يُظهر صفوف الدفع
     function payUI() {
         const rows = [...payBox.children], multi = rows.length > 1;
-        payBox.classList.toggle('single', !multi);
         const single = !multi && rows[0] ? rows[0].querySelector('.pmethod').value : null;
+        payBox.classList.toggle('single', !multi && single !== 'usd'); // الدولار يُظهر خانة المبلغ المستلم بالدولار
         document.querySelectorAll('#quickpay [data-all]').forEach(b => b.classList.toggle('active', b.dataset.all === single));
         document.getElementById('tender-box').classList.toggle('invisible', !rows.some(r => r.querySelector('.pmethod').value === 'cash'));
     }
@@ -393,7 +411,8 @@
         [...acc.options].forEach(o => o.hidden = o.dataset.cur !== cur());
         if (acc.selectedOptions[0]?.hidden) acc.value = [...acc.options].find(o => !o.hidden)?.value || '';
         r.querySelectorAll('.lyd-only').forEach(o => o.hidden = cur() === 'USD');
-        if (cur() === 'USD' && ['card', 'transfer'].includes(m)) r.querySelector('.pmethod').value = 'cash';
+        if (cur() === 'USD' && ['card', 'transfer', 'usd'].includes(m)) r.querySelector('.pmethod').value = 'cash';
+        r.querySelector('.pamount').placeholder = m === 'usd' ? 'المبلغ $' : 'المبلغ';
     }
     function renamePays() { [...payBox.children].forEach((r, i) => { r.querySelectorAll('[data-pname]').forEach(x => x.name = `payments[${i}][${x.dataset.pname}]`); syncPayRow(r); }); update(); }
     function addPay(data = {}) {
@@ -409,7 +428,7 @@
     }
     document.getElementById('addpay').onclick = () => {
         autoPay = false;
-        const t = totals(), paid = [...payBox.querySelectorAll('.pamount')].reduce((s, i) => s + toNum(i.value), 0);
+        const t = totals(), paid = [...payBox.children].reduce((s, r) => s + payVal(r), 0);
         addPay({method: 'card', amount: round(t.total - paid) > 0 ? round(t.total - paid) : ''});
     };
     document.querySelectorAll('#quickpay [data-all]').forEach(b => b.onclick = () => {
@@ -428,7 +447,7 @@
         document.getElementById('svc-open')?.classList.toggle('d-none', cur() === 'USD');
         repriceAll(); renamePays();
     });
-    document.getElementById('rate')?.addEventListener('change', () => { if (cur() === 'USD') { repriceAll(); update(); } });
+    document.getElementById('rate')?.addEventListener('change', () => { if (cur() === 'USD') repriceAll(); update(); });
 
     // ===== العميل =====
     const cq = document.getElementById('cust-q'), cres = document.getElementById('cust-results');
