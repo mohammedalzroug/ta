@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\CurrencyExchangeController;
 use App\Http\Controllers\PurchaseController;
+use App\Http\Controllers\PurchaseReturnController;
 use App\Http\Controllers\PurchaseReportController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\SupplierPaymentController;
@@ -106,6 +107,14 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/purchases/{purchase}/receive', [PurchaseController::class, 'receiveForm'])->name('purchases.receive');
         Route::post('/purchases/{purchase}/receive', [PurchaseController::class, 'receive'])->name('purchases.receive.store');
     });
+
+    Route::middleware('can:purchases.return')->group(function () {
+        Route::get('/purchases/{purchase}/return', [PurchaseReturnController::class, 'create'])->name('purchase-returns.create');
+        Route::post('/purchases/{purchase}/return', [PurchaseReturnController::class, 'store'])->name('purchase-returns.store');
+    });
+    Route::post('/purchases/{purchase}/cancel', [PurchaseReturnController::class, 'cancel'])->name('purchases.cancel')->middleware('can:purchases.cancel');
+    Route::get('/purchase-returns', [PurchaseReturnController::class, 'index'])->name('purchase-returns.index')->middleware('can:purchases.view');
+    Route::get('/purchase-returns/{return}', [PurchaseReturnController::class, 'show'])->name('purchase-returns.show')->middleware('can:purchases.view');
 
     Route::get('/supplier-payments', [SupplierPaymentController::class, 'index'])->name('supplier-payments.index')->middleware('can:suppliers.view');
     Route::middleware('can:supplier_payments.create')->group(function () {

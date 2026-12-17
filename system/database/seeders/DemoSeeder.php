@@ -154,7 +154,7 @@ class DemoSeeder extends Seeder
         // محلية آجل قديمة (متأخرة) — ومحلية آجل بتكلفة نقل — ونقدية في الفرعين
         $purchases->postLocal(['invoice_date' => $d(25), 'warehouse_id' => $wMain->id, 'payment_type' => 'credit', 'supplier_id' => $noor->id, 'supplier_ref' => 'N-4471',
             'lines' => [['item_id' => $item('P00005'), 'qty' => 30, 'unit_price' => 21], ['item_id' => $item('P00006'), 'qty' => 50, 'unit_price' => 7.5]]], $admin);
-        $purchases->postLocal(['invoice_date' => $d(16), 'warehouse_id' => $wMain->id, 'payment_type' => 'credit', 'supplier_id' => $amal->id, 'supplier_ref' => 'AM-1029',
+        $amalInv = $purchases->postLocal(['invoice_date' => $d(16), 'warehouse_id' => $wMain->id, 'payment_type' => 'credit', 'supplier_id' => $amal->id, 'supplier_ref' => 'AM-1029',
             'lines' => [['item_id' => $item('P00001'), 'qty' => 5, 'unit_price' => 935, 'imei' => '356789100000011, 356789100000029'], ['item_id' => $item('P00003'), 'qty' => 3, 'unit_price' => 850]],
             'costs' => [['description' => 'نقل من المورد', 'amount' => 40, 'pay_account_id' => $cashMain]]], $admin);
         $purchases->postLocal(['invoice_date' => $d(8), 'warehouse_id' => $wMain->id, 'payment_type' => 'cash', 'pay_account_id' => $cashMain, 'notes' => 'شراء من السوق',
@@ -175,6 +175,17 @@ class DemoSeeder extends Seeder
         $transit = $purchases->createImport(['invoice_date' => $d(4), 'supplier_id' => $shenzhen->id, 'fx_rate' => $rate(4), 'warehouse_id' => $wMain->id, 'supplier_ref' => 'SZ-88390',
             'lines' => [['item_id' => $item('P00004'), 'qty' => 4, 'unit_price' => 640], ['item_id' => $item('P00001'), 'qty' => 10, 'unit_price' => 128]]], $admin);
         $purchases->addCost($transit, ['cost_date' => $d(3), 'description' => 'شحن جوي', 'currency_code' => 'USD', 'amount' => 120, 'pay_account_id' => $safe], $admin);
+
+        // مردود: هاتف واحد معيب على فاتورة الأمل (يُخصم من حسابها، ونصيب النقل خسارة)
+        app(\App\Services\Purchasing\PurchaseReturnService::class)->post($amalInv, ['return_date' => $d(10), 'refund_type' => 'supplier', 'notes' => 'جهاز معيب — شاشة لا تعمل',
+            'lines' => [$amalInv->lines->firstWhere('item_id', $item('P00003'))->id => ['qty' => 1]]], $admin);
+
+        // استيراد أُلغي قبل الوصول (عكس الفاتورة وتكلفة الشحن)
+        $dubai = \App\Models\Supplier::where('name', 'Dubai Phones LLC')->first();
+        $cancelled = $purchases->createImport(['invoice_date' => $d(22), 'supplier_id' => $dubai->id, 'fx_rate' => $rate(22), 'warehouse_id' => $wMain->id, 'supplier_ref' => 'DP-551',
+            'lines' => [['item_id' => $item('P00004'), 'qty' => 2, 'unit_price' => 650]]], $admin);
+        $purchases->addCost($cancelled, ['cost_date' => $d(21), 'description' => 'حجز شحن', 'amount' => 60, 'pay_account_id' => $cashMain], $admin);
+        $purchases->cancelImport($cancelled->fresh(), ['cancel_date' => $d(20), 'reason' => 'المورد لم يوفّر الكمية'], $admin);
 
         // سداد: دينار من الصندوق والمصرف، ودولار من الخزنة (تظهر فروقات الصرف)
         $payments->pay(['payment_date' => $d(5), 'supplier_id' => $amal->id, 'pay_account_id' => $cashMain, 'amount' => 2000, 'notes' => 'دفعة من الحساب'], $admin);

@@ -210,6 +210,46 @@ class PurchaseService
     }
 
     /**
+     * إلغاء فاتورة استيراد ما زالت في الطريق: يُعكس قيد الفاتورة وكل قيود تكاليف الشحن المرتبطة بها،
+     * فيرجع رصيد المورد والصناديق/الخزنة كما كانت، وتصبح الفاتورة «ملغاة».
+     *
+     * @param array{cancel_date:string, reason:string} $data
+     */
+    public function cancelImport(PurchaseInvoice $inv, array $data, User $user): PurchaseInvoice
+    {
+        if (! $inv->isImport() || ! $inv->inTransit()) {
+            throw new AccountingException('يمكن إلغاء فاتورة استيراد ما زالت في الطريق فقط. بعد الاستلام استخدم مردود المشتريات.');
+        }
+        $date = Carbon::parse($data['cancel_date'] ?? now())->toDateString();
+        $this->journal->assertDateIsOpen($date);
+        $reason = trim((string) ($data['reason'] ?? ''));
+        if ($reason === '') {
+            throw new AccountingException('اكتب سبب الإلغاء.');
+        }
+        $inv->load('costs.journalEntry.lines', 'journalEntry.lines');
+        $last = $inv->costs->max(fn ($c) => $c->cost_date->toDateString()) ?? $inv->invoice_date->toDateString();
+        if ($date < max($last, $inv->invoice_date->toDateString())) {
+            throw new AccountingException('تاريخ الإلغاء قبل تاريخ الفاتورة أو آخر تكلفة شحن.');
+        }
+
+        return DB::transaction(function () use ($inv, $date, $reason, $user) {
+            $why = "إلغاء فاتورة الاستيراد {$inv->number}: {$reason}";
+            foreach ($inv->costs as $c) {
+                if ($c->journalEntry && ! $c->journalEntry->isReversed()) {
+                    $this->journal->reverse($c->journalEntry, $date, $why);
+                }
+            }
+            if ($inv->journalEntry && ! $inv->journalEntry->isReversed()) {
+                $this->journal->reverse($inv->journalEntry, $date, $why);
+            }
+            $inv->update(['status' => 'cancelled', 'cancelled_date' => $date, 'cancel_reason' => $reason, 'cancelled_by' => $user->id]);
+            AuditLog::record('purchase.cancel', "إلغاء فاتورة الاستيراد {$inv->number}", $inv, ['reason' => $reason]);
+
+            return $inv;
+        });
+    }
+
+    /**
      * توزيع التكاليف على الأسطر حسب الكمية: نصيب القطعة = التكاليف ÷ عدد القطع.
      * فرق التقريب يُضاف إلى آخر سطر حتى يتطابق المجموع.
      *

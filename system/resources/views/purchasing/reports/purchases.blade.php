@@ -12,17 +12,18 @@
 <div class="card mb-3">
     <div class="card-header bg-white fw-bold">حسب المورد</div>
     <div class="table-responsive"><table class="table table-sm mb-0">
-        <thead><tr><th>المورد</th><th class="num">عدد الفواتير</th><th class="num">قيمة البضاعة د.ل</th><th class="num">تكاليف الشحن</th><th class="num d-none d-md-table-cell">بالدولار</th></tr></thead>
+        <thead><tr><th>المورد</th><th class="num">عدد الفواتير</th><th class="num">قيمة البضاعة د.ل</th><th class="num">تكاليف الشحن</th><th class="num">المردودات</th><th class="num d-none d-md-table-cell">بالدولار</th></tr></thead>
         <tbody>
         @forelse ($bySupplier as $name => $r)
-            <tr><td>{{ $name }}</td><td class="num">{{ $r['count'] }}</td><td class="num">{{ amount($r['subtotal_base']) }}</td><td class="num">{{ amount($r['costs_base'], 3, true) }}</td><td class="num d-none d-md-table-cell">{{ amount($r['usd'], 2, true) }}</td></tr>
+            <tr><td>{{ $name }}</td><td class="num">{{ $r['count'] }}</td><td class="num">{{ amount($r['subtotal_base']) }}</td><td class="num">{{ amount($r['costs_base'], 3, true) }}</td><td class="num text-danger">{{ amount($r['returns'], 3, true) }}</td><td class="num d-none d-md-table-cell">{{ amount($r['usd'], 2, true) }}</td></tr>
         @empty
-            <tr><td colspan="5" class="text-center text-muted py-3">لا توجد مشتريات في الفترة</td></tr>
+            <tr><td colspan="6" class="text-center text-muted py-3">لا توجد مشتريات في الفترة</td></tr>
         @endforelse
         @if ($bySupplier->isNotEmpty())
             <tr class="row-total"><td>المجموع</td><td class="num">{{ $invoices->count() }}</td>
                 <td class="num">{{ amount(\App\Support\Money::fromMinor($invoices->sum(fn ($i) => \App\Support\Money::toMinor($i->subtotal_base)))) }}</td>
-                <td class="num">{{ amount(\App\Support\Money::fromMinor($invoices->sum(fn ($i) => \App\Support\Money::toMinor($i->costs_base)))) }}</td><td class="d-none d-md-table-cell"></td></tr>
+                <td class="num">{{ amount(\App\Support\Money::fromMinor($invoices->sum(fn ($i) => \App\Support\Money::toMinor($i->costs_base)))) }}</td>
+                <td class="num text-danger">{{ amount(\App\Support\Money::fromMinor($returns->sum(fn ($r) => \App\Support\Money::toMinor($r->total_base))), 3, true) }}</td><td class="d-none d-md-table-cell"></td></tr>
         @endif
         </tbody>
     </table></div>
@@ -36,4 +37,16 @@
     @endforeach
     </tbody>
 </table></div></div>
+@if ($returns->isNotEmpty())
+<div class="card mt-3"><div class="card-header bg-white fw-bold">مردودات المشتريات</div><div class="table-responsive"><table class="table table-sm table-hover mb-0">
+    <thead><tr><th>الرقم</th><th>التاريخ</th><th>المورد</th><th class="d-none d-md-table-cell">الفاتورة</th><th class="num">القيمة د.ل</th></tr></thead>
+    <tbody>
+    @foreach ($returns as $r)
+        <tr><td class="num"><a href="{{ route('purchase-returns.show', $r) }}">{{ $r->number }}</a></td><td class="num">{{ $r->return_date->format('Y-m-d') }}</td><td class="small">{{ $r->partyName() }}</td>
+            <td class="num small d-none d-md-table-cell">{{ $r->invoice->number }}</td><td class="num">{{ amount($r->total_base) }}</td></tr>
+    @endforeach
+    </tbody>
+</table></div></div>
+@endif
+<p class="small text-muted mt-2">فواتير الاستيراد الملغاة لا تدخل في التقرير.</p>
 @endsection

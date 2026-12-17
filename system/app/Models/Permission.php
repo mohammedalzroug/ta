@@ -46,6 +46,8 @@ class Permission extends Model
                 'purchases.view' => 'عرض فواتير المشتريات',
                 'purchases.local' => 'فاتورة مشتريات محلية',
                 'purchases.import' => 'فواتير الاستيراد وتكاليف الشحن والاستلام',
+                'purchases.return' => 'مردودات المشتريات',
+                'purchases.cancel' => 'إلغاء فاتورة استيراد في الطريق',
                 'supplier_payments.create' => 'سداد الموردين',
                 'currency.exchange' => 'خزنة الدولار وشراء العملة',
                 'reports.purchases' => 'تقرير المشتريات وأعمار ديون الموردين',

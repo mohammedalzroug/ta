@@ -89,7 +89,7 @@ class PurchaseController extends Controller
         $user = $request->user();
 
         return view('purchasing.purchases.show', [
-            'inv' => $purchase->load(['lines.item', 'costs.payAccount', 'costs.supplier', 'costs.journalEntry', 'supplier', 'warehouse.branch', 'payAccount', 'journalEntry', 'receiveEntry', 'creator']),
+            'inv' => $purchase->load(['lines.item', 'costs.payAccount', 'costs.supplier', 'costs.journalEntry', 'supplier', 'warehouse.branch', 'payAccount', 'journalEntry', 'receiveEntry', 'creator', 'returns.lines']),
             'lydAccounts' => $treasury->moneyAccounts($user, 'LYD'),
             'usdAccounts' => $user->can('currency.exchange') ? $treasury->moneyAccounts($user, 'USD') : collect(),
             'costSuppliers' => Supplier::active()->orderBy('name')->get(),

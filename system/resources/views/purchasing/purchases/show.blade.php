@@ -5,7 +5,7 @@
     $showCost = auth()->user()->can('inventory.costs');
     $usd = $inv->currency_code === 'USD';
     $d = $usd ? 2 : 3;
-    $badge = ['posted' => 'text-bg-success', 'received' => 'text-bg-success', 'in_transit' => 'text-bg-warning'][$inv->status];
+    $badge = ['posted' => 'text-bg-success', 'received' => 'text-bg-success', 'in_transit' => 'text-bg-warning', 'cancelled' => 'text-bg-danger'][$inv->status];
     $copyTargets = collect([
         ['purchases.create', ['kind' => 'local'], 'purchases.local', 'فاتورة مشتريات محلية'],
         ['purchases.create', ['kind' => 'import'], 'purchases.import', 'فاتورة استيراد'],
@@ -16,6 +16,10 @@
 <x-page-header :title="$inv->kindLabel().' — '.$inv->number">
     @if ($inv->inTransit())
         @can('purchases.import')<a href="{{ route('purchases.receive', $inv) }}" class="btn btn-brand"><i class="bi bi-box-arrow-in-down"></i> استلام البضاعة</a>@endcan
+        @can('purchases.cancel')<button class="btn btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#cancelbox"><i class="bi bi-x-circle"></i> إلغاء الفاتورة</button>@endcan
+    @endif
+    @if ($inv->canReturn())
+        @can('purchases.return')<a href="{{ route('purchase-returns.create', $inv) }}" class="btn btn-outline-danger"><i class="bi bi-arrow-return-left"></i> مردود</a>@endcan
     @endif
     @if ($copyTargets->isNotEmpty())
         <div class="dropdown">
@@ -29,6 +33,22 @@
     @endif
     <button onclick="print()" class="btn btn-outline-secondary"><i class="bi bi-printer"></i></button>
 </x-page-header>
+
+@if ($inv->inTransit())
+@can('purchases.cancel')
+<form method="POST" action="{{ route('purchases.cancel', $inv) }}" class="card p-3 mb-3 border-danger collapse no-print" id="cancelbox"
+      onsubmit="return confirm('إلغاء الفاتورة وعكس قيدها وكل قيود تكاليف الشحن؟ لا يمكن التراجع.')">
+    @csrf
+    <div class="fw-semibold text-danger mb-2"><i class="bi bi-x-circle"></i> إلغاء فاتورة استيراد في الطريق</div>
+    <div class="small text-muted mb-2">يُعكس قيد الفاتورة (فيرجع رصيد المورد) وقيود كل تكاليف الشحن (فترجع المبالغ للصندوق/الخزنة/شركة الشحن). إن كانت بعض التكاليف لا تُسترد فعلاً سجّلها بعد ذلك مصروفاً بقيد يدوي.</div>
+    <div class="row g-2">
+        <div class="col-6 col-md-3"><input type="date" class="form-control form-control-sm" name="cancel_date" value="{{ old('cancel_date', now()->toDateString()) }}" required></div>
+        <div class="col-12 col-md-6"><input class="form-control form-control-sm" name="reason" value="{{ old('reason') }}" placeholder="سبب الإلغاء" required maxlength="300"></div>
+        <div class="col-12 col-md-3"><button class="btn btn-sm btn-danger w-100">تأكيد الإلغاء</button></div>
+    </div>
+</form>
+@endcan
+@endif
 
 <div class="card p-3 mb-3">
     <div class="row g-2 small">
@@ -44,6 +64,7 @@
         @if ($inv->received_date && $inv->isImport())<div class="col-6 col-md-3"><span class="text-muted">تاريخ الاستلام:</span> <b class="num">{{ $inv->received_date->format('Y-m-d') }}</b></div>@endif
         <div class="col-6 col-md-3"><span class="text-muted">بواسطة:</span> {{ $inv->creator?->name }}</div>
         @if ($inv->notes)<div class="col-12"><span class="text-muted">ملاحظات:</span> {{ $inv->notes }}</div>@endif
+        @if ($inv->isCancelled())<div class="col-12 text-danger"><i class="bi bi-x-circle"></i> أُلغيت بتاريخ <span class="num">{{ $inv->cancelled_date?->format('Y-m-d') }}</span> — {{ $inv->cancel_reason }}</div>@endif
         <div class="col-12"><span class="text-muted">القيود:</span>
             @foreach ([$inv->journalEntry, $inv->receiveEntry] as $e)
                 @if ($e)@can('journal.view')<a href="{{ route('journal.show', $e) }}" class="num">{{ $e->number }}</a>@else<span class="num">{{ $e->number }}</span>@endcan @endif
@@ -57,7 +78,7 @@
     <thead><tr>
         <th>الصنف</th><th class="num">الكمية</th><th class="num">السعر {{ $usd ? '$' : '' }}</th><th class="num">الإجمالي {{ $usd ? '$' : '' }}</th>
         @if ($usd)<th class="num d-none d-md-table-cell">بالدينار</th>@endif
-        @if ($showCost && ! $inv->inTransit())<th class="num">نصيب الشحن</th><th class="num">تكلفة القطعة</th>@endif
+        @if ($showCost && $inv->canReturn())<th class="num">نصيب الشحن</th><th class="num">تكلفة القطعة</th>@endif
         <th class="num d-none d-md-table-cell">سعر البيع</th>
     </tr></thead>
     <tbody>
@@ -69,13 +90,13 @@
             <td class="num">{{ amount($l->unit_price, $d) }}</td>
             <td class="num">{{ amount($l->line_total, $d) }}</td>
             @if ($usd)<td class="num d-none d-md-table-cell">{{ amount($l->line_base) }}</td>@endif
-            @if ($showCost && ! $inv->inTransit())<td class="num">{{ amount($l->cost_share, 3, true) }}</td><td class="num fw-semibold">{{ amount($l->unit_cost) }}</td>@endif
+            @if ($showCost && $inv->canReturn())<td class="num">{{ amount($l->cost_share, 3, true) }}</td><td class="num fw-semibold">{{ amount($l->unit_cost) }}</td>@endif
             <td class="num d-none d-md-table-cell">{{ $l->sale_price ? amount($l->sale_price) : '' }}</td>
         </tr>
     @endforeach
         <tr class="row-total"><td>المجموع</td><td class="num">{{ $inv->totalQty() }}</td><td></td><td class="num">{{ money($inv->subtotal, $inv->currency_code) }}</td>
             @if ($usd)<td class="num d-none d-md-table-cell">{{ amount($inv->subtotal_base) }}</td>@endif
-            @if ($showCost && ! $inv->inTransit())<td class="num">{{ amount($inv->costs_base, 3, true) }}</td><td></td>@endif<td class="d-none d-md-table-cell"></td></tr>
+            @if ($showCost && $inv->canReturn())<td class="num">{{ amount($inv->costs_base, 3, true) }}</td><td></td>@endif<td class="d-none d-md-table-cell"></td></tr>
     </tbody>
 </table>
 </div></div>
@@ -151,8 +172,20 @@
         <div class="d-flex justify-content-between"><span>قيمة البضاعة بالدينار</span><b class="num">{{ money($inv->subtotal_base) }}</b></div>
         <div class="d-flex justify-content-between"><span>تكاليف الشحن</span><b class="num">{{ money($inv->costs_base) }}</b></div>
         <hr class="my-2">
-        <div class="d-flex justify-content-between fs-5"><span>{{ $inv->inTransit() ? 'التكلفة حتى الآن' : 'تكلفة البضاعة النهائية' }}</span><b class="num">{{ money(\App\Support\Money::fromMinor(\App\Support\Money::toMinor($inv->subtotal_base) + \App\Support\Money::toMinor($inv->costs_base))) }}</b></div>
+        <div class="d-flex justify-content-between fs-5"><span>{{ $inv->isCancelled() ? 'ملغاة — عُكست كل قيودها' : ($inv->inTransit() ? 'التكلفة حتى الآن' : 'تكلفة البضاعة النهائية') }}</span><b class="num">{{ money(\App\Support\Money::fromMinor(\App\Support\Money::toMinor($inv->subtotal_base) + \App\Support\Money::toMinor($inv->costs_base))) }}</b></div>
     </div></div>
 </div>
-<p class="small text-muted mt-2 no-print">الفاتورة مرحّلة ولا تُعدّل. للتصحيح: قيد عكسي من المحاسب، أو مردود مشتريات (لاحقاً).</p>
+@if ($inv->returns->isNotEmpty())
+<div class="card mt-3"><div class="card-header bg-white fw-bold"><i class="bi bi-arrow-return-left"></i> المردودات على هذه الفاتورة</div>
+<div class="table-responsive"><table class="table table-sm mb-0">
+    <thead><tr><th>الرقم</th><th>التاريخ</th><th class="num">الكمية</th><th class="num">القيمة</th></tr></thead>
+    <tbody>
+    @foreach ($inv->returns as $r)
+        <tr><td class="num"><a href="{{ route('purchase-returns.show', $r) }}">{{ $r->number }}</a></td><td class="num">{{ $r->return_date->format('Y-m-d') }}</td>
+            <td class="num">{{ $r->lines->sum('qty') }}</td><td class="num">{{ money($r->total, $r->currency_code) }}</td></tr>
+    @endforeach
+    </tbody>
+</table></div></div>
+@endif
+<p class="small text-muted mt-2 no-print">الفاتورة مرحّلة ولا تُعدّل. للتصحيح: مردود مشتريات، أو إلغاء فاتورة الاستيراد قبل استلامها، أو قيد عكسي من المحاسب.</p>
 @endsection

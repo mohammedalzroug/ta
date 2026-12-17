@@ -50,6 +50,37 @@ class PurchasingHttpTest extends TestCase
         $this->get("/purchases/{$transit->id}")->assertSee('استلام البضاعة')->assertSee('إضافة تكلفة');
         $this->get('/reports/supplier-aging')->assertSee('مؤسسة النور للإكسسوارات')->assertSee('Shenzhen Mobile Trading Co.');
         $this->get('/currency')->assertSee('بانتظار الدولار');
+        $ret = \App\Models\PurchaseReturn::first();
+        foreach (['/purchase-returns', '/purchase-returns/'.$ret->id, "/purchases/{$received->id}/return", "/purchases/{$ret->purchase_invoice_id}"] as $url) {
+            $this->get($url)->assertOk();
+        }
+        $this->get("/purchases/{$ret->purchase_invoice_id}")->assertSee($ret->number)->assertSee('مردود');
+        $this->get('/purchases/'.PurchaseInvoice::where('status', 'cancelled')->value('id'))->assertSee('ملغاة')->assertSee('المورد لم يوفّر الكمية')->assertDontSee('استلام البضاعة');
+        $this->get('/reports/purchases?from='.now()->subYear()->toDateString())->assertSee($ret->number)->assertDontSee('DP-551');
+        $this->get("/purchases/{$transit->id}/return")->assertNotFound();
+    }
+
+    public function test_return_and_cancel_via_forms(): void
+    {
+        $this->as('admin');
+        $inv = PurchaseInvoice::where('status', 'received')->with('lines')->first();
+        $line = $inv->lines->first();
+        $this->post("/purchases/{$inv->id}/return", ['return_date' => now()->toDateString(), 'refund_type' => 'supplier',
+            'lines' => [$line->id => ['qty' => $line->qty + 1]]])->assertSessionHasErrors();
+        $this->post("/purchases/{$inv->id}/return", ['return_date' => now()->toDateString(), 'refund_type' => 'supplier', 'lines' => [$line->id => ['qty' => 1]]])
+            ->assertRedirect()->assertSessionHas('success');
+        $this->assertSame(1, \App\Models\PurchaseReturn::where('purchase_invoice_id', $inv->id)->count());
+
+        $transit = PurchaseInvoice::where('status', 'in_transit')->first();
+        $this->post("/purchases/{$transit->id}/cancel", ['cancel_date' => now()->toDateString()])->assertSessionHasErrors('reason');
+        $this->post("/purchases/{$transit->id}/cancel", ['cancel_date' => now()->toDateString(), 'reason' => 'تجربة'])->assertRedirect();
+        $this->assertSame('cancelled', $transit->fresh()->status);
+
+        // مسؤول المشتريات: مردود نعم، إلغاء لا
+        $this->as('purchaser1');
+        $this->get("/purchases/{$inv->id}/return")->assertOk();
+        $imp = PurchaseInvoice::where('kind', 'import')->where('status', 'received')->first();
+        $this->post("/purchases/{$imp->id}/cancel", ['cancel_date' => now()->toDateString(), 'reason' => 'x'])->assertForbidden();
     }
 
     public function test_local_purchase_via_form_and_validation(): void

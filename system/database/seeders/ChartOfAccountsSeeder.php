@@ -88,6 +88,7 @@ class ChartOfAccountsSeeder extends Seeder
                     ['5210', 'مصاريف متنوعة', 'exp_misc', false],
                     ['5211', 'مصروف الإهلاك', 'exp_depreciation', false],
                     ['5212', 'مكافآت الموظفين', 'exp_bonuses', false],
+                    ['5213', 'فروقات مردودات المشتريات', 'purchase_return_diff', false],
                 ]],
             ]],
         ];

@@ -109,7 +109,7 @@ class SupplierService
     {
         $asOf = Carbon::parse($asOf ?? now())->startOfDay();
         $usd = $supplier->isForeign();
-        $lines = JournalLine::with('entry:id,number,reference,source_type,source_id,description')
+        $lines = JournalLine::with('entry:id,number,reference,source_type,source_id,description,status')
             ->where('account_id', $supplier->account_id)->whereDate('entry_date', '<=', $asOf->toDateString())
             ->orderBy('entry_date')->orderBy('journal_entry_id')->get();
 
@@ -120,6 +120,10 @@ class SupplierService
         $open = [];
         $paid = 0;
         foreach ($lines as $l) {
+            // القيود الملغاة (المعكوسة) وقيود عكسها يلغي بعضها بعضاً، فلا تدخل في الأعمار
+            if ($l->entry->status === 'reversed' || $l->entry->source_type === 'reversal') {
+                continue;
+            }
             $cr = Money::toMinor($usd ? $l->fx_credit : $l->credit);
             $dr = Money::toMinor($usd ? $l->fx_debit : $l->debit);
             if ($cr > 0) {

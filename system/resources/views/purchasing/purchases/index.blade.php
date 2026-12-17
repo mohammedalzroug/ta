@@ -25,7 +25,7 @@
             <td class="num"><a href="{{ route('purchases.show', $i) }}">{{ $i->number }}</a></td>
             <td class="num">{{ $i->invoice_date->format('Y-m-d') }}</td>
             <td class="small">{{ $i->partyName() }}<div class="text-muted d-md-none">{{ $i->warehouse->name }}</div></td>
-            <td><span class="badge {{ $i->inTransit() ? 'text-bg-warning' : 'text-bg-light border' }}">{{ $i->statusLabel() }}</span>
+            <td><span class="badge {{ $i->inTransit() ? 'text-bg-warning' : ($i->isCancelled() ? 'text-bg-danger' : 'text-bg-light border') }}">{{ $i->statusLabel() }}</span>
                 <div class="small text-muted">{{ $i->payment_type === 'cash' ? 'نقداً' : 'آجل' }}</div></td>
             <td class="num">{{ money($i->subtotal, $i->currency_code) }}@if ($i->currency_code === 'USD')<div class="small text-muted">{{ money($i->subtotal_base) }}</div>@endif</td>
         </tr>

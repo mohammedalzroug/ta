@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\PurchaseInvoice;
+use App\Models\PurchaseReturn;
 use App\Models\Supplier;
 use App\Services\Purchasing\SupplierService;
 use App\Support\Money;
@@ -37,19 +38,26 @@ class PurchaseReportController extends Controller
         $from = $request->query('from') ?: now()->startOfMonth()->toDateString();
         $to = $request->query('to') ?: now()->toDateString();
         $invoices = PurchaseInvoice::with(['supplier', 'branch'])->allowedFor($request->user())
-            ->whereBetween('invoice_date', [$from, $to])
+            ->whereBetween('invoice_date', [$from, $to])->where('status', '!=', 'cancelled')
             ->when($request->query('kind'), fn ($q, $v) => $q->where('kind', $v))
             ->when($request->query('supplier_id'), fn ($q, $v) => $q->where('supplier_id', $v))
             ->orderBy('invoice_date')->orderBy('id')->get();
-        $bySupplier = $invoices->groupBy(fn ($i) => $i->partyName())->map(fn ($g) => [
+        $returns = PurchaseReturn::with(['supplier', 'invoice'])->allowedFor($request->user())
+            ->whereBetween('return_date', [$from, $to])
+            ->when($request->query('kind'), fn ($q, $v) => $q->whereHas('invoice', fn ($w) => $w->where('kind', $v)))
+            ->when($request->query('supplier_id'), fn ($q, $v) => $q->where('supplier_id', $v))
+            ->orderBy('return_date')->orderBy('id')->get();
+        $retBy = $returns->groupBy(fn ($r) => $r->partyName())->map(fn ($g) => $g->sum(fn ($r) => Money::toMinor($r->total_base)));
+        $bySupplier = $invoices->groupBy(fn ($i) => $i->partyName())->map(fn ($g, $name) => [
             'count' => $g->count(),
             'subtotal_base' => Money::fromMinor($g->sum(fn ($i) => Money::toMinor($i->subtotal_base))),
             'costs_base' => Money::fromMinor($g->sum(fn ($i) => Money::toMinor($i->costs_base))),
             'usd' => Money::fromMinor($g->where('currency_code', 'USD')->sum(fn ($i) => Money::toMinor($i->subtotal))),
+            'returns' => Money::fromMinor($retBy[$name] ?? 0),
         ])->sortByDesc(fn ($r) => Money::toMinor($r['subtotal_base']));
 
         return view('purchasing.reports.purchases', [
-            'invoices' => $invoices, 'bySupplier' => $bySupplier, 'from' => $from, 'to' => $to,
+            'invoices' => $invoices, 'bySupplier' => $bySupplier, 'returns' => $returns, 'from' => $from, 'to' => $to,
             'suppliers' => Supplier::orderBy('name')->get(),
         ]);
     }

@@ -65,6 +65,7 @@
                     ['purchases.create', 'bi-cart-plus', 'فاتورة مشتريات محلية', 'purchases.local', 'purchases.create:local', ['kind' => 'local']],
                     ['purchases.create', 'bi-airplane', 'فاتورة استيراد', 'purchases.import', 'purchases.create:import', ['kind' => 'import']],
                     ['purchases.index', 'bi-receipt', 'فواتير المشتريات', 'purchases.view', 'purchases.index|purchases.show|purchases.receive'],
+                    ['purchase-returns.index', 'bi-arrow-return-left', 'مردودات المشتريات', 'purchases.view', 'purchase-returns.*'],
                     ['suppliers.index', 'bi-person-vcard', 'الموردون', 'suppliers.view', 'suppliers.*'],
                     ['supplier-payments.index', 'bi-cash-coin', 'سداد الموردين', 'suppliers.view', 'supplier-payments.*'],
                     ['currency.index', 'bi-safe', 'خزنة الدولار وشراء العملة', 'currency.exchange', 'currency.*'],
