@@ -61,6 +61,16 @@
                     ['reports.stock', 'bi-clipboard-data', 'تقرير المخزون', 'reports.stock', 'reports.stock'],
                     ['reports.item-ledger', 'bi-arrow-left-right', 'حركة الصنف', 'inventory.view', 'reports.item-ledger'],
                 ]],
+                ['المشتريات والموردون', [
+                    ['purchases.create', 'bi-cart-plus', 'فاتورة مشتريات محلية', 'purchases.local', 'purchases.create:local', ['kind' => 'local']],
+                    ['purchases.create', 'bi-airplane', 'فاتورة استيراد', 'purchases.import', 'purchases.create:import', ['kind' => 'import']],
+                    ['purchases.index', 'bi-receipt', 'فواتير المشتريات', 'purchases.view', 'purchases.index|purchases.show|purchases.receive'],
+                    ['suppliers.index', 'bi-person-vcard', 'الموردون', 'suppliers.view', 'suppliers.*'],
+                    ['supplier-payments.index', 'bi-cash-coin', 'سداد الموردين', 'suppliers.view', 'supplier-payments.*'],
+                    ['currency.index', 'bi-safe', 'خزنة الدولار وشراء العملة', 'currency.exchange', 'currency.*'],
+                    ['reports.supplier-aging', 'bi-hourglass-split', 'أعمار ديون الموردين', 'reports.purchases', 'reports.supplier-aging'],
+                    ['reports.purchases', 'bi-bar-chart', 'تقرير المشتريات', 'reports.purchases', 'reports.purchases'],
+                ]],
                 ['التقارير', [
                     ['reports.ledger', 'bi-book', 'دفتر الأستاذ', 'reports.ledger', 'reports.ledger'],
                     ['reports.trial-balance', 'bi-scale', 'ميزان المراجعة', 'reports.trial_balance', 'reports.trial-balance'],
@@ -86,7 +96,7 @@
                             [$route, $icon, $label, $perm, $pattern] = $mi;
                             $params = $mi[5] ?? [];
                             [$pat, $typeParam] = array_pad(explode(':', $pattern), 2, null);
-                            $active = request()->routeIs(...explode('|', $pat)) && (! $typeParam || request()->route('type') === $typeParam);
+                            $active = request()->routeIs(...explode('|', $pat)) && (! $typeParam || in_array($typeParam, [request()->route('type'), request()->route('kind')], true));
                         @endphp
                         <a class="nav-link {{ $active ? 'active' : '' }}" href="{{ route($route, $params) }}">
                             <i class="bi {{ $icon }}"></i> {{ $label }}

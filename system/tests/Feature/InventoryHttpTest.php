@@ -71,7 +71,7 @@ class InventoryHttpTest extends TestCase
         $json = $this->getJson("/items/search?q=8806095300001&warehouse_id={$wh->id}")->json();
         $this->assertCount(1, $json);
         $this->assertSame($item->id, $json[0]['id']);
-        $this->assertSame(8, $json[0]['qty']);
+        $this->assertSame(13, $json[0]['qty']); // 8 افتتاحي + 5 من فاتورة المشتريات التجريبية
     }
 
     public function test_create_item_with_image(): void

@@ -16,14 +16,32 @@ class JournalEntry extends Model
         'stock_opening' => 'أرصدة افتتاحية للمخزون',
         'stock_adjustment' => 'تسوية مخزون',
         'stock_transfer' => 'نقل بضاعة',
+        'purchase' => 'فاتورة مشتريات محلية',
+        'purchase_import' => 'فاتورة استيراد',
+        'purchase_cost' => 'تكلفة شحن',
+        'purchase_receive' => 'استلام بضاعة مستوردة',
+        'supplier_payment' => 'سداد مورد',
+        'supplier_opening' => 'رصيد افتتاحي لمورد',
+        'fx_pay' => 'شراء عملة — دفع الدينار',
+        'fx_receive' => 'شراء عملة — استلام الدولار',
     ];
 
     /** رابط المستند الذي ولّد القيد (فاتورة، مستند مخزون...) */
     public function sourceUrl(): ?string
     {
-        return str_starts_with($this->source_type, 'stock_') && $this->source_id
-            ? route('stock-docs.show', $this->source_id)
-            : null;
+        if (! $this->source_id) {
+            return null;
+        }
+
+        return match (true) {
+            str_starts_with($this->source_type, 'stock_') => route('stock-docs.show', $this->source_id),
+            in_array($this->source_type, ['purchase', 'purchase_import', 'purchase_receive'], true) => route('purchases.show', $this->source_id),
+            $this->source_type === 'purchase_cost' => ($inv = PurchaseCost::find($this->source_id)?->purchase_invoice_id) ? route('purchases.show', $inv) : null,
+            $this->source_type === 'supplier_payment' => route('supplier-payments.show', $this->source_id),
+            $this->source_type === 'supplier_opening' => route('suppliers.show', $this->source_id),
+            in_array($this->source_type, ['fx_pay', 'fx_receive'], true) => route('currency.show', $this->source_id),
+            default => null,
+        };
     }
 
     protected $fillable = [

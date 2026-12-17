@@ -40,6 +40,16 @@ class Permission extends Model
                 'stock.transfer' => 'نقل بضاعة بين المستودعات',
                 'reports.stock' => 'تقرير المخزون وكرت الصنف',
             ],
+            'المشتريات والموردون' => [
+                'suppliers.view' => 'عرض الموردين وكشوف حساباتهم',
+                'suppliers.manage' => 'إضافة وتعديل الموردين',
+                'purchases.view' => 'عرض فواتير المشتريات',
+                'purchases.local' => 'فاتورة مشتريات محلية',
+                'purchases.import' => 'فواتير الاستيراد وتكاليف الشحن والاستلام',
+                'supplier_payments.create' => 'سداد الموردين',
+                'currency.exchange' => 'خزنة الدولار وشراء العملة',
+                'reports.purchases' => 'تقرير المشتريات وأعمار ديون الموردين',
+            ],
             'التقارير' => [
                 'reports.ledger' => 'دفتر الأستاذ',
                 'reports.trial_balance' => 'ميزان المراجعة',

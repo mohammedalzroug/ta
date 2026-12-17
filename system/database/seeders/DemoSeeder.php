@@ -28,6 +28,7 @@ class DemoSeeder extends Seeder
         $admin = User::updateOrCreate(['username' => 'admin'], ['name' => 'المدير', 'password' => 'admin123', 'role_id' => $role('admin'), 'branch_id' => null]);
         User::updateOrCreate(['username' => 'accountant'], ['name' => 'المحاسب', 'password' => '123456', 'role_id' => $role('accountant'), 'branch_id' => null]);
         User::updateOrCreate(['username' => 'cashier1'], ['name' => 'كاشير الفرع الرئيسي', 'password' => '123456', 'role_id' => $role('cashier'), 'branch_id' => $main->id]);
+        User::updateOrCreate(['username' => 'purchaser1'], ['name' => 'مشتريات الفرع الرئيسي', 'password' => '123456', 'role_id' => $role('purchaser'), 'branch_id' => $main->id]);
         User::updateOrCreate(['username' => 'cashier2'], ['name' => 'كاشير الفرع الثاني', 'password' => '123456', 'role_id' => $role('cashier'), 'branch_id' => $second->id]);
 
         // أسعار صرف وهمية لآخر 30 يوماً
@@ -55,20 +56,12 @@ class DemoSeeder extends Seeder
                 ['account' => 'capital', 'credit' => 65000 + round(5000 * $rate(28), 3)],
             ],
         ]);
-        $journal->post([
-            'entry_date' => $d(20), 'description' => 'دفع دينار للصراف لشراء 2000 دولار', 'branch_id' => $main->id,
-            'lines' => [
-                ['account' => 'fx_purchase_clearing', 'debit' => round(2000 * $rate(20), 3)],
-                ['account' => "cash_lyd.branch.{$main->id}", 'credit' => round(2000 * $rate(20), 3)],
-            ],
-        ]);
-        $journal->post([
-            'entry_date' => $d(19), 'description' => 'استلام 2000 دولار من الصراف', 'branch_id' => $main->id,
-            'lines' => [
-                ['account' => 'usd_safe', 'fx_debit' => 2000, 'fx_rate' => $rate(20)],
-                ['account' => 'fx_purchase_clearing', 'credit' => round(2000 * $rate(20), 3)],
-            ],
-        ]);
+        $fx = app(\App\Services\Purchasing\CurrencyExchangeService::class);
+        $cashMain = \App\Models\Account::where('system_key', "cash_lyd.branch.{$main->id}")->first();
+        $safe = \App\Models\Account::bySystemKey('usd_safe');
+        $ex = $fx->create(['exchange_date' => $d(20), 'exchanger' => 'صرافة الميدان', 'pay_account_id' => $cashMain->id, 'safe_account_id' => $safe->id,
+            'usd_amount' => 2000, 'rate' => $rate(20)], $admin);
+        $fx->receive($ex, ['received_date' => $d(18)], $admin);
         foreach ([[$main, 15, 'exp_rent', 2500, 'إيجار شهر الفرع الرئيسي'], [$second, 15, 'exp_rent', 1800, 'إيجار شهر الفرع الثاني'],
             [$main, 10, 'exp_utilities', 320.5, 'فاتورة كهرباء'], [$second, 7, 'exp_telecom', 150, 'اشتراك إنترنت'],
             [$main, 3, 'exp_misc', 75.25, 'أدوات نظافة وضيافة']] as [$branch, $ago, $exp, $amount, $desc]) {
@@ -89,6 +82,7 @@ class DemoSeeder extends Seeder
         ]);
 
         $this->seedInventory($wMain, $wSecond, $d);
+        $this->seedPurchasing($admin, $main, $second, $wMain, $wSecond, $d, $rate);
         Auth::logout();
     }
 
@@ -137,5 +131,58 @@ class DemoSeeder extends Seeder
             'lines' => [['item_id' => $byCode('P00003'), 'qty' => 3], ['item_id' => $byCode('P00005'), 'qty' => 10]]]);
         $docs->postAdjustment(['doc_date' => $d(2), 'warehouse_id' => $wMain->id, 'notes' => 'جرد شهري — الإكسسوارات',
             'lines' => [['item_id' => $byCode('P00010'), 'counted_qty' => 58], ['item_id' => $byCode('P00011'), 'counted_qty' => 153], ['item_id' => $byCode('P00009'), 'counted_qty' => 50]]]);
+    }
+
+    /** المرحلة 3: موردون، مشتريات محلية، استيراد مستلم وآخر في الطريق، سداد، شراء عملة معلّق */
+    private function seedPurchasing(User $admin, Branch $main, Branch $second, \App\Models\Warehouse $wMain, \App\Models\Warehouse $wSecond, callable $d, callable $rate): void
+    {
+        $suppliers = app(\App\Services\Purchasing\SupplierService::class);
+        $purchases = app(\App\Services\Purchasing\PurchaseService::class);
+        $payments = app(\App\Services\Purchasing\SupplierPaymentService::class);
+        $acc = fn ($key) => \App\Models\Account::where('system_key', $key)->orWhere('code', $key)->first()->id;
+        $item = fn ($code) => \App\Models\Item::where('code', $code)->value('id');
+        $cashMain = $acc("cash_lyd.branch.{$main->id}");
+        $safe = $acc('usd_safe');
+
+        $amal = $suppliers->create(['name' => 'شركة الأمل للهواتف', 'phone' => '0911234567', 'currency_code' => 'LYD', 'payment_days' => 30, 'address' => 'طرابلس — سوق الثلاثاء']);
+        $noor = $suppliers->create(['name' => 'مؤسسة النور للإكسسوارات', 'phone' => '0925556677', 'currency_code' => 'LYD', 'payment_days' => 15,
+            'opening_balance' => 1200, 'opening_date' => $d(27)]);
+        $shenzhen = $suppliers->create(['name' => 'Shenzhen Mobile Trading Co.', 'phone' => '+8613800000000', 'currency_code' => 'USD', 'payment_days' => 45, 'address' => 'الصين — شنجن']);
+        $suppliers->create(['name' => 'Dubai Phones LLC', 'phone' => '+971501234567', 'currency_code' => 'USD', 'payment_days' => 30,
+            'opening_balance' => 800, 'opening_rate' => $rate(27), 'opening_date' => $d(27)]);
+
+        // محلية آجل قديمة (متأخرة) — ومحلية آجل بتكلفة نقل — ونقدية في الفرعين
+        $purchases->postLocal(['invoice_date' => $d(25), 'warehouse_id' => $wMain->id, 'payment_type' => 'credit', 'supplier_id' => $noor->id, 'supplier_ref' => 'N-4471',
+            'lines' => [['item_id' => $item('P00005'), 'qty' => 30, 'unit_price' => 21], ['item_id' => $item('P00006'), 'qty' => 50, 'unit_price' => 7.5]]], $admin);
+        $purchases->postLocal(['invoice_date' => $d(16), 'warehouse_id' => $wMain->id, 'payment_type' => 'credit', 'supplier_id' => $amal->id, 'supplier_ref' => 'AM-1029',
+            'lines' => [['item_id' => $item('P00001'), 'qty' => 5, 'unit_price' => 935, 'imei' => '356789100000011, 356789100000029'], ['item_id' => $item('P00003'), 'qty' => 3, 'unit_price' => 850]],
+            'costs' => [['description' => 'نقل من المورد', 'amount' => 40, 'pay_account_id' => $cashMain]]], $admin);
+        $purchases->postLocal(['invoice_date' => $d(8), 'warehouse_id' => $wMain->id, 'payment_type' => 'cash', 'pay_account_id' => $cashMain, 'notes' => 'شراء من السوق',
+            'lines' => [['item_id' => $item('P00011'), 'qty' => 20, 'unit_price' => 1.7], ['item_id' => $item('P00010'), 'qty' => 10, 'unit_price' => 3.8]]], $admin);
+        $purchases->postLocal(['invoice_date' => $d(6), 'warehouse_id' => $wSecond->id, 'payment_type' => 'cash', 'pay_account_id' => $acc("cash_lyd.branch.{$second->id}"),
+            'lines' => [['item_id' => $item('P00015'), 'qty' => 5, 'unit_price' => 60, 'sale_price' => 99]]], $admin);
+
+        // استيراد: فاتورة → شحن من خزنة الدولار + جمرك وتخليص بالدينار → استلام
+        $im = $purchases->createImport(['invoice_date' => $d(14), 'supplier_id' => $shenzhen->id, 'fx_rate' => $rate(14), 'warehouse_id' => $wMain->id, 'supplier_ref' => 'SZ-88213',
+            'lines' => [['item_id' => $item('P00002'), 'qty' => 6, 'unit_price' => 270], ['item_id' => $item('P00003'), 'qty' => 10, 'unit_price' => 115], ['item_id' => $item('P00008'), 'qty' => 30, 'unit_price' => 6]]], $admin);
+        $purchases->addCost($im, ['cost_date' => $d(12), 'description' => 'شحن جوي', 'currency_code' => 'USD', 'amount' => 180, 'pay_account_id' => $safe], $admin);
+        $purchases->addCost($im->fresh(), ['cost_date' => $d(9), 'description' => 'جمرك', 'amount' => 350, 'pay_account_id' => $cashMain], $admin);
+        $purchases->addCost($im->fresh(), ['cost_date' => $d(9), 'description' => 'تخليص', 'amount' => 150, 'pay_account_id' => $cashMain], $admin);
+        $purchases->receive($im->fresh(), ['received_date' => $d(7), 'warehouse_id' => $wMain->id,
+            'sale_prices' => [$im->lines->firstWhere('item_id', $item('P00002'))->id => 2300]], $admin);
+
+        // استيراد ما زال في الطريق
+        $transit = $purchases->createImport(['invoice_date' => $d(4), 'supplier_id' => $shenzhen->id, 'fx_rate' => $rate(4), 'warehouse_id' => $wMain->id, 'supplier_ref' => 'SZ-88390',
+            'lines' => [['item_id' => $item('P00004'), 'qty' => 4, 'unit_price' => 640], ['item_id' => $item('P00001'), 'qty' => 10, 'unit_price' => 128]]], $admin);
+        $purchases->addCost($transit, ['cost_date' => $d(3), 'description' => 'شحن جوي', 'currency_code' => 'USD', 'amount' => 120, 'pay_account_id' => $safe], $admin);
+
+        // سداد: دينار من الصندوق والمصرف، ودولار من الخزنة (تظهر فروقات الصرف)
+        $payments->pay(['payment_date' => $d(5), 'supplier_id' => $amal->id, 'pay_account_id' => $cashMain, 'amount' => 2000, 'notes' => 'دفعة من الحساب'], $admin);
+        $payments->pay(['payment_date' => $d(3), 'supplier_id' => $noor->id, 'pay_account_id' => $acc('110301'), 'amount' => 500], $admin);
+        $payments->pay(['payment_date' => $d(5), 'supplier_id' => $shenzhen->id, 'pay_account_id' => $safe, 'amount' => 2000, 'notes' => 'تحويل للمورد'], $admin);
+
+        // شراء دولار: دُفع الدينار ولم يُستلم الدولار بعد
+        app(\App\Services\Purchasing\CurrencyExchangeService::class)->create(['exchange_date' => $d(1), 'exchanger' => 'صرافة الميدان',
+            'pay_account_id' => $cashMain, 'safe_account_id' => $safe, 'usd_amount' => 1500, 'rate' => $rate(1)], $admin);
     }
 }

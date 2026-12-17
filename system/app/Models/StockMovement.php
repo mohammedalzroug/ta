@@ -16,6 +16,7 @@ class StockMovement extends Model
         'transfer_in' => 'نقل — وارد',
         'transfer_out' => 'نقل — صادر',
         'purchase' => 'مشتريات',
+        'purchase_import' => 'استيراد',
         'sale' => 'مبيعات',
     ];
 
@@ -41,6 +42,7 @@ class StockMovement extends Model
     {
         return match ($this->source_type) {
             'stock_document' => route('stock-docs.show', $this->source_id),
+            'purchase_invoice' => route('purchases.show', $this->source_id),
             default => null,
         };
     }

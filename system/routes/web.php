@@ -2,6 +2,11 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\CurrencyExchangeController;
+use App\Http\Controllers\PurchaseController;
+use App\Http\Controllers\PurchaseReportController;
+use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\SupplierPaymentController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\DashboardController;
@@ -81,4 +86,44 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/stock-docs/{doc}', [StockDocumentController::class, 'show'])->name('stock-docs.show')->middleware('can:inventory.view');
     Route::get('/reports/stock', StockReportController::class)->name('reports.stock')->middleware('can:reports.stock');
     Route::get('/reports/item-ledger', ItemLedgerController::class)->name('reports.item-ledger')->middleware('can:inventory.view');
+
+    // المشتريات والموردون
+    Route::get('/suppliers', [SupplierController::class, 'index'])->name('suppliers.index')->middleware('can:suppliers.view');
+    Route::middleware('can:suppliers.manage')->group(function () {
+        Route::get('/suppliers/create', [SupplierController::class, 'create'])->name('suppliers.create');
+        Route::post('/suppliers', [SupplierController::class, 'store'])->name('suppliers.store');
+        Route::get('/suppliers/{supplier}/edit', [SupplierController::class, 'edit'])->name('suppliers.edit');
+        Route::put('/suppliers/{supplier}', [SupplierController::class, 'update'])->name('suppliers.update');
+    });
+    Route::get('/suppliers/{supplier}', [SupplierController::class, 'show'])->name('suppliers.show')->middleware('can:suppliers.view');
+
+    Route::get('/purchases', [PurchaseController::class, 'index'])->name('purchases.index')->middleware('can:purchases.view');
+    Route::get('/purchases/new/{kind}', [PurchaseController::class, 'create'])->name('purchases.create');
+    Route::post('/purchases/new/{kind}', [PurchaseController::class, 'store'])->name('purchases.store');
+    Route::get('/purchases/{purchase}', [PurchaseController::class, 'show'])->name('purchases.show')->middleware('can:purchases.view');
+    Route::middleware('can:purchases.import')->group(function () {
+        Route::post('/purchases/{purchase}/costs', [PurchaseController::class, 'storeCost'])->name('purchases.costs.store');
+        Route::get('/purchases/{purchase}/receive', [PurchaseController::class, 'receiveForm'])->name('purchases.receive');
+        Route::post('/purchases/{purchase}/receive', [PurchaseController::class, 'receive'])->name('purchases.receive.store');
+    });
+
+    Route::get('/supplier-payments', [SupplierPaymentController::class, 'index'])->name('supplier-payments.index')->middleware('can:suppliers.view');
+    Route::middleware('can:supplier_payments.create')->group(function () {
+        Route::get('/supplier-payments/create', [SupplierPaymentController::class, 'create'])->name('supplier-payments.create');
+        Route::post('/supplier-payments', [SupplierPaymentController::class, 'store'])->name('supplier-payments.store');
+    });
+    Route::get('/supplier-payments/{payment}', [SupplierPaymentController::class, 'show'])->name('supplier-payments.show')->middleware('can:suppliers.view');
+
+    Route::middleware('can:currency.exchange')->group(function () {
+        Route::get('/currency', [CurrencyExchangeController::class, 'index'])->name('currency.index');
+        Route::get('/currency/create', [CurrencyExchangeController::class, 'create'])->name('currency.create');
+        Route::post('/currency', [CurrencyExchangeController::class, 'store'])->name('currency.store');
+        Route::get('/currency/{exchange}', [CurrencyExchangeController::class, 'show'])->name('currency.show');
+        Route::post('/currency/{exchange}/receive', [CurrencyExchangeController::class, 'receive'])->name('currency.receive');
+    });
+
+    Route::middleware('can:reports.purchases')->group(function () {
+        Route::get('/reports/supplier-aging', [PurchaseReportController::class, 'aging'])->name('reports.supplier-aging');
+        Route::get('/reports/purchases', [PurchaseReportController::class, 'purchases'])->name('reports.purchases');
+    });
 });

@@ -4,13 +4,15 @@
 @php $showCost = auth()->user()->can('inventory.costs'); $adj = $doc->type === 'adjustment'; @endphp
 <x-page-header :title="$doc->typeLabel().' — '.$doc->number">
     @php $copyTargets = collect(['transfer' => 'stock.transfer', 'adjustment' => 'stock.adjust', 'opening' => 'stock.opening'])->filter(fn ($p) => auth()->user()->can($p)); @endphp
-    @if ($copyTargets->isNotEmpty())
+    @if ($copyTargets->isNotEmpty() || auth()->user()->canAny(['purchases.local', 'purchases.import']))
         <div class="dropdown">
             <button class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-copy"></i> نسخ إلى</button>
             <ul class="dropdown-menu">
                 @foreach ($copyTargets as $t => $p)
                     <li><a class="dropdown-item" href="{{ route('stock-docs.create', ['type' => $t, 'copy' => 'stock:'.$doc->id]) }}">{{ \App\Models\StockDocument::TYPES[$t][0] }}</a></li>
                 @endforeach
+                @can('purchases.local')<li><a class="dropdown-item" href="{{ route('purchases.create', ['kind' => 'local', 'copy' => 'stock:'.$doc->id]) }}">فاتورة مشتريات محلية</a></li>@endcan
+                @can('purchases.import')<li><a class="dropdown-item" href="{{ route('purchases.create', ['kind' => 'import', 'copy' => 'stock:'.$doc->id]) }}">فاتورة استيراد</a></li>@endcan
             </ul>
         </div>
     @endif
