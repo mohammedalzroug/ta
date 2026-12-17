@@ -7,7 +7,12 @@
     $branchCash = $lydAccounts->first(fn ($a) => $a->branch_id === $defaultWarehouse?->branch_id) ?? $lydAccounts->first();
 @endphp
 <x-page-header :title="$pos ? 'نقطة البيع' : $label">
-    @can('sales.return')<a href="{{ route('sales-returns.create') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-return-right"></i> مرتجع</a>@endcan
+    <button type="button" class="btn btn-outline-danger btn-sm" id="clear-cart" title="إلغاء الفاتورة"><i class="bi bi-trash3"></i><span class="d-none d-lg-inline"> إلغاء</span></button>
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="hold" title="تعليق الفاتورة"><i class="bi bi-pause-circle"></i><span class="d-none d-lg-inline"> تعليق</span></button>
+    <button type="button" class="btn btn-outline-secondary btn-sm position-relative" data-bs-toggle="offcanvas" data-bs-target="#heldBox" title="الفواتير المعلقة"><i class="bi bi-hourglass"></i><span class="d-none d-lg-inline"> المعلقة</span>
+        <span class="position-absolute top-0 start-0 translate-middle badge rounded-pill text-bg-warning d-none" id="held-count">0</span></button>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="offcanvas" data-bs-target="#recentBox" title="آخر الفواتير"><i class="bi bi-clock-history"></i><span class="d-none d-lg-inline"> آخر الفواتير</span></button>
+    @can('sales.return')<a href="{{ route('sales-returns.create') }}" class="btn btn-outline-secondary btn-sm" title="مرتجع"><i class="bi bi-arrow-return-right"></i><span class="d-none d-lg-inline"> مرتجع</span></a>@endcan
 </x-page-header>
 @if ($last)
     <div class="alert alert-success py-2 d-flex flex-wrap gap-2 align-items-center no-print">
@@ -21,8 +26,9 @@
 @csrf
 <input type="hidden" name="customer_id" id="cust-id" value="{{ $customer?->id }}">
 
+<div class="pos-grid">
 {{-- 1) البحث عن الصنف: أول ما يراه الكاشير --}}
-<div class="position-relative mb-2">
+<div class="pos-search position-relative">
     <div class="input-group input-group-lg">
         <input class="form-control" id="search" placeholder="🔍 الكود أو الاسم أو الباركود" autocomplete="off" @if ($pos) autofocus @endif>
         <button type="button" class="btn btn-outline-secondary d-none" id="cam" title="مسح بالكاميرا"><i class="bi bi-camera"></i></button>
@@ -30,23 +36,23 @@
     <div class="list-group position-absolute shadow w-100" id="results" style="z-index:20; top:100%; max-height:320px; overflow:auto"></div>
 </div>
 
-@if ($pos && $tiles->isNotEmpty())
-    <div class="pos-tiles mb-2" id="tiles">
-        @foreach ($tiles as $t)
-            <button type="button" class="pos-tile" data-tile='@json($t)'>
-                @if ($t['image'])<img src="{{ $t['image'] }}" alt="">@endif
-                <span class="t-name">{{ $t['name'] }}</span><span class="t-price num">{{ amount($t['sale_price']) }}</span>
-            </button>
-        @endforeach
+{{-- 2) الأصناف: الأكثر مبيعاً أو حسب القسم --}}
+<div class="pos-products">
+    <div class="pos-cats" id="cats">
+        <button type="button" class="active" data-cat="">⭐ الأكثر مبيعاً</button>
+        @foreach ($categories as $c)<button type="button" data-cat="{{ $c->id }}">{{ $c->name }}</button>@endforeach
     </div>
-@endif
+    <div class="pos-tiles" id="tiles"></div>
+</div>
 
-{{-- 2) السلة --}}
-<div id="lines"></div>
-<div id="empty" class="text-center text-muted py-3 small">السلة فارغة — اختر صنفاً أو امسح الباركود</div>
+{{-- 3) السلة --}}
+<div class="pos-cart">
+    <div id="lines"></div>
+    <div id="empty" class="text-center text-muted py-3 small">السلة فارغة — اختر صنفاً أو امسح الباركود</div>
+</div>
 
-{{-- 3) الدفع --}}
-<div class="card p-2 p-md-3 mb-2">
+{{-- 4) الدفع --}}
+<div class="pos-pay card p-2 p-md-3">
     <div class="position-relative mb-2">
         <div id="cust-chip" class="{{ $customer ? '' : 'd-none' }} form-control d-flex justify-content-between align-items-center">
             <span><i class="bi bi-person-check text-success"></i> <b id="cust-name">{{ $customer?->name }}</b> <span class="small text-muted" id="cust-bal"></span></span>
@@ -96,6 +102,8 @@
     </div></div>
 </div>
 
+</div>{{-- /pos-grid --}}
+
 <div class="totals-bar card p-2 px-3">
     <div class="d-flex align-items-center gap-3">
         <div class="small text-muted">القطع <b class="num text-body" id="cnt">0</b></div>
@@ -139,6 +147,25 @@
         <input class="form-control form-control-sm pref d-none" data-pname="reference" maxlength="60">
     </div>
 </template>
+
+<div class="offcanvas offcanvas-start" tabindex="-1" id="heldBox">
+    <div class="offcanvas-header"><h6 class="offcanvas-title"><i class="bi bi-hourglass"></i> الفواتير المعلقة</h6><button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button></div>
+    <div class="offcanvas-body p-0"><div class="list-group list-group-flush" id="held-list"></div>
+        <div class="small text-muted p-3">الفاتورة المعلقة تُحفظ على هذا الجهاز فقط ولا تُرحَّل ولا تخصم من المخزون حتى تستعيدها وترحّلها.</div></div>
+</div>
+<div class="offcanvas offcanvas-start" tabindex="-1" id="recentBox">
+    <div class="offcanvas-header"><h6 class="offcanvas-title"><i class="bi bi-clock-history"></i> آخر فواتيري</h6><button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button></div>
+    <div class="offcanvas-body p-0"><div class="list-group list-group-flush">
+        @forelse ($recent as $r)
+            <div class="list-group-item d-flex justify-content-between align-items-center">
+                <a href="{{ route('sales.show', $r) }}" class="text-decoration-none"><b class="num">{{ $r->number }}</b><div class="small text-muted">{{ $r->created_at?->format('m-d H:i') }} · {{ $r->partyName() }}</div></a>
+                <div class="text-end"><div class="num fw-bold">{{ money($r->total, $r->currency_code) }}</div><a href="{{ route('sales.receipt', $r) }}" target="_blank" class="small"><i class="bi bi-printer"></i> إيصال</a></div>
+            </div>
+        @empty
+            <div class="p-3 text-muted small">لا توجد فواتير بعد.</div>
+        @endforelse
+    </div></div>
+</div>
 
 @can('customers.manage')
 <div class="modal fade" id="newCust" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
@@ -186,6 +213,7 @@
         if (same && !data.force) { const q = same.querySelector('.qty'); q.value = (parseInt(q.value) || 0) + 1; update(); flash(same); return; }
         const el = tpl.content.firstElementChild.cloneNode(true);
         el.querySelector('[data-name=item_id]').value = it.id;
+        el.dataset.item = JSON.stringify({id: it.id, name: it.name, code: it.code, sale_price: it.sale_price, wholesale_price: it.wholesale_price, track_imei: it.track_imei, image: it.image});
         el.querySelector('.item-name').textContent = it.name;
         el.querySelector('.item-name').dataset.itemQuick = it.id;
         el.querySelector('.item-code').textContent = it.code;
@@ -339,7 +367,64 @@
         list.length === 1 ? pick(list[0]) : show(list);
     });
     results.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) pick(last[b.dataset.i]); });
-    document.querySelectorAll('[data-tile]').forEach(b => b.onclick = () => addItem(JSON.parse(b.dataset.tile)));
+    // ===== لوحة الأصناف والأقسام =====
+    const TOP = @json($tiles), tilesBox = document.getElementById('tiles');
+    let tileList = [];
+    function renderTiles(list) {
+        tileList = list;
+        tilesBox.innerHTML = list.map((t, i) => `<button type="button" class="pos-tile" data-t="${i}">
+            ${t.image ? `<img src="${esc(t.image)}" alt="">` : ''}<span class="t-name">${esc(t.name)}</span><span class="t-price num">${fmt(priceOf(t))}</span>
+            ${t.qty != null ? `<span class="t-qty ${t.qty > 0 ? '' : 'text-danger'}">المخزون ${t.qty}</span>` : ''}</button>`).join('')
+            || '<div class="text-muted small p-2">لا توجد أصناف في هذا القسم</div>';
+    }
+    tilesBox.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) addItem(tileList[b.dataset.t]); });
+    document.getElementById('cats').addEventListener('click', async e => {
+        const b = e.target.closest('[data-cat]'); if (!b) return;
+        document.querySelectorAll('#cats [data-cat]').forEach(x => x.classList.toggle('active', x === b));
+        renderTiles(b.dataset.cat ? await fetchItems({category_id: b.dataset.cat}) : TOP);
+    });
+    renderTiles(TOP);
+
+    // ===== إلغاء وتعليق الفاتورة (يُحفظ على الجهاز) =====
+    const HOLD_KEY = 'pos-held-{{ auth()->id() }}-{{ $kind }}';
+    const held = () => JSON.parse(localStorage.getItem(HOLD_KEY) || '[]');
+    const saveHeld = list => { localStorage.setItem(HOLD_KEY, JSON.stringify(list)); drawHeld(); };
+    function cartData() {
+        return [...box.children].map(el => ({item: JSON.parse(el.dataset.item), qty: el.querySelector('.qty').value, unit_price: el.querySelector('.price').value, imei: el.querySelector('[data-name=imei]').value}));
+    }
+    function resetCart() {
+        box.innerHTML = ''; payBox.innerHTML = ''; autoPay = true; addPay({method: 'cash'});
+        setCustomer(null); document.getElementById('tendered').value = '';
+        if (document.getElementById('discount')) document.getElementById('discount').value = '';
+        renumber();
+    }
+    function drawHeld() {
+        const list = held(), cnt = document.getElementById('held-count');
+        cnt.textContent = list.length; cnt.classList.toggle('d-none', !list.length);
+        document.getElementById('held-list').innerHTML = list.map((h, i) => `<div class="list-group-item d-flex justify-content-between align-items-center gap-2">
+            <div><b>${esc(h.customer?.name || 'زبون نقدي')}</b><div class="small text-muted">${esc(h.at)} · ${h.lines.length} صنف · <span class="num">${fmt(h.total)}</span></div></div>
+            <div class="d-flex gap-1"><button type="button" class="btn btn-sm btn-brand" data-restore="${i}">استعادة</button><button type="button" class="btn btn-sm btn-outline-danger" data-drop="${i}"><i class="bi bi-x"></i></button></div></div>`).join('')
+            || '<div class="p-3 text-muted small">لا توجد فواتير معلقة.</div>';
+    }
+    document.getElementById('hold').onclick = () => {
+        if (!box.children.length) { alert('السلة فارغة.'); return; }
+        const list = held();
+        list.unshift({at: new Date().toLocaleString('en-GB', {hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'}), customer, lines: cartData(), total: totals().total});
+        saveHeld(list); resetCart();
+    };
+    document.getElementById('clear-cart').onclick = () => { if (box.children.length && confirm('إلغاء الفاتورة الحالية وتفريغ السلة؟')) resetCart(); };
+    document.getElementById('held-list').addEventListener('click', e => {
+        const r = e.target.closest('[data-restore]'), d = e.target.closest('[data-drop]'), list = held();
+        if (d && confirm('حذف الفاتورة المعلقة؟')) { list.splice(+d.dataset.drop, 1); saveHeld(list); }
+        if (r) {
+            if (box.children.length && !confirm('السلة الحالية ستُستبدل. متابعة؟')) return;
+            const h = list.splice(+r.dataset.restore, 1)[0]; saveHeld(list); resetCart();
+            if (h.customer) setCustomer(h.customer);
+            h.lines.slice().reverse().forEach(l => addItem(l.item, {...l, force: true}));
+            bootstrap.Offcanvas.getInstance(document.getElementById('heldBox'))?.hide();
+        }
+    });
+    drawHeld();
 
     // ===== الكاميرا =====
     if ('BarcodeDetector' in window && navigator.mediaDevices?.getUserMedia) {

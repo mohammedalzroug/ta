@@ -54,6 +54,7 @@ class ItemSearchController extends Controller
                 'qty' => $qty,
                 'unit_cost' => $showCost ? ($qty > 0 ? Money::fromMinor((int) round(Money::toMinor($b->avg_value) / $qty)) : ($i->last_cost ?? '0.000')) : null,
                 'sale_price' => $i->sale_price,
+                'wholesale_price' => $i->wholesale_price,
             ];
         })->values());
     }
