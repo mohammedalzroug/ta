@@ -69,12 +69,18 @@ class SalesHttpTest extends TestCase
         $before = StockBalance::where('item_id', $item->id)->where('warehouse_id', $wh->id)->value('qty');
         $this->post('/sales/new/pos', ['invoice_date' => now()->toDateString(), 'warehouse_id' => $wh->id,
             'lines' => [['item_id' => $item->id, 'qty' => 2, 'unit_price' => '1']],
-            'payments' => [['method' => 'cash', 'amount' => '20', 'account_id' => $cash->id], ['method' => 'card', 'amount' => '10']]])
+            'payments' => [['method' => 'cash', 'amount' => '20', 'account_id' => $cash->id], ['method' => 'card', 'amount' => '10', 'reference' => 'AUTH-7731']]])
             ->assertRedirect('/sales/new/pos')->assertSessionHas('success');
         $inv = SalesInvoice::latest('id')->first();
         $this->assertSame('30.000', $inv->total); // الكاشير لا يغيّر السعر
         $this->assertSame($before - 2, StockBalance::where('item_id', $item->id)->where('warehouse_id', $wh->id)->value('qty'));
         $this->get('/sales/new/pos')->assertSee($inv->number)->assertSee('طباعة الإيصال');
+        // رقم التفويض يُحفظ ويظهر في الفاتورة والإيصال ويمكن البحث به
+        $this->assertSame('AUTH-7731', $inv->payments->firstWhere('method', 'card')->reference);
+        $this->assertNull($inv->payments->firstWhere('method', 'cash')->reference);
+        $this->get('/sales/'.$inv->id)->assertSee('رقم التفويض: AUTH-7731');
+        $this->get('/sales/'.$inv->id.'/receipt')->assertSee('AUTH-7731');
+        $this->get('/sales?q=AUTH-7731')->assertSee($inv->number);
         // الكاشير لا يبيع آجلاً لعميل عليه دين متأخر أكثر من 90 يوماً
         $rayan = Customer::where('name', 'شركة الريان للاتصالات')->first();
         $this->post('/sales/new/pos', ['invoice_date' => now()->toDateString(), 'warehouse_id' => $wh->id, 'customer_id' => $rayan->id,

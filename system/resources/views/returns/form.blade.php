@@ -10,84 +10,81 @@
     $oldRefund = old('refund_type');
 @endphp
 <x-page-header :title="$title" />
-<div class="alert alert-info small py-2">
-    @if ($sale)
-        <b>مرتجع حر:</b> أدخل كود الصنف أو امسح الباركود مباشرة. <b>أو من فاتورة:</b> اكتب رقم الفاتورة (أو IMEI الجهاز) واضغط «تحميل» فتنزل أصنافها بالكمية المتبقية للإرجاع.
-        ثم اختر: <b>رد نقدي</b> من صندوق أو مصرف، أو <b>خصم من حساب العميل</b>.
-    @else
-        <b>مردود حر:</b> أدخل كود الصنف مباشرة واختر المورد. <b>أو من فاتورة:</b> اكتب رقم الفاتورة (أو رقم فاتورة المورد) واضغط «تحميل».
-        ثم اختر: <b>خصم من حساب المورد</b>، أو <b>استرداد نقدي</b> إلى صندوق أو مصرف.
-    @endif
-</div>
 <form method="POST" action="{{ $action }}" id="retform" autocomplete="off">
 @csrf
 <input type="hidden" name="{{ $invField }}" id="inv-id">
-<div class="card p-3 mb-3">
-    <div class="row g-2 align-items-end">
-        <div class="col-12 col-md-5">
-            <label class="form-label">رقم الفاتورة <span class="text-muted small">(اختياري)</span></label>
-            <div class="input-group">
-                <input class="form-control num" id="inv-no" placeholder="{{ $sale ? 'PS-2026-00012 أو آخر الأرقام أو IMEI' : 'PL-2026-00003 أو رقم فاتورة المورد' }}">
-                <button type="button" class="btn btn-outline-secondary" id="inv-load"><i class="bi bi-download"></i> تحميل</button>
-                <button type="button" class="btn btn-outline-danger d-none" id="inv-clear" title="فك الربط"><i class="bi bi-x-lg"></i></button>
-            </div>
-            <div class="small mt-1" id="inv-info"></div>
-        </div>
-        <div class="col-6 col-md-3"><label class="form-label">التاريخ</label><input type="date" class="form-control" name="return_date" value="{{ old('return_date', now()->toDateString()) }}" required></div>
-        <div class="col-6 col-md-4"><label class="form-label">المستودع</label>
-            <select class="form-select" name="warehouse_id" id="wh">@foreach ($warehouses as $w)<option value="{{ $w->id }}" @selected(old('warehouse_id') == $w->id)>{{ $w->name }}</option>@endforeach</select></div>
-        <div class="col-12 col-md-5"><label class="form-label">{{ $partyLabel }}</label>
-            <select class="form-select" name="{{ $partyField }}" id="party">
-                <option value="" data-cur="LYD">{{ $sale ? '— زبون نقدي —' : '— بدون مورد (استرداد نقدي) —' }}</option>
-                @foreach ($parties as $p)<option value="{{ $p->id }}" data-cur="{{ $p->currency_code }}" @selected(old($partyField) == $p->id)>{{ $p->name }} — {{ $p->phone }}{{ $p->currency_code === 'USD' ? ' ($)' : '' }}</option>@endforeach
-            </select></div>
-        @if ($sale)
-            <div class="col-12 col-md-4" id="cname-box"><label class="form-label">اسم الزبون <span class="text-muted small">(اختياري)</span></label><input class="form-control" name="customer_name" value="{{ old('customer_name') }}" maxlength="150"></div>
-        @endif
-        <div class="col-6 col-md-3 d-none" id="rate-box"><label class="form-label">سعر الصرف</label><input class="form-control num" name="fx_rate" id="rate" value="{{ old('fx_rate', $rate) }}" inputmode="decimal"></div>
-        <div class="col-12 col-md-5"><label class="form-label">{{ $sale ? 'طريقة الرد' : 'الاسترداد' }}</label>
-            <div class="btn-group w-100" role="group">
-                <input type="radio" class="btn-check" name="refund_type" value="cash" id="rf-cash" @checked($oldRefund === 'cash')><label class="btn btn-outline-secondary" for="rf-cash"><i class="bi bi-cash"></i> {{ $sale ? 'رد نقدي' : 'استرداد نقدي' }}</label>
-                <input type="radio" class="btn-check" name="refund_type" value="{{ $creditValue }}" id="rf-credit" @checked($oldRefund === $creditValue)><label class="btn btn-outline-secondary" for="rf-credit"><i class="bi bi-person-lines-fill"></i> خصم من حساب {{ $partyLabel }}</label>
-            </div></div>
-        <div class="col-12 col-md-4" id="acc-box"><label class="form-label">{{ $sale ? 'يُدفع من' : 'يُستلم في' }}</label>
-            <select class="form-select" name="refund_account_id" id="acc">@foreach ($moneyAccounts as $a)<option value="{{ $a->id }}" @selected(old('refund_account_id') == $a->id)>{{ $a->name }}</option>@endforeach</select></div>
+
+{{-- الطريقة: بدون فاتورة أو من فاتورة --}}
+<div class="btn-group w-100 mb-2" role="group">
+    <input type="radio" class="btn-check" name="_mode" value="free" id="mode-free" checked><label class="btn btn-outline-brand" for="mode-free"><i class="bi bi-upc-scan"></i> بكود الصنف</label>
+    <input type="radio" class="btn-check" name="_mode" value="invoice" id="mode-inv"><label class="btn btn-outline-brand" for="mode-inv"><i class="bi bi-receipt"></i> من فاتورة</label>
+</div>
+
+<div class="mb-2 d-none" id="inv-box">
+    <div class="input-group input-group-lg">
+        <input class="form-control num" id="inv-no" placeholder="{{ $sale ? 'رقم الفاتورة أو آخره أو IMEI' : 'رقم الفاتورة أو رقم فاتورة المورد' }}" inputmode="text">
+        <button type="button" class="btn btn-brand" id="inv-load"><i class="bi bi-download"></i> تحميل</button>
+        <button type="button" class="btn btn-outline-danger d-none" id="inv-clear" title="فك الربط"><i class="bi bi-x-lg"></i></button>
     </div>
+    <div class="small mt-1" id="inv-info"></div>
 </div>
 
-<div class="card p-3 mb-3 position-relative" id="search-card">
-    <label class="form-label" for="search"><i class="bi bi-upc-scan"></i> أضف صنفاً: اكتب الكود أو الاسم أو امسح الباركود</label>
-    <input class="form-control form-control-lg" id="search" placeholder="بحث..." autocomplete="off">
-    <div class="list-group position-absolute shadow" id="results" style="z-index:20; left:1rem; right:1rem; top:100%; max-height:320px; overflow:auto"></div>
+<div class="position-relative mb-2" id="search-card">
+    <div class="input-group input-group-lg">
+        <input class="form-control" id="search" placeholder="🔍 كود الصنف أو الاسم أو الباركود" autocomplete="off">
+    </div>
+    <div class="list-group position-absolute shadow w-100" id="results" style="z-index:20; top:100%; max-height:320px; overflow:auto"></div>
 </div>
-
 <div id="lines"></div>
-<div id="empty" class="text-center text-muted py-4">لم تُضف أصناف بعد</div>
+<div id="empty" class="text-center text-muted py-3 small">لم تُضف أصناف بعد</div>
 
-<div class="card p-3 mb-3"><label class="form-label">ملاحظات / سبب الإرجاع</label><input class="form-control" name="notes" value="{{ old('notes') }}" maxlength="500"></div>
+<div class="card p-2 p-md-3 mb-2">
+    <label class="form-label small mb-1">{{ $partyLabel }}</label>
+    <select class="form-select mb-2" name="{{ $partyField }}" id="party">
+        <option value="" data-cur="LYD">{{ $sale ? 'زبون نقدي' : 'بدون مورد (استرداد نقدي)' }}</option>
+        @foreach ($parties as $p)<option value="{{ $p->id }}" data-cur="{{ $p->currency_code }}" @selected(old($partyField) == $p->id)>{{ $p->name }} — {{ $p->phone }}{{ $p->currency_code === 'USD' ? ' ($)' : '' }}</option>@endforeach
+    </select>
+    <label class="form-label small mb-1">{{ $sale ? 'كيف يُرد المبلغ؟' : 'كيف يُسترد المبلغ؟' }}</label>
+    <div class="btn-group w-100 mb-2" role="group">
+        <input type="radio" class="btn-check" name="refund_type" value="cash" id="rf-cash" @checked($oldRefund === 'cash')><label class="btn btn-outline-secondary" for="rf-cash"><i class="bi bi-cash"></i> نقداً</label>
+        <input type="radio" class="btn-check" name="refund_type" value="{{ $creditValue }}" id="rf-credit" @checked($oldRefund === $creditValue)><label class="btn btn-outline-secondary" for="rf-credit"><i class="bi bi-person-lines-fill"></i> من حساب {{ $partyLabel }}</label>
+    </div>
+    <div id="acc-box" class="mb-2"><div class="input-group"><span class="input-group-text small">{{ $sale ? 'من' : 'إلى' }}</span>
+        <select class="form-select" name="refund_account_id" id="acc">@foreach ($moneyAccounts as $a)<option value="{{ $a->id }}" @selected(old('refund_account_id') == $a->id)>{{ $a->name }}</option>@endforeach</select></div></div>
+    <div class="d-none mb-2" id="rate-box"><div class="input-group"><span class="input-group-text small">سعر الصرف</span><input class="form-control num" name="fx_rate" id="rate" value="{{ old('fx_rate', $rate) }}" inputmode="decimal"></div></div>
+
+    <a class="small text-decoration-none text-muted" data-bs-toggle="collapse" href="#more-box"><i class="bi bi-sliders"></i> المزيد: التاريخ، المستودع{{ $sale ? '، اسم الزبون' : '' }}، السبب</a>
+    <div class="collapse {{ old('notes') || old('customer_name') ? 'show' : '' }}" id="more-box"><div class="row g-2 mt-1">
+        <div class="col-6"><input type="date" class="form-control form-control-sm" name="return_date" value="{{ old('return_date', now()->toDateString()) }}" required></div>
+        <div class="col-6"><select class="form-select form-select-sm" name="warehouse_id" id="wh">@foreach ($warehouses as $w)<option value="{{ $w->id }}" @selected(old('warehouse_id') == $w->id)>{{ $w->name }}</option>@endforeach</select></div>
+        @if ($sale)<div class="col-12" id="cname-box"><input class="form-control form-control-sm" name="customer_name" value="{{ old('customer_name') }}" placeholder="اسم الزبون (اختياري)" maxlength="150"></div>@endif
+        <div class="col-12"><input class="form-control form-control-sm" name="notes" value="{{ old('notes') }}" placeholder="سبب الإرجاع / ملاحظات" maxlength="500"></div>
+    </div></div>
+</div>
 
 <div class="totals-bar card p-2 px-3">
-    <div class="d-flex flex-wrap align-items-center gap-3">
-        <div>القطع: <b class="num" id="cnt">0</b></div>
-        <div>القيمة: <b class="num" id="sum">0</b> <span id="curlbl">د.ل</span></div>
+    <div class="d-flex align-items-center gap-3">
+        <div class="small text-muted">القطع <b class="num text-body" id="cnt">0</b></div>
+        <div class="fw-bold fs-5"><span class="num" id="sum">0</span> <span id="curlbl" class="small">د.ل</span></div>
         <button class="btn btn-brand ms-auto" id="submit" disabled><i class="bi bi-arrow-return-left"></i> ترحيل {{ $sale ? 'المرتجع' : 'المردود' }}</button>
     </div>
 </div>
 </form>
 
 <template id="tpl">
-    <div class="jline">
+    <div class="jline cart-line">
         <input type="hidden" data-name="item_id"><input type="hidden" data-name="invoice_line_id">
         <div class="d-flex justify-content-between align-items-start gap-2">
             <div><div class="fw-semibold item-name"></div><div class="small text-muted"><span class="item-code"></span> <span class="avail"></span></div></div>
-            <button type="button" class="btn btn-sm btn-outline-danger remove"><i class="bi bi-x-lg"></i></button>
+            <button type="button" class="btn btn-sm btn-link text-danger p-0 remove"><i class="bi bi-x-lg"></i></button>
         </div>
-        <div class="row g-2 mt-1">
-            <div class="col-4"><label class="small text-muted">الكمية</label><input class="form-control num qty" data-name="qty" inputmode="numeric"></div>
-            <div class="col-4"><label class="small text-muted">السعر</label><input class="form-control num price" data-name="unit_price" inputmode="decimal"></div>
-            <div class="col-4"><label class="small text-muted">الإجمالي</label><div class="form-control-plaintext num fw-bold line-total">0</div></div>
-            <div class="col-12 imei-box d-none"><input class="form-control form-control-sm num" data-name="imei" placeholder="IMEI (اختياري)"></div>
+        <div class="d-flex gap-2 mt-1 align-items-center">
+            <input class="form-control form-control-sm num text-center qty" style="max-width:70px" data-name="qty" inputmode="numeric" placeholder="الكمية">
+            <span class="small text-muted">×</span>
+            <input class="form-control form-control-sm num price" style="max-width:110px" data-name="unit_price" inputmode="decimal" placeholder="السعر">
+            <div class="fw-bold num line-total ms-auto">0</div>
         </div>
+        <div class="imei-box d-none mt-1"><input class="form-control form-control-sm num" data-name="imei" placeholder="IMEI (اختياري)"></div>
     </div>
 </template>
 @push('scripts')
@@ -115,10 +112,17 @@
         document.getElementById('curlbl').textContent = usd ? '$' : 'د.ل';
         document.getElementById('cname-box')?.classList.toggle('d-none', hasParty);
         party.disabled = !!invoice; wh.dataset.locked = invoice ? 1 : '';
-        document.getElementById('search-card').classList.toggle('d-none', !!invoice);
+        const invMode = document.getElementById('mode-inv').checked;
+        document.getElementById('inv-box').classList.toggle('d-none', !invMode);
+        document.getElementById('search-card').classList.toggle('d-none', invMode);
         update();
     }
     party.addEventListener('change', syncMode);
+    document.querySelectorAll('[name=_mode]').forEach(r => r.addEventListener('change', () => {
+        if (document.getElementById('mode-free').checked && invoice) document.getElementById('inv-clear').click();
+        syncMode();
+        (document.getElementById('mode-inv').checked ? invNo : search).focus();
+    }));
     document.querySelectorAll('[name=refund_type]').forEach(r => r.addEventListener('change', syncMode));
 
     function renumber() {
@@ -168,13 +172,13 @@
 
     // تحميل فاتورة
     function applyInvoice(d) {
-        invoice = d; invId.value = d.id; invNo.value = d.number;
+        invoice = d; invId.value = d.id; invNo.value = d.number; document.getElementById('mode-inv').checked = true;
         party.value = d.party_id || ''; wh.value = d.warehouse_id;
         if (!d.party_id || (d.cash && d.currency !== 'USD')) document.getElementById('rf-cash').checked = true; else document.getElementById('rf-credit').checked = true;
         if (d.pay_account_id && [...document.getElementById('acc').options].some(o => o.value == d.pay_account_id)) document.getElementById('acc').value = d.pay_account_id;
         box.innerHTML = '';
         d.lines.forEach(l => addLine({id: l.item_id, name: l.name, code: l.code, track_imei: l.track_imei}, {...l, imei_hint: l.imei}));
-        invInfo.innerHTML = `<span class="text-success"><i class="bi bi-link-45deg"></i> مرتبط بالفاتورة <b class="num">${esc(d.number)}</b> بتاريخ <span class="num">${esc(d.date)}</span> — ${esc(d.party_name)}${d.currency === 'USD' ? ' — بالدولار @ ' + toNum(d.fx_rate) : ''}</span>. اكتب الكمية المرتجعة لكل صنف.`;
+        invInfo.innerHTML = `<span class="text-success"><i class="bi bi-link-45deg"></i> <b class="num">${esc(d.number)}</b> · <span class="num">${esc(d.date)}</span> · ${esc(d.party_name)}${d.currency === 'USD' ? ' · $ @ ' + toNum(d.fx_rate) : ''}</span><div class="text-muted">اكتب الكمية المرتجعة لكل صنف.</div>`;
         document.getElementById('inv-clear').classList.remove('d-none');
         syncMode();
     }

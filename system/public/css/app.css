@@ -59,7 +59,23 @@ td.num, th.num { text-align: left; }
 .pos-tile:active { background: #eef6f8; transform: scale(.97); }
 .pos-tile img { width: 44px; height: 44px; object-fit: cover; border-radius: .4rem; }
 .pos-tile .bi { font-size: 1.6rem; color: var(--brand); }
+@media (max-width: 767.98px) {
+  /* شريط أفقي بصفين يُسحب جانبياً بدل شبكة طويلة */
+  .pos-tiles { grid-template-columns: none; grid-template-rows: repeat(2, auto); grid-auto-flow: column; grid-auto-columns: 31%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: .25rem; }
+  .pos-tile { min-height: 0; padding: .45rem .3rem; scroll-snap-align: start; }
+}
+/* دفع واحد: نُخفي تفاصيل الصف ويبقى حقل التفويض/المصرف فقط */
+#payments.single .pmethod, #payments.single .pamount, #payments.single .pacc, #payments.single .premove { display: none !important; }
+/* صف الدفع: الطريقة | المبلغ | حذف — وتحتها الحساب أو التفويض */
+.pay-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: .25rem; }
+.pay-row .pmethod, .pay-row .pamount { max-width: none !important; }
+.pay-row .premove { grid-column: 3; grid-row: 1; }
+.pay-row .pacc { grid-column: 1 / 3; }
+.pay-row .pref { grid-column: 1 / -1; }
+.cart-line { padding: .45rem .6rem; margin-bottom: .4rem; }
+#quickpay .btn { padding-left: .2rem; padding-right: .2rem; font-size: .9rem; }
 .pos-tile .t-name { font-size: .75rem; line-height: 1.15; text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .pos-tile .t-price { font-size: .8rem; font-weight: 700; color: var(--brand); }
 .jline.flash { background: #e8f7ee; transition: background .3s; }
 /* إيصال حراري */
+.btn-outline-brand { --bs-btn-color: var(--brand); --bs-btn-border-color: var(--brand); --bs-btn-hover-bg: #eef6f8; --bs-btn-hover-color: var(--brand); --bs-btn-hover-border-color: var(--brand); --bs-btn-active-bg: var(--brand); --bs-btn-active-color: #fff; --bs-btn-active-border-color: var(--brand); }

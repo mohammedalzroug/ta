@@ -27,7 +27,8 @@ class SalesController extends Controller
             ->when($request->query('q'), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")
                 ->orWhere('customer_name', 'like', "%{$v}%")->orWhere('customer_phone', 'like', "%{$v}%")
                 ->orWhereHas('customer', fn ($c) => $c->search($v))
-                ->orWhereHas('lines', fn ($l) => $l->where('imei', 'like', "%{$v}%"))))
+                ->orWhereHas('lines', fn ($l) => $l->where('imei', 'like', "%{$v}%"))
+                ->orWhereHas('payments', fn ($p) => $p->where('reference', 'like', "%{$v}%"))))
             ->orderByDesc('invoice_date')->orderByDesc('id')->paginate(25)->withQueryString();
 
         return view('sales.invoices.index', compact('invoices'));
@@ -82,6 +83,7 @@ class SalesController extends Controller
             'payments.*.method' => 'required|in:cash,card,transfer,credit',
             'payments.*.amount' => 'nullable|string|max:30',
             'payments.*.account_id' => 'nullable|integer',
+            'payments.*.reference' => 'nullable|string|max:60',
         ]);
         $inv = $service->post($kind, $data, $request->user());
 

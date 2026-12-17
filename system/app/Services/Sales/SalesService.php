@@ -32,7 +32,7 @@ class SalesService
      * @param array{invoice_date?:string, warehouse_id:int, customer_id?:int|null, customer_name?:string|null, customer_phone?:string|null,
      *   currency_code?:string, fx_rate?:mixed, discount?:mixed, due_date?:string|null, notes?:string|null,
      *   lines:list<array{item_id:int, qty:mixed, unit_price?:mixed, imei?:string|null}>,
-     *   payments:list<array{method:string, amount:mixed, account_id?:int|null}>} $data
+     *   payments:list<array{method:string, amount:mixed, account_id?:int|null, reference?:string|null}>} $data
      */
     public function post(string $kind, array $data, User $user): SalesInvoice
     {
@@ -133,7 +133,8 @@ class SalesService
             if ($method === 'credit') {
                 $credit += $amount;
             }
-            $payments[] = ['method' => $method, 'account' => $account, 'amount' => $amount];
+            $ref = in_array($method, ['card', 'transfer'], true) ? mb_substr(trim((string) ($p['reference'] ?? '')), 0, 60) : '';
+            $payments[] = ['method' => $method, 'account' => $account, 'amount' => $amount, 'reference' => $ref !== '' ? $ref : null];
         }
         $paid = array_sum(array_column($payments, 'amount'));
         if ($paid !== $total) {
@@ -183,14 +184,14 @@ class SalesService
                 ]);
             }
             foreach ($payments as $p) {
-                $inv->payments()->create(['method' => $p['method'], 'account_id' => $p['account']?->id ?? ($p['method'] === 'credit' ? $customer->account_id : null),
+                $inv->payments()->create(['method' => $p['method'], 'account_id' => $p['account']?->id ?? ($p['method'] === 'credit' ? $customer->account_id : null), 'reference' => $p['reference'],
                     'amount' => Money::fromMinor($p['amount']), 'amount_base' => Money::fromMinor($p['base'])]);
             }
 
             $journal = [];
             foreach ($payments as $p) {
                 $acc = $p['method'] === 'credit' ? $customer->account : $p['account'];
-                $journal[] = ['account' => $acc, 'debit' => Money::fromMinor($p['base']), 'memo' => SalesInvoice::METHODS[$p['method']]]
+                $journal[] = ['account' => $acc, 'debit' => Money::fromMinor($p['base']), 'memo' => SalesInvoice::METHODS[$p['method']].($p['reference'] ? ' — '.$p['reference'] : '')]
                     + ($usd ? ['fx_debit' => Money::fromMinor($p['amount']), 'fx_rate' => $rate] : []);
             }
             if ($discountBase > 0) {

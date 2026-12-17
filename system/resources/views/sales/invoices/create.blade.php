@@ -20,84 +20,85 @@
 <form method="POST" action="{{ route('sales.store', $kind) }}" id="saleform" autocomplete="off">
 @csrf
 <input type="hidden" name="customer_id" id="cust-id" value="{{ $customer?->id }}">
-<div class="card p-2 p-md-3 mb-2">
-    <div class="row g-2 align-items-end">
-        <div class="col-12 col-md-5 position-relative">
-            <label class="form-label small mb-1">العميل</label>
-            <div id="cust-chip" class="{{ $customer ? '' : 'd-none' }} form-control d-flex justify-content-between align-items-center">
-                <span><i class="bi bi-person-check text-success"></i> <b id="cust-name">{{ $customer?->name }}</b> <span class="small text-muted" id="cust-bal"></span></span>
-                <button type="button" class="btn btn-sm btn-link text-danger p-0" id="cust-clear"><i class="bi bi-x-lg"></i></button>
-            </div>
-            <div class="input-group {{ $customer ? 'd-none' : '' }}" id="cust-search-box">
-                <input class="form-control" id="cust-q" placeholder="ابحث بالاسم أو الهاتف (فارغ = زبون نقدي)">
-                @can('customers.manage')<button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#newCust" title="عميل جديد"><i class="bi bi-person-plus"></i></button>@endcan
-            </div>
-            <div class="list-group position-absolute shadow w-100" id="cust-results" style="z-index:30"></div>
-        </div>
-        <div class="col-6 col-md-3 {{ $warehouses->count() > 1 ? '' : 'd-none' }}"><label class="form-label small mb-1">المستودع</label>
-            <select class="form-select" name="warehouse_id" id="wh">@foreach ($warehouses as $w)<option value="{{ $w->id }}" data-branch="{{ $w->branch_id }}" @selected(old('warehouse_id', $defaultWarehouse?->id) == $w->id)>{{ $w->name }}</option>@endforeach</select></div>
-        <div class="col-6 col-md-2"><label class="form-label small mb-1">التاريخ</label><input type="date" class="form-control" name="invoice_date" value="{{ old('invoice_date', now()->toDateString()) }}" @unless($canPrice) readonly @endunless></div>
-        @unless ($pos)
-            <div class="col-6 col-md-2"><label class="form-label small mb-1">العملة</label>
-                <select class="form-select" name="currency_code" id="cur"><option value="LYD">دينار</option><option value="USD" @selected(old('currency_code') === 'USD')>دولار</option></select></div>
-            <div class="col-6 col-md-2 d-none" id="rate-box"><label class="form-label small mb-1">سعر الصرف</label><input class="form-control num" name="fx_rate" id="rate" value="{{ old('fx_rate', $rate) }}" inputmode="decimal"></div>
-        @endunless
-        <div class="col-12 small" id="walkin">
-            <a class="text-decoration-none" data-bs-toggle="collapse" href="#walkin-box"><i class="bi bi-person"></i> اسم وهاتف الزبون النقدي (اختياري)</a>
-            <div class="collapse {{ old('customer_name') ? 'show' : '' }}" id="walkin-box"><div class="row g-2 mt-1">
-                <div class="col-6"><input class="form-control form-control-sm" name="customer_name" value="{{ old('customer_name') }}" placeholder="الاسم" maxlength="150"></div>
-                <div class="col-6"><input class="form-control form-control-sm num" name="customer_phone" value="{{ old('customer_phone') }}" placeholder="الهاتف" maxlength="30"></div>
-            </div></div>
-        </div>
-    </div>
-</div>
 
-<div class="card p-2 p-md-3 mb-2 position-relative">
+{{-- 1) البحث عن الصنف: أول ما يراه الكاشير --}}
+<div class="position-relative mb-2">
     <div class="input-group input-group-lg">
-        <input class="form-control" id="search" placeholder="الكود أو الاسم أو الباركود..." autocomplete="off" @if ($pos) autofocus @endif>
+        <input class="form-control" id="search" placeholder="🔍 الكود أو الاسم أو الباركود" autocomplete="off" @if ($pos) autofocus @endif>
         <button type="button" class="btn btn-outline-secondary d-none" id="cam" title="مسح بالكاميرا"><i class="bi bi-camera"></i></button>
     </div>
-    <div class="list-group position-absolute shadow" id="results" style="z-index:20; left:.5rem; right:.5rem; top:100%; max-height:320px; overflow:auto"></div>
+    <div class="list-group position-absolute shadow w-100" id="results" style="z-index:20; top:100%; max-height:320px; overflow:auto"></div>
 </div>
 
 @if ($pos && $tiles->isNotEmpty())
     <div class="pos-tiles mb-2" id="tiles">
         @foreach ($tiles as $t)
             <button type="button" class="pos-tile" data-tile='@json($t)'>
-                @if ($t['image'])<img src="{{ $t['image'] }}" alt="">@else<i class="bi bi-phone"></i>@endif
+                @if ($t['image'])<img src="{{ $t['image'] }}" alt="">@endif
                 <span class="t-name">{{ $t['name'] }}</span><span class="t-price num">{{ amount($t['sale_price']) }}</span>
             </button>
         @endforeach
     </div>
 @endif
 
+{{-- 2) السلة --}}
 <div id="lines"></div>
 <div id="empty" class="text-center text-muted py-3 small">السلة فارغة — اختر صنفاً أو امسح الباركود</div>
 
+{{-- 3) الدفع --}}
 <div class="card p-2 p-md-3 mb-2">
-    <div class="d-flex justify-content-between"><span>الإجمالي قبل الخصم</span><b class="num" id="subtotal">0</b></div>
-    @if ($canPrice)
-        <div class="d-flex justify-content-between align-items-center mt-1"><span>خصم</span><input class="form-control form-control-sm num text-end" style="max-width:140px" name="discount" id="discount" value="{{ old('discount') }}" inputmode="decimal" placeholder="0"></div>
-    @endif
-    <div class="d-flex justify-content-between fs-5 mt-1"><span>الصافي</span><b class="num" id="total">0</b></div>
-    <hr class="my-2">
-    <div class="d-flex justify-content-between align-items-center mb-1"><b class="small">الدفع</b>
-        <div class="btn-group btn-group-sm" id="quickpay">
-            <button type="button" class="btn btn-outline-success" data-all="cash"><i class="bi bi-cash"></i> نقداً</button>
-            <button type="button" class="btn btn-outline-primary lyd-only" data-all="card"><i class="bi bi-credit-card"></i> بطاقة</button>
-            <button type="button" class="btn btn-outline-warning" data-all="credit"><i class="bi bi-hourglass-split"></i> آجل</button>
+    <div class="position-relative mb-2">
+        <div id="cust-chip" class="{{ $customer ? '' : 'd-none' }} form-control d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-person-check text-success"></i> <b id="cust-name">{{ $customer?->name }}</b> <span class="small text-muted" id="cust-bal"></span></span>
+            <button type="button" class="btn btn-sm btn-link text-danger p-0" id="cust-clear"><i class="bi bi-x-lg"></i></button>
         </div>
+        <div class="input-group {{ $customer ? 'd-none' : '' }}" id="cust-search-box">
+            <span class="input-group-text"><i class="bi bi-person"></i></span>
+            <input class="form-control" id="cust-q" placeholder="{{ $pos ? 'زبون نقدي — أو ابحث عن عميل' : 'ابحث عن العميل بالاسم أو الهاتف' }}">
+            @can('customers.manage')<button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#newCust" title="عميل جديد"><i class="bi bi-person-plus"></i></button>@endcan
+        </div>
+        <div class="list-group position-absolute shadow w-100" id="cust-results" style="z-index:30"></div>
     </div>
-    <div id="payments"></div>
-    <button type="button" class="btn btn-sm btn-link px-0" id="addpay"><i class="bi bi-plus"></i> دفع متعدد (أضف طريقة)</button>
+    @unless ($pos)
+        <div class="row g-2 mb-2">
+            <div class="col-6"><select class="form-select" name="currency_code" id="cur"><option value="LYD">بالدينار</option><option value="USD" @selected(old('currency_code') === 'USD')>بالدولار $</option></select></div>
+            <div class="col-6 d-none" id="rate-box"><div class="input-group"><span class="input-group-text small">السعر</span><input class="form-control num" name="fx_rate" id="rate" value="{{ old('fx_rate', $rate) }}" inputmode="decimal"></div></div>
+        </div>
+    @endunless
+
+    <div class="d-flex justify-content-between small text-muted d-none" id="sub-row"><span>قبل الخصم</span><span class="num" id="subtotal">0</span></div>
+    @if ($canPrice)
+        <div class="d-flex justify-content-between align-items-center"><span class="small text-muted">خصم</span><input class="form-control form-control-sm num text-end" style="max-width:120px" name="discount" id="discount" value="{{ old('discount') }}" inputmode="decimal" placeholder="0"></div>
+    @endif
+    <div class="d-flex justify-content-between fs-5 my-1"><span>الصافي</span><b class="num" id="total">0</b></div>
+
+    <div class="btn-group w-100 mb-1" id="quickpay">
+        <button type="button" class="btn btn-outline-success" data-all="cash"><i class="bi bi-cash"></i> نقداً</button>
+        <button type="button" class="btn btn-outline-primary lyd-only" data-all="card"><i class="bi bi-credit-card"></i> بطاقة</button>
+        <button type="button" class="btn btn-outline-info lyd-only" data-all="transfer"><i class="bi bi-phone"></i> تحويل</button>
+        <button type="button" class="btn btn-outline-warning" data-all="credit"><i class="bi bi-hourglass-split"></i> آجل</button>
+    </div>
+    <div id="payments" class="mt-1"></div>
+    <div class="d-flex justify-content-between align-items-center">
+        <button type="button" class="btn btn-sm btn-link px-0" id="addpay"><i class="bi bi-plus"></i> تقسيم الدفع</button>
+        <div class="d-flex gap-1 align-items-center cash-tender" id="tender-box"><span class="small text-muted">المستلم</span><input class="form-control form-control-sm num" style="max-width:95px" id="tendered" inputmode="decimal"></div>
+    </div>
+    <div class="small text-end" id="change"></div>
     <div class="small" id="paystate"></div>
-    <div class="d-flex gap-2 align-items-center mt-1 cash-tender"><span class="small text-muted">المستلم من الزبون</span><input class="form-control form-control-sm num" style="max-width:120px" id="tendered" inputmode="decimal"><span class="small" id="change"></span></div>
-    <div class="mt-2"><input class="form-control form-control-sm" name="notes" value="{{ old('notes') }}" placeholder="ملاحظات (اختياري)" maxlength="500"></div>
+
+    <a class="small text-decoration-none text-muted" data-bs-toggle="collapse" href="#more-box"><i class="bi bi-sliders"></i> المزيد: التاريخ{{ $warehouses->count() > 1 ? '، المستودع' : '' }}، اسم الزبون، ملاحظات</a>
+    <div class="collapse {{ old('customer_name') || old('notes') ? 'show' : '' }}" id="more-box"><div class="row g-2 mt-1">
+        <div class="col-6"><input type="date" class="form-control form-control-sm" name="invoice_date" value="{{ old('invoice_date', now()->toDateString()) }}" @unless($canPrice) readonly @endunless></div>
+        <div class="col-6 {{ $warehouses->count() > 1 ? '' : 'd-none' }}"><select class="form-select form-select-sm" name="warehouse_id" id="wh">@foreach ($warehouses as $w)<option value="{{ $w->id }}" data-branch="{{ $w->branch_id }}" @selected(old('warehouse_id', $defaultWarehouse?->id) == $w->id)>{{ $w->name }}</option>@endforeach</select></div>
+        <div class="col-6" id="walkin"><input class="form-control form-control-sm" name="customer_name" value="{{ old('customer_name') }}" placeholder="اسم الزبون" maxlength="150"></div>
+        <div class="col-6 walkin2"><input class="form-control form-control-sm num" name="customer_phone" value="{{ old('customer_phone') }}" placeholder="هاتف الزبون" maxlength="30"></div>
+        <div class="col-12"><input class="form-control form-control-sm" name="notes" value="{{ old('notes') }}" placeholder="ملاحظات" maxlength="500"></div>
+    </div></div>
 </div>
 
 <div class="totals-bar card p-2 px-3">
     <div class="d-flex align-items-center gap-3">
-        <div>القطع <b class="num" id="cnt">0</b></div>
+        <div class="small text-muted">القطع <b class="num text-body" id="cnt">0</b></div>
         <div class="fs-5 fw-bold num" id="total2">0</div>
         <button class="btn btn-brand btn-lg ms-auto" id="submit" disabled><i class="bi bi-check2-circle"></i> ترحيل</button>
     </div>
@@ -105,27 +106,27 @@
 </form>
 
 <template id="tpl">
-    <div class="jline">
+    <div class="jline cart-line">
         <input type="hidden" data-name="item_id">
         <div class="d-flex justify-content-between align-items-start gap-2">
-            <div class="flex-grow-1"><div class="fw-semibold item-name"></div><div class="small text-muted"><span class="item-code"></span> <span class="avail"></span></div></div>
-            <div class="fw-bold num line-total">0</div>
-            <button type="button" class="btn btn-sm btn-outline-danger remove"><i class="bi bi-x-lg"></i></button>
+            <div class="flex-grow-1 lh-sm"><div class="fw-semibold item-name"></div><div class="small text-muted"><span class="item-code"></span> <span class="avail"></span></div></div>
+            <button type="button" class="btn btn-sm btn-link text-danger p-0 remove"><i class="bi bi-x-lg"></i></button>
         </div>
         <div class="d-flex gap-2 mt-1 align-items-center">
-            <div class="input-group input-group-sm" style="max-width:140px">
+            <div class="input-group input-group-sm" style="max-width:120px">
                 <button type="button" class="btn btn-outline-secondary minus">−</button>
                 <input class="form-control num text-center qty" data-name="qty" inputmode="numeric">
                 <button type="button" class="btn btn-outline-secondary plus">+</button>
             </div>
             <span class="small text-muted">×</span>
-            <input class="form-control form-control-sm num price" style="max-width:120px" data-name="unit_price" inputmode="decimal" @unless($canPrice) readonly tabindex="-1" @endunless>
+            <input class="num price {{ $canPrice ? 'form-control form-control-sm' : 'form-control-plaintext form-control-sm p-0' }}" style="max-width:100px" data-name="unit_price" inputmode="decimal" @unless($canPrice) readonly tabindex="-1" @endunless>
+            <div class="fw-bold num line-total ms-auto">0</div>
         </div>
         <div class="imei-box d-none mt-1"><input class="form-control form-control-sm num" data-name="imei" placeholder="IMEI (اختياري)"></div>
     </div>
 </template>
 <template id="paytpl">
-    <div class="d-flex gap-1 mb-1 pay-row">
+    <div class="mb-1 pay-row">
         <select class="form-select form-select-sm pmethod" data-pname="method" style="max-width:120px">
             <option value="cash">نقداً</option><option value="card" class="lyd-only">بطاقة</option><option value="transfer" class="lyd-only">تحويل</option><option value="credit">آجل</option>
         </select>
@@ -135,6 +136,7 @@
             @foreach ($usdAccounts as $a)<option value="{{ $a->id }}" data-cur="USD">{{ $a->name }}</option>@endforeach
         </select>
         <button type="button" class="btn btn-sm btn-outline-danger premove"><i class="bi bi-x"></i></button>
+        <input class="form-control form-control-sm pref d-none" data-pname="reference" maxlength="60">
     </div>
 </template>
 
@@ -215,6 +217,7 @@
     function update() {
         const t = totals();
         document.getElementById('subtotal').textContent = fmt(t.sub);
+        document.getElementById('sub-row').classList.toggle('d-none', !(t.disc > 0));
         document.getElementById('total').textContent = document.getElementById('total2').textContent = fmt(t.total) + (cur() === 'USD' ? ' $' : ' د.ل');
         document.getElementById('cnt').textContent = t.qty;
         if (autoPay && payBox.children.length === 1) payBox.querySelector('.pamount').value = t.total > 0 ? t.total : '';
@@ -230,13 +233,24 @@
         const tend = toNum(document.getElementById('tendered').value);
         document.getElementById('change').innerHTML = tend > 0 && cashPay > 0 ? (tend >= cashPay ? `الباقي للزبون: <b class="num text-success">${fmt(tend - cashPay)}</b>` : '<span class="text-danger">أقل من المبلغ النقدي</span>') : '';
         document.getElementById('submit').disabled = !ok;
+        payUI();
+    }
+    // دفع واحد: تكفي أزرار الطريقة. التقسيم يُظهر صفوف الدفع
+    function payUI() {
+        const rows = [...payBox.children], multi = rows.length > 1;
+        payBox.classList.toggle('single', !multi);
+        const single = !multi && rows[0] ? rows[0].querySelector('.pmethod').value : null;
+        document.querySelectorAll('#quickpay [data-all]').forEach(b => b.classList.toggle('active', b.dataset.all === single));
+        document.getElementById('tender-box').classList.toggle('invisible', !rows.some(r => r.querySelector('.pmethod').value === 'cash'));
     }
     document.getElementById('discount')?.addEventListener('input', update);
     document.getElementById('tendered').addEventListener('input', update);
 
     // ===== الدفع =====
     function syncPayRow(r) {
-        const m = r.querySelector('.pmethod').value, acc = r.querySelector('.pacc');
+        const m = r.querySelector('.pmethod').value, acc = r.querySelector('.pacc'), ref = r.querySelector('.pref');
+        ref.classList.toggle('d-none', !['card', 'transfer'].includes(m));
+        ref.placeholder = m === 'card' ? 'رقم التفويض (اختياري)' : 'المصرف المحوِّل منه (اختياري)';
         acc.classList.toggle('d-none', m !== 'cash');
         [...acc.options].forEach(o => o.hidden = o.dataset.cur !== cur());
         if (acc.selectedOptions[0]?.hidden) acc.value = [...acc.options].find(o => !o.hidden)?.value || '';
@@ -249,7 +263,8 @@
         if (data.method) r.querySelector('.pmethod').value = data.method;
         if (data.amount != null) r.querySelector('.pamount').value = data.amount;
         if (data.account_id) r.querySelector('.pacc').value = data.account_id;
-        r.querySelector('.premove').onclick = () => { r.remove(); if (!payBox.children.length) addPay(); renamePays(); };
+        if (data.reference) r.querySelector('.pref').value = data.reference;
+        r.querySelector('.premove').onclick = () => { r.remove(); if (!payBox.children.length) addPay(); if (payBox.children.length === 1) autoPay = true; renamePays(); };
         r.querySelector('.pmethod').addEventListener('change', () => { syncPayRow(r); update(); });
         r.querySelector('.pamount').addEventListener('input', () => { autoPay = false; update(); });
         payBox.append(r); renamePays();
@@ -279,7 +294,7 @@
         document.getElementById('cust-id').value = c ? c.id : '';
         document.getElementById('cust-chip').classList.toggle('d-none', !c);
         document.getElementById('cust-search-box').classList.toggle('d-none', !!c);
-        document.getElementById('walkin').classList.toggle('d-none', !!c);
+        document.querySelectorAll('#walkin, .walkin2').forEach(x => x.classList.toggle('d-none', !!c));
         if (c) {
             document.getElementById('cust-name').textContent = c.name;
             document.getElementById('cust-bal').textContent = c.balance != null ? '· الرصيد ' + toNum(c.balance).toLocaleString('en-US') + (c.currency === 'USD' ? ' $' : '') : '';

@@ -230,9 +230,9 @@ class DemoSeeder extends Seeder
         }
         // هاتف بالدفع المتعدد: كاش + بطاقة + آجل على محمد
         $phoneSale = $pos($c1, 6, $wMain->id, [['item_id' => $item('P00001'), 'qty' => 1, 'imei' => '356789100000011'], ['item_id' => $item('P00010'), 'qty' => 1]],
-            [['method' => 'cash', 'amount' => 500, 'account_id' => $cashMain], ['method' => 'card', 'amount' => 300], ['method' => 'credit', 'amount' => 365]], ['customer_id' => $mohamed->id]);
+            [['method' => 'cash', 'amount' => 500, 'account_id' => $cashMain], ['method' => 'card', 'amount' => 300, 'reference' => '482915'], ['method' => 'credit', 'amount' => 365]], ['customer_id' => $mohamed->id]);
         $pos($c1, 4, $wMain->id, [['item_id' => $item('P00003'), 'qty' => 1], ['item_id' => $item('P00008'), 'qty' => 1]],
-            [['method' => 'transfer', 'amount' => 1135]], ['customer_name' => 'زبون حوالة', 'customer_phone' => '0920001122']);
+            [['method' => 'transfer', 'amount' => 1135, 'reference' => 'مصرف الجمهورية']], ['customer_name' => 'زبون حوالة', 'customer_phone' => '0920001122']);
         // خصم من المدير
         $sales->post('pos', ['invoice_date' => $d(2), 'warehouse_id' => $wMain->id, 'customer_id' => $mohamed->id, 'discount' => 50,
             'lines' => [['item_id' => $item('P00002'), 'qty' => 1]], 'payments' => [['method' => 'cash', 'amount' => 2250, 'account_id' => $cashMain]]], $admin);

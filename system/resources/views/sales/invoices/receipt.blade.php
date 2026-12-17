@@ -40,7 +40,7 @@
         <tr><td>الخصم</td><td class="r num">{{ money($inv->discount, $inv->currency_code) }}</td></tr>
     @endif
     <tr class="big b"><td>الصافي</td><td class="r num">{{ money($inv->total, $inv->currency_code) }}</td></tr>
-    @foreach ($inv->payments as $p)<tr><td>{{ $p->methodLabel() }}</td><td class="r num">{{ money($p->amount, $inv->currency_code) }}</td></tr>@endforeach
+    @foreach ($inv->payments as $p)<tr><td>{{ $p->methodLabel() }}@if ($p->reference)<br><small>{{ $p->referenceText() }}</small>@endif</td><td class="r num">{{ money($p->amount, $inv->currency_code) }}</td></tr>@endforeach
 </table>
 <hr>
 <div class="c">شكراً لزيارتكم</div>
