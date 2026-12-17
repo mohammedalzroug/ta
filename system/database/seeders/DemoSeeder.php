@@ -87,6 +87,7 @@ class DemoSeeder extends Seeder
         $this->seedPurchasing($admin, $main, $second, $wMain, $wSecond, $d, $rate);
         $this->seedSales($admin, $main, $second, $wMain, $wSecond, $d, $rate);
         $this->seedStaff($admin, $main, $second, $wMain);
+        $this->seedFinance($admin, $main, $second, $d);
         Auth::logout();
     }
 
@@ -305,5 +306,33 @@ class DemoSeeder extends Seeder
         $sales->post('pos', ['invoice_date' => $today, 'warehouse_id' => $wMain->id,
             'services' => [['type' => 'software', 'description' => 'تفليش وتحديث نظام', 'amount' => 40]],
             'payments' => [['method' => 'card', 'amount' => 40, 'reference' => '771203']]], User::find($user('cashier1')));
+    }
+
+    /** المرحلة 6: مصروفات بسندات صرف، قبض، تحويل للمصرف، سلفة، كشف مرتبات، وإعادة تقييم الدولار */
+    private function seedFinance(User $admin, Branch $main, Branch $second, callable $d): void
+    {
+        $v = app(\App\Services\Finance\VoucherService::class);
+        $acc = fn ($key) => \App\Models\Account::where('system_key', $key)->orWhere('code', $key)->first()->id;
+        $cashMain = $acc("cash_lyd.branch.{$main->id}");
+        $cashSecond = $acc("cash_lyd.branch.{$second->id}");
+        $pay = fn ($days, $money, $counter, $amount, $party, $notes) => $v->post(['type' => 'payment', 'voucher_date' => $d($days), 'money_account_id' => $money,
+            'counter_account_id' => $acc($counter), 'amount' => $amount, 'party' => $party, 'notes' => $notes], $admin);
+        $pay(25, $acc('110301'), 'exp_rent', 3500, 'صاحب العقار', 'إيجار الفرع الرئيسي');
+        $pay(24, $cashSecond, 'exp_rent', 1800, 'صاحب العقار', 'إيجار الفرع الثاني');
+        $pay(12, $cashMain, 'exp_utilities', 320, 'الشركة العامة للكهرباء', 'فاتورة كهرباء');
+        $pay(10, $cashMain, 'exp_telecom', 150, 'ليبيانا', 'إنترنت المحل');
+        $pay(6, $cashSecond, 'exp_misc', 45, null, 'أدوات تنظيف وضيافة');
+        $pay(3, $acc('110301'), 'exp_card_fees', 28.5, 'المصرف', 'عمولة نقاط البيع');
+        $v->post(['type' => 'transfer', 'voucher_date' => $d(4), 'money_account_id' => $cashMain, 'counter_account_id' => $acc('110301'), 'amount' => 5000, 'notes' => 'إيداع نقدية بالمصرف'], $admin);
+        $v->post(['type' => 'receipt', 'voucher_date' => $d(2), 'money_account_id' => $cashMain, 'counter_account_id' => $acc('owner_current'), 'amount' => 1000, 'party' => 'المالك', 'notes' => 'دفعة من جاري المالك'], $admin);
+        $ali = \App\Models\Employee::where('name', 'علي الكاشير')->first();
+        $v->post(['type' => 'advance', 'voucher_date' => $d(8), 'money_account_id' => $cashMain, 'employee_id' => $ali->id, 'amount' => 300, 'notes' => 'سلفة'], $admin);
+
+        // مسودة كشف مرتبات الشهر الحالي لتجربتها
+        app(\App\Services\Finance\PayrollService::class)->draft(now()->format('Y-m'), ['advance_pct' => 50], $admin);
+
+        // إعادة تقييم الدولار اليوم بسعر أعلى قليلاً
+        $rate = (float) \App\Models\ExchangeRate::rateFor('USD', now()->toDateString()) + 0.05;
+        app(\App\Services\Finance\ClosingService::class)->revalue(now()->toDateString(), $rate, $admin);
     }
 }

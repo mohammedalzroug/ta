@@ -90,9 +90,26 @@
                     ['reports.supplier-aging', 'bi-hourglass-split', 'أعمار ديون الموردين', 'reports.purchases', 'reports.supplier-aging'],
                     ['reports.purchases', 'bi-bar-chart', 'تقرير المشتريات', 'reports.purchases', 'reports.purchases'],
                 ]],
-                ['التقارير', [
+                ['الخزينة والمصروفات', [
+                    ['vouchers.create', 'bi-box-arrow-up', 'سند صرف (مصروفات)', 'vouchers.payment', 'vouchers.create:payment', ['type' => 'payment']],
+                    ['vouchers.create', 'bi-box-arrow-in-down', 'سند قبض', 'vouchers.receipt', 'vouchers.create:receipt', ['type' => 'receipt']],
+                    ['vouchers.create', 'bi-arrow-left-right', 'تحويل بين الصناديق', 'vouchers.transfer', 'vouchers.create:transfer', ['type' => 'transfer']],
+                    ['vouchers.index', 'bi-journal-check', 'السندات', 'vouchers.view', 'vouchers.index|vouchers.show'],
+                    ['reports.expenses', 'bi-pie-chart', 'تقرير المصروفات', 'reports.expenses', 'reports.expenses'],
+                ]],
+                ['المرتبات', [
+                    ['vouchers.create', 'bi-cash', 'سلفة موظف', 'payroll.advances', 'vouchers.create:advance', ['type' => 'advance']],
+                    ['payroll.index', 'bi-people-fill', 'كشوف المرتبات', 'payroll.manage', 'payroll.*'],
+                    ['reports.payroll', 'bi-calendar3', 'تقرير المرتبات', 'reports.payroll', 'reports.payroll'],
+                    ['reports.staff', 'bi-tools', 'الفنيون والعمولات والورديات', 'reports.staff', 'reports.staff'],
+                ]],
+                ['التقارير المالية', [
+                    ['reports.analytics', 'bi-graph-up', 'التحليلات', 'reports.analytics', 'reports.analytics'],
+                    ['reports.income', 'bi-file-earmark-bar-graph', 'قائمة الدخل', 'reports.financial', 'reports.income'],
+                    ['reports.balance-sheet', 'bi-bank', 'الميزانية العمومية', 'reports.financial', 'reports.balance-sheet'],
                     ['reports.ledger', 'bi-book', 'دفتر الأستاذ', 'reports.ledger', 'reports.ledger'],
                     ['reports.trial-balance', 'bi-scale', 'ميزان المراجعة', 'reports.trial_balance', 'reports.trial-balance'],
+                    ['closing.index', 'bi-lock', 'إعادة التقييم والإقفال', 'fx.revalue', 'closing.*'],
                 ]],
                 ['الإعدادات', [
                     ['rates.index', 'bi-currency-exchange', 'أسعار الصرف', 'rates.manage', 'rates.*'],

@@ -2,6 +2,10 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\ClosingController;
+use App\Http\Controllers\FinanceReportController;
+use App\Http\Controllers\PayrollController;
+use App\Http\Controllers\VoucherController;
 use App\Http\Controllers\CommissionRuleController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\ShiftController;
@@ -201,4 +205,33 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/shifts', [ShiftController::class, 'index'])->name('shifts.index');
     Route::get('/shifts/{shift}', [ShiftController::class, 'show'])->name('shifts.show');
     Route::post('/shifts/{shift}/close', [ShiftController::class, 'close'])->name('shifts.close');
+    // المرحلة 6: الخزينة والمصروفات، المرتبات، الإقفال، القوائم المالية والتحليلات
+    Route::get('/vouchers', [VoucherController::class, 'index'])->name('vouchers.index')->middleware('can:vouchers.view');
+    Route::get('/vouchers/new/{type}', [VoucherController::class, 'create'])->name('vouchers.create');
+    Route::post('/vouchers/new/{type}', [VoucherController::class, 'store'])->name('vouchers.store');
+    Route::get('/vouchers/{voucher}', [VoucherController::class, 'show'])->name('vouchers.show')->middleware('can:vouchers.view');
+
+    Route::middleware('can:payroll.manage')->group(function () {
+        Route::get('/payroll', [PayrollController::class, 'index'])->name('payroll.index');
+        Route::post('/payroll', [PayrollController::class, 'store'])->name('payroll.store');
+        Route::get('/payroll/{payroll}', [PayrollController::class, 'show'])->name('payroll.show');
+        Route::put('/payroll/{payroll}', [PayrollController::class, 'update'])->name('payroll.update');
+        Route::post('/payroll/{payroll}/post', [PayrollController::class, 'post'])->name('payroll.post');
+        Route::delete('/payroll/{payroll}', [PayrollController::class, 'destroy'])->name('payroll.destroy');
+    });
+    Route::post('/payroll/{payroll}/pay', [PayrollController::class, 'pay'])->name('payroll.pay')->middleware('can:payroll.pay');
+
+    Route::get('/closing', [ClosingController::class, 'index'])->name('closing.index');
+    Route::post('/closing/revalue', [ClosingController::class, 'revalue'])->name('closing.revalue')->middleware('can:fx.revalue');
+    Route::post('/closing/lock', [ClosingController::class, 'lock'])->name('closing.lock')->middleware('can:period.close');
+    Route::post('/closing/years/{year}', [ClosingController::class, 'closeYear'])->name('closing.year')->middleware('can:period.close');
+
+    Route::middleware('can:reports.financial')->group(function () {
+        Route::get('/reports/income', [FinanceReportController::class, 'income'])->name('reports.income');
+        Route::get('/reports/balance-sheet', [FinanceReportController::class, 'balanceSheet'])->name('reports.balance-sheet');
+    });
+    Route::get('/reports/expenses', [FinanceReportController::class, 'expenses'])->name('reports.expenses')->middleware('can:reports.expenses');
+    Route::get('/reports/payroll', [FinanceReportController::class, 'payroll'])->name('reports.payroll')->middleware('can:reports.payroll');
+    Route::get('/reports/staff', [FinanceReportController::class, 'staff'])->name('reports.staff')->middleware('can:reports.staff');
+    Route::get('/reports/analytics', [FinanceReportController::class, 'analytics'])->name('reports.analytics')->middleware('can:reports.analytics');
 });

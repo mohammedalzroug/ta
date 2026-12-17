@@ -193,3 +193,20 @@ td.num, th.num { text-align: left; }
 .jline.over-stock { border-color: #f0506e; background: #fff5f7; }
 .avail { display: inline-block; }
 .pos-tile .t-qty .bi { font-size: inherit; color: inherit; }
+
+/* ===== المخططات (سلسلة واحدة، ألوان مُتحقق منها) ===== */
+.viz { --series-1: #257de0; --viz-neg: #ec4647; --viz-grid: #e9ecf3; --viz-ink2: #6b7280; }
+.viz-grid { stroke: var(--viz-grid); stroke-width: 1; }
+.viz-base { stroke: #c9ced8; stroke-width: 1; }
+.viz-tick { fill: var(--viz-ink2); font-size: 11px; font-family: inherit; }
+.viz-s1 { fill: var(--series-1); }
+.viz-neg { fill: var(--viz-neg); }
+.viz-hit { outline: none; }
+.viz-hit:hover path, .viz-hit:focus path { opacity: .8; }
+.viz-hit:hover rect, .viz-hit:focus rect { fill: #4361ee0f; }
+.viz-bars { --series-1: #257de0; display: flex; flex-direction: column; gap: .55rem; }
+.viz-bar-row { display: grid; grid-template-columns: minmax(90px, 32%) 1fr auto; align-items: center; gap: .6rem; font-size: .85rem; }
+.viz-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viz-bar-track { height: 14px; }
+.viz-bar-fill { height: 100%; background: var(--series-1); border-start-end-radius: 4px; border-end-end-radius: 4px; }
+.viz-bar-val { white-space: nowrap; font-size: .8rem; }

@@ -30,6 +30,9 @@
         auth()->user()->can('purchases.local') ? ['فاتورة مشتريات', 'bi-cart-plus', route('purchases.create', 'local'), 'blue'] : null,
         auth()->user()->can('purchases.return') ? ['مردود مشتريات', 'bi-box-arrow-left', route('purchase-returns.create'), 'purple'] : null,
         auth()->user()->can('inventory.view') ? ['الأصناف', 'bi-phone', route('items.index'), 'brown'] : null,
+        auth()->user()->can('vouchers.payment') ? ['سند صرف', 'bi-box-arrow-up', route('vouchers.create', 'payment'), 'red'] : null,
+        auth()->user()->can('shifts.close') ? ['ورديتي', 'bi-door-closed', route('shifts.current'), 'teal'] : null,
+        auth()->user()->can('reports.analytics') ? ['التحليلات', 'bi-graph-up', route('reports.analytics'), 'purple'] : null,
     ]);
 @endphp
 @if ($actions)

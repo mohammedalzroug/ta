@@ -9,7 +9,7 @@ class FiscalYear extends Model
 {
     public const METHODS = ['average' => 'المتوسط المرجّح', 'fifo' => 'الوارد أولاً صادر أولاً (FIFO)'];
 
-    protected $fillable = ['name', 'start_date', 'end_date', 'status', 'valuation_method', 'closed_at'];
+    protected $fillable = ['name', 'start_date', 'end_date', 'status', 'valuation_method', 'closed_at', 'closing_entry_id', 'closed_by'];
 
     protected $casts = ['start_date' => 'date', 'end_date' => 'date', 'closed_at' => 'datetime'];
 
