@@ -159,7 +159,7 @@
     function show(list) {
         last = list;
         results.innerHTML = list.map((it, i) => `<button type="button" class="list-group-item list-group-item-action d-flex justify-content-between" data-i="${i}">
-            <span>${esc(it.name)} <small class="text-muted">${esc(it.code)}</small></span><span class="small text-muted">رصيد ${it.qty}</span></button>`).join('')
+            <span><span class="fw-semibold">${esc(it.name)}</span> <small class="text-muted">${esc(it.code)}</small><div class="small">${stockBadge(it.qty)}</div></span></button>`).join('')
             || (search.value.trim() ? '<div class="list-group-item text-muted small">لا توجد نتائج</div>' : '');
     }
     search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(async () => show(search.value.trim() ? await fetchItems({q: search.value.trim()}) : []), 250); });

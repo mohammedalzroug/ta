@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#0f5e6e">
+    <meta name="theme-color" content="#4361ee">
     <title>@yield('title', 'الرئيسية') — {{ setting('company_name', 'محل الهواتف') }}</title>
     <link rel="stylesheet" href="{{ asset('vendor/bootstrap/bootstrap.rtl.min.css') }}">
     <link rel="stylesheet" href="{{ asset('vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
@@ -12,16 +12,16 @@
 </head>
 @php $focus = trim($__env->yieldContent('focus')) !== ''; @endphp
 <body class="{{ $focus ? 'focus-mode' : '' }}">
-<nav class="navbar navbar-dark navbar-brand-bar fixed-top no-print" style="height:56px">
+<nav class="navbar navbar-brand-bar fixed-top no-print" style="height:56px">
     <div class="container-fluid">
-        <button class="btn btn-link text-white {{ $focus ? '' : 'd-lg-none' }} p-0 ms-2" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-label="القائمة">
+        <button class="btn btn-link text-body {{ $focus ? '' : 'd-lg-none' }} p-0 ms-2" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-label="القائمة">
             <i class="bi bi-list fs-3"></i>
         </button>
         <a class="navbar-brand me-auto ms-2 fw-bold" href="{{ route('dashboard') }}">
-            <i class="bi bi-phone"></i> {{ setting('company_name', 'محل الهواتف') }}
+            <span class="brand-logo"><i class="bi bi-phone"></i></span> {{ setting('company_name', 'محل الهواتف') }}
         </a>
         <div class="dropdown">
-            <button class="btn btn-sm btn-outline-light dropdown-toggle" data-bs-toggle="dropdown">
+            <button class="btn btn-sm user-chip dropdown-toggle" data-bs-toggle="dropdown">
                 <i class="bi bi-person-circle"></i> <span class="d-none d-sm-inline">{{ auth()->user()->name }}</span>
             </button>
             <ul class="dropdown-menu dropdown-menu-start">
@@ -137,6 +137,15 @@
     </div>
 </div>
 <script src="{{ asset('vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
+<script>
+// رصيد الصنف تحت اسمه في كل الشاشات: الرصيد، أو «نفدت الكمية» عند الصفر
+window.stockBadge = qty => {
+    if (qty == null || qty === '') return '';
+    const n = parseFloat(qty);
+    return n > 0 ? `<span class="stock-ok"><i class="bi bi-box-seam"></i> الرصيد: <b class="num">${n}</b></span>`
+        : '<span class="stock-out"><i class="bi bi-x-octagon"></i> نفدت الكمية</span>';
+};
+</script>
 @can('inventory.view')
 <div class="dropdown-menu shadow" id="itemMenu" style="position:fixed; z-index:2000">
     <h6 class="dropdown-header" id="itemMenuTitle"></h6>

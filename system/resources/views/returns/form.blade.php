@@ -146,7 +146,7 @@
             q.dataset.max = data.available;
             el.querySelector('.avail').textContent = `· مباع ${data.sold} · متاح للإرجاع ${data.available}`;
             if (data.available <= 0) { q.disabled = true; q.placeholder = '0'; }
-        } else if (it.qty != null) el.querySelector('.avail').textContent = '· الرصيد ' + it.qty;
+        } else if (it.qty != null) el.querySelector('.avail').innerHTML = stockBadge(it.qty);
         q.value = data.qty ?? (data.invoice_line_id ? '' : 1);
         el.querySelector('.price').value = data.unit_price != null ? toNum(data.unit_price) : '';
         if (it.track_imei || data.imei) { el.querySelector('.imei-box').classList.remove('d-none'); if (data.imei_hint) el.querySelector('[data-name=imei]').placeholder = 'IMEI: ' + data.imei_hint; }
@@ -206,7 +206,7 @@
     function show(list) {
         last = list;
         results.innerHTML = list.map((it, i) => `<button type="button" class="list-group-item list-group-item-action d-flex justify-content-between" data-i="${i}">
-            <span>${esc(it.name)} <small class="text-muted">${esc(it.code)}</small></span><span class="small text-muted">رصيد ${it.qty}</span></button>`).join('')
+            <span><span class="fw-semibold">${esc(it.name)}</span> <small class="text-muted">${esc(it.code)}</small><div class="small">${stockBadge(it.qty)}</div></span></button>`).join('')
             || (search.value.trim() ? '<div class="list-group-item text-muted small">لا توجد نتائج</div>' : '');
     }
     const pick = it => { addLine(it, {unit_price: defaultPrice(it)}); search.value = ''; show([]); };

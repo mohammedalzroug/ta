@@ -220,7 +220,8 @@
         el.querySelector('.item-name').textContent = it.name;
         el.querySelector('.item-name').dataset.itemQuick = it.id;
         el.querySelector('.item-code').textContent = it.code;
-        if (it.qty != null) el.querySelector('.avail').textContent = '· الرصيد ' + it.qty;
+        el.dataset.stock = it.qty ?? '';
+        el.querySelector('.avail').innerHTML = stockBadge(it.qty);
         el.querySelector('.qty').value = data.qty || 1;
         const p = el.querySelector('.price');
         p.value = data.unit_price != null && data.unit_price !== '' ? toNum(data.unit_price) : (cur() === 'USD' ? '' : priceOf(it));
@@ -258,6 +259,9 @@
         const st = document.getElementById('paystate');
         let ok = box.children.length > 0 && t.total > 0 && diff === 0 && t.disc >= 0 && t.disc <= t.sub && ![...box.querySelectorAll('.qty')].some(q => !(parseInt(q.value) > 0));
         st.innerHTML = diff > 0 ? `<span class="text-danger">متبقٍ <b class="num">${fmt(diff)}</b> — أضفه لطريقة دفع</span>` : diff < 0 ? `<span class="text-danger">الدفعات تزيد عن الفاتورة بـ <b class="num">${fmt(-diff)}</b></span>` : '';
+        const over = [...box.children].filter(el => el.dataset.stock !== '' && el.dataset.stock != null && (parseInt(el.querySelector('.qty').value) || 0) > parseFloat(el.dataset.stock));
+        box.querySelectorAll('.jline').forEach(el => el.classList.toggle('over-stock', over.includes(el)));
+        if (over.length) { ok = false; st.innerHTML += `<div class="text-danger"><i class="bi bi-exclamation-triangle"></i> الكمية المطلوبة أكبر من الرصيد: ${over.map(el => esc(el.querySelector('.item-name').textContent)).join('، ')}</div>`; }
         if (credit && !customer) { ok = false; st.innerHTML += '<div class="text-danger">البيع الآجل يتطلب اختيار العميل.</div>'; }
         if (credit && customer && customer.currency !== cur()) { ok = false; st.innerHTML += '<div class="text-danger">عملة حساب العميل تختلف عن عملة الفاتورة.</div>'; }
         const cashPay = [...payBox.children].filter(r => r.querySelector('.pmethod').value === 'cash').reduce((s, r) => s + toNum(r.querySelector('.pamount').value), 0);
@@ -357,7 +361,7 @@
     function show(list) {
         last = list;
         results.innerHTML = list.map((it, i) => `<button type="button" class="list-group-item list-group-item-action d-flex justify-content-between" data-i="${i}">
-            <span>${esc(it.name)} <small class="text-muted">${esc(it.code)}</small></span><span class="small"><span class="num">${fmt(priceOf(it))}</span> · <span class="${it.qty > 0 ? 'text-muted' : 'text-danger'}">رصيد ${it.qty}</span></span></button>`).join('')
+            <span><span class="fw-semibold">${esc(it.name)}</span> <small class="text-muted">${esc(it.code)}</small><div class="small">${stockBadge(it.qty)}</div></span><span class="num fw-bold text-brand">${fmt(priceOf(it))}</span></button>`).join('')
             || (search.value.trim() ? '<div class="list-group-item text-muted small">لا توجد نتائج</div>' : '');
     }
     const pick = it => { addItem(it); search.value = ''; show([]); if (POS) search.focus(); };
@@ -377,7 +381,7 @@
         tileList = list;
         tilesBox.innerHTML = list.map((t, i) => `<button type="button" class="pos-tile" data-t="${i}">
             ${t.image ? `<img src="${esc(t.image)}" alt="">` : ''}<span class="t-name">${esc(t.name)}</span><span class="t-price num">${fmt(priceOf(t))}</span>
-            ${t.qty != null ? `<span class="t-qty ${t.qty > 0 ? '' : 'text-danger'}">المخزون ${t.qty}</span>` : ''}</button>`).join('')
+            <span class="t-qty">${stockBadge(t.qty)}</span></button>`).join('')
             || '<div class="text-muted small p-2">لا توجد أصناف في هذا القسم</div>';
     }
     tilesBox.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) addItem(tileList[b.dataset.t]); });
@@ -386,7 +390,14 @@
         document.querySelectorAll('#cats [data-cat]').forEach(x => x.classList.toggle('active', x === b));
         renderTiles(b.dataset.cat ? await fetchItems({category_id: b.dataset.cat}) : TOP);
     });
-    renderTiles(TOP);
+    // أرصدة «الأكثر مبيعاً» في المستودع الحالي
+    async function refreshTop() {
+        if (!TOP.length) return;
+        const info = new Map((await fetchItems({ids: TOP.map(t => t.id).join(',')})).map(i => [i.id, i.qty]));
+        TOP.forEach(t => t.qty = info.get(t.id) ?? 0);
+        if (document.querySelector('#cats .active')?.dataset.cat === '') renderTiles(TOP);
+    }
+    renderTiles(TOP); refreshTop();
 
     // ===== إلغاء وتعليق الفاتورة (يُحفظ على الجهاز) =====
     const HOLD_KEY = 'pos-held-{{ auth()->id() }}-{{ $kind }}';
@@ -460,7 +471,8 @@
     wh.addEventListener('change', async () => {
         if (!box.children.length) return;
         const info = new Map((await fetchItems({ids: [...box.querySelectorAll('[data-name=item_id]')].map(i => i.value).join(',')})).map(i => [String(i.id), i]));
-        for (const el of box.children) { const it = info.get(el.querySelector('[data-name=item_id]').value); if (it) el.querySelector('.avail').textContent = '· الرصيد ' + it.qty; }
+        for (const el of box.children) { const it = info.get(el.querySelector('[data-name=item_id]').value); if (it) { el.dataset.stock = it.qty; el.querySelector('.avail').innerHTML = stockBadge(it.qty); } }
+        refreshTop();
     });
     document.getElementById('saleform').addEventListener('submit', e => {
         if (!POS && !confirm('ترحيل فاتورة الجملة؟')) { e.preventDefault(); return; }

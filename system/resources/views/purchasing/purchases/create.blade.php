@@ -146,7 +146,7 @@
         update();
     }
     function setInfo(el, it) {
-        el.querySelector('.avail').textContent = 'الرصيد: ' + it.qty + (it.sale_price ? ' · سعر البيع ' + toNum(it.sale_price).toFixed(3) : '');
+        el.querySelector('.avail').innerHTML = stockBadge(it.qty) + (it.sale_price ? ' · سعر البيع <span class="num">' + toNum(it.sale_price).toFixed(3) + '</span>' : '');
         const s = el.querySelector('.sale'); if (s && it.sale_price) s.placeholder = toNum(it.sale_price).toFixed(3);
         const p = el.querySelector('.price'); if (!IMPORT && p && !p.value && it.unit_cost && toNum(it.unit_cost) > 0) p.placeholder = 'آخر تكلفة ' + toNum(it.unit_cost).toFixed(3);
     }
@@ -212,7 +212,7 @@
     function show(list) {
         last = list;
         results.innerHTML = list.map((it, i) => `<button type="button" class="list-group-item list-group-item-action d-flex justify-content-between" data-i="${i}">
-            <span>${esc(it.name)} <small class="text-muted">${esc(it.code)}</small></span><span class="small text-muted">رصيد ${it.qty}</span></button>`).join('')
+            <span><span class="fw-semibold">${esc(it.name)}</span> <small class="text-muted">${esc(it.code)}</small><div class="small">${stockBadge(it.qty)}</div></span></button>`).join('')
             || (search.value.trim() ? '<div class="list-group-item text-muted small">لا توجد نتائج</div>' : '');
     }
     search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(async () => show(search.value.trim() ? await fetchItems({q: search.value.trim()}) : []), 250); });
