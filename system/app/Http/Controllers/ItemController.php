@@ -58,18 +58,25 @@ class ItemController extends Controller
         ]);
     }
 
-    /** نافذة سريعة بحركة الصنف تُفتح من أي مستند أو فاتورة: من بداية السنة المالية، آخر 20 حركة */
+    /**
+     * نافذة سريعة بحركة الصنف تُفتح من أي فاتورة أو مستند (ضغط أو زر الفأرة الأيمن).
+     * المستودعات ضمن صلاحيات المستخدم فقط، ويمكن اختيار الفرع أو المستودع والفترة.
+     */
     public function quick(Request $request, Item $item, \App\Services\Inventory\ItemLedgerService $ledger)
     {
-        $warehouses = Warehouse::allowedFor(auth()->user())->get();
+        $warehouses = Warehouse::allowedFor(auth()->user())->with('branch')->orderBy('branch_id')->get();
         $f = ItemLedgerController::filters($request, $warehouses);
+        $filtered = $request->hasAny(['from', 'to', 'scope']);
 
         return view('inventory.items.quick', [
             'item' => $item->load('category'),
-            'balances' => StockBalance::with('warehouse')->where('item_id', $item->id)->whereIn('warehouse_id', $warehouses->pluck('id'))->get(),
-            'ledger' => $ledger->build($item, $f['warehouse_ids'], $f['from'], $f['to'], $f['official'], 20),
+            'balances' => StockBalance::with('warehouse')->where('item_id', $item->id)->whereIn('warehouse_id', $f['warehouse_ids'])->get(),
+            'warehouses' => $warehouses,
+            'f' => $f,
+            // عند اختيار فترة تُعرض الحركة كاملة، وإلا آخر 50 حركة من بداية السنة
+            'ledger' => $ledger->build($item, $f['warehouse_ids'], $f['from'], $f['to'], $f['official'], $filtered ? null : 50),
             'method' => $f['official'],
-            'multiWh' => $warehouses->count() > 1,
+            'multiWh' => ! $f['single'],
         ]);
     }
 

@@ -19,7 +19,7 @@
             <div class="small text-muted d-none d-print-block">من {{ $f['from'] }} إلى {{ $f['to'] }}</div>
             @include('inventory._ledger-filters', ['action' => route('reports.item-ledger')])
         </div>
-        @include('inventory.items._ledger', ['ledger' => $ledger, 'multiWh' => ! $f['warehouse_id'] && $warehouses->count() > 1])
+        @include('inventory.items._ledger', ['ledger' => $ledger, 'multiWh' => ! $f['single']])
     </div>
 @else
     <div class="text-center text-muted py-5">اختر صنفاً لعرض دفتر أستاذه: رصيد أول المدة، ثم كل الحركات بالترتيب ولمن، والرصيد بعد كل حركة.</div>

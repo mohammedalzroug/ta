@@ -115,18 +115,61 @@
 </div>
 <script src="{{ asset('vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
 @can('inventory.view')
+<div class="dropdown-menu shadow" id="itemMenu" style="position:fixed; z-index:2000">
+    <h6 class="dropdown-header" id="itemMenuTitle"></h6>
+    <button class="dropdown-item" data-act="move"><i class="bi bi-arrow-left-right"></i> حركة الصنف</button>
+    @can('reports.stock')<button class="dropdown-item" data-act="ledger"><i class="bi bi-journal-bookmark"></i> دفتر أستاذ الصنف</button>@endcan
+    <button class="dropdown-item" data-act="card"><i class="bi bi-card-list"></i> كرت الصنف</button>
+</div>
 <script>
-// الضغط على اسم أي صنف في أي مستند يفتح حركته بدون مغادرة الصفحة
-document.addEventListener('click', async e => {
-    const el = e.target.closest('[data-item-quick]');
-    if (!el) return;
-    e.preventDefault();
-    const body = document.getElementById('itemQuickBody');
-    body.innerHTML = '<div class="text-center py-4"><div class="spinner-border text-secondary"></div></div>';
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('itemQuick')).show();
-    const r = await fetch(@json(url('/items')) + '/' + el.dataset.itemQuick + '/quick');
-    body.innerHTML = r.ok ? await r.text() : '<div class="text-danger">تعذر التحميل</div>';
-});
+// حركة الصنف من أي مكان في أي فاتورة أو مستند: ضغط على اسم الصنف، أو زر الفأرة الأيمن (ضغط مطوّل في الهاتف)
+(() => {
+    const base = @json(url('/items')), ledgerUrl = @json(\Illuminate\Support\Facades\Route::has('reports.item-ledger') ? route('reports.item-ledger') : '');
+    const body = document.getElementById('itemQuickBody'), menu = document.getElementById('itemMenu');
+    let menuItem = null;
+    const load = async (id, qs = '') => {
+        body.innerHTML = '<div class="text-center py-4"><div class="spinner-border text-secondary"></div></div>';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('itemQuick')).show();
+        const r = await fetch(base + '/' + id + '/quick' + qs);
+        body.innerHTML = r.ok ? await r.text() : '<div class="text-danger">تعذر التحميل</div>';
+    };
+    const hide = () => menu.classList.remove('show');
+    document.addEventListener('click', e => {
+        if (!menu.contains(e.target)) hide();
+        const el = e.target.closest('[data-item-quick]');
+        if (!el || e.target.closest('#itemMenu')) return;
+        e.preventDefault();
+        load(el.dataset.itemQuick);
+    });
+    document.addEventListener('contextmenu', e => {
+        const el = e.target.closest('[data-item-quick]');
+        if (!el) return hide();
+        e.preventDefault();
+        menuItem = el.dataset.itemQuick;
+        document.getElementById('itemMenuTitle').textContent = (el.dataset.itemName || el.textContent).trim().slice(0, 40);
+        menu.classList.add('show');
+        const w = menu.offsetWidth, h = menu.offsetHeight;
+        menu.style.left = Math.max(4, Math.min(e.clientX - (document.dir === 'rtl' ? w : 0), innerWidth - w - 4)) + 'px';
+        menu.style.top = Math.max(4, Math.min(e.clientY, innerHeight - h - 4)) + 'px';
+    });
+    menu.addEventListener('click', e => {
+        const b = e.target.closest('[data-act]');
+        if (!b || !menuItem) return;
+        hide();
+        if (b.dataset.act === 'move') load(menuItem);
+        if (b.dataset.act === 'ledger') open(ledgerUrl + '?item_id=' + menuItem, '_blank');
+        if (b.dataset.act === 'card') open(base + '/' + menuItem, '_blank');
+    });
+    addEventListener('scroll', hide, true);
+    addEventListener('keydown', e => e.key === 'Escape' && hide());
+    // فلتر الفرع/المستودع والفترة داخل النافذة
+    body.addEventListener('submit', e => {
+        const f = e.target.closest('[data-quick-form]');
+        if (!f) return;
+        e.preventDefault();
+        load(f.dataset.quickForm, '?' + new URLSearchParams(new FormData(f)));
+    });
+})();
 </script>
 @endcan
 @stack('scripts')

@@ -20,6 +20,15 @@
     @endforelse
     </tbody>
 </table>
-<div class="fw-semibold small mb-1">حركة الصنف من {{ $ledger['from'] }} @if ($ledger['truncated'])<span class="text-muted fw-normal">(آخر 20 حركة)</span>@endif</div>
+<form class="row g-2 align-items-end mb-2" data-quick-form="{{ $item->id }}">
+    <div class="col-12 col-sm-5"><label class="small text-muted">الفرع / المستودع</label>@include('inventory._scope-select')</div>
+    <div class="col-6 col-sm-3"><label class="small text-muted">من</label><input type="date" class="form-control form-control-sm" name="from" value="{{ $f['from'] }}"></div>
+    <div class="col-6 col-sm-3"><label class="small text-muted">إلى</label><input type="date" class="form-control form-control-sm" name="to" value="{{ $f['to'] }}"></div>
+    <div class="col-12 col-sm-1"><button class="btn btn-sm btn-brand w-100" title="عرض"><i class="bi bi-search"></i></button></div>
+</form>
+@if ($ledger['truncated'])<div class="small text-muted mb-1">آخر 50 حركة — اختر الفترة واضغط عرض لكشف الحركة كاملة.</div>@endif
 @include('inventory.items._ledger', ['ledger' => $ledger, 'compact' => true, 'multiWh' => $multiWh])
-<a href="{{ route('items.show', $item) }}" class="btn btn-sm btn-outline-secondary w-100 mt-3" target="_blank"><i class="bi bi-card-list"></i> دفتر أستاذ الصنف الكامل</a>
+<div class="d-flex gap-2 mt-3">
+    @can('reports.stock')<a href="{{ route('reports.item-ledger', ['item_id' => $item->id, 'scope' => $f['scope'], 'from' => $f['from'], 'to' => $f['to']]) }}" class="btn btn-sm btn-outline-secondary flex-fill" target="_blank"><i class="bi bi-printer"></i> دفتر أستاذ الصنف للطباعة</a>@endcan
+    <a href="{{ route('items.show', $item) }}" class="btn btn-sm btn-outline-secondary flex-fill" target="_blank"><i class="bi bi-card-list"></i> كرت الصنف</a>
+</div>

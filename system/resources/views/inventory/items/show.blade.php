@@ -58,6 +58,6 @@
         <div class="fw-bold mb-2"><i class="bi bi-journal-bookmark"></i> دفتر أستاذ الصنف</div>
         @include('inventory._ledger-filters', ['action' => route('items.show', $item)])
     </div>
-    @include('inventory.items._ledger', ['ledger' => $ledger, 'multiWh' => ! $f['warehouse_id'] && $warehouses->count() > 1])
+    @include('inventory.items._ledger', ['ledger' => $ledger, 'multiWh' => ! $f['single']])
 </div>
 @endsection

@@ -125,7 +125,7 @@ class InventoryHttpTest extends TestCase
         $this->as('admin');
         $item = Item::where('code', 'P00003')->first();
         $this->get("/items/{$item->id}/quick")->assertOk()
-            ->assertSee($item->name)->assertSee('نقل — صادر')->assertSee('رصيد افتتاحي')->assertSee('دفتر أستاذ الصنف الكامل');
+            ->assertSee($item->name)->assertSee('نقل — صادر')->assertSee('رصيد افتتاحي')->assertSee('دفتر أستاذ الصنف للطباعة');
         $this->get('/stock-docs/'.StockDocument::where('type', 'transfer')->value('id'))->assertSee('data-item-quick', false);
     }
 
@@ -139,6 +139,24 @@ class InventoryHttpTest extends TestCase
         $this->get("/items/{$item->id}?from=".now()->addDay()->toDateString())->assertOk()->assertSee('لا توجد حركات في هذه الفترة');
         $this->as('cashier1');
         $this->get('/reports/item-ledger')->assertForbidden();
+    }
+
+    public function test_quick_view_respects_branch_permissions_and_scope(): void
+    {
+        $item = Item::where('code', 'P00003')->first();
+        [$w1, $w2] = Warehouse::orderBy('id')->take(2)->get()->all();
+
+        // مستخدم الفرع الأول لا يرى مستودع الفرع الثاني ولو طلبه
+        $u = $this->as('cashier1');
+        $this->assertSame($w1->branch_id, $u->branch_id);
+        $this->get("/items/{$item->id}/quick?scope=w{$w2->id}")->assertOk()
+            ->assertSee($w1->name)->assertDontSee('<option value="w'.$w2->id.'"', false)->assertDontSee('من '.$w1->name);
+
+        // المدير يختار الفرع المطلوب
+        $this->as('admin');
+        $this->get("/items/{$item->id}/quick")->assertOk()->assertSee('كل الفروع والمستودعات')->assertSee('كل مستودعات');
+        $r = $this->get("/items/{$item->id}/quick?scope=b{$w2->branch_id}&from=2026-01-01&to=".now()->toDateString())->assertOk();
+        $r->assertSee('من '.$w1->name)->assertDontSee('إلى '.$w2->name);
     }
 
     public function test_cashier_quick_view_hides_cost(): void
