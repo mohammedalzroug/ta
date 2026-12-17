@@ -17,7 +17,8 @@ class ReportController extends Controller
         return view('reports.ledger', [
             'accounts' => Account::orderBy('code')->get(),
             'account' => $account,
-            'result' => $account ? $service->ledger($account, $from, $to, $branchIds) : null,
+            // صفحات من 300 حركة (الحسابات الكثيرة الحركة كالمبيعات والصندوق)، و«عرض الكل» للطباعة
+            'result' => $account ? $service->ledger($account, $from, $to, $branchIds, $request->boolean('all') ? null : max(1, (int) $request->query('page', 1))) : null,
             'from' => $from, 'to' => $to, 'branchId' => $branchId,
             'branches' => $this->branches(),
         ]);

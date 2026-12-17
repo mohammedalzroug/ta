@@ -122,6 +122,7 @@
                         ['assets.index', 'bi-building', 'سجل الأصول الثابتة', 'assets.manage', 'assets.*'],
                         ['depreciation.index', 'bi-graph-down', 'الإهلاك', 'assets.depreciate', 'depreciation.*'],
                         ['closing.index', 'bi-lock', 'إعادة التقييم والإقفال', 'fx.revalue', 'closing.*'],
+                        ['integrity.index', 'bi-shield-check', 'فحص سلامة المنظومة', 'reports.financial', 'integrity.*'],
                     ]],
                     ['القوائم المالية', [
                         ['reports.income', 'bi-file-earmark-bar-graph', 'قائمة الدخل', 'reports.financial', 'reports.income'],

@@ -10,12 +10,15 @@ use Illuminate\Support\Facades\DB;
 
 class LedgerService
 {
+    /** عدد الحركات في صفحة كشف الحساب */
+    public const PER_PAGE = 300;
+
     /**
      * دفتر الأستاذ لحساب (يشمل الحسابات الفرعية تحته إن كان تجميعياً)
      *
      * @param  int[]|null  $branchIds
      */
-    public function ledger(Account $account, string $from, string $to, ?array $branchIds = null): array
+    public function ledger(Account $account, string $from, string $to, ?array $branchIds = null, ?int $page = null, int $perPage = self::PER_PAGE): array
     {
         $ids = $account->descendantIds();
         $debitNature = $account->isDebitNature();
@@ -31,22 +34,41 @@ class LedgerService
         $openingBalance = $balance;
         $openingFx = $fxBalance;
 
-        $lines = $this->scope($ids, $branchIds)
-            ->with(['entry:id,number,description,source_type,status', 'account:id,code,name', 'branch:id,name'])
+        $period = fn () => $this->scope($ids, $branchIds)
             ->whereDate('entry_date', '>=', $from)
             ->whereDate('entry_date', '<=', $to)
-            ->orderBy('entry_date')->orderBy('journal_entry_id')->orderBy('line_no')
-            ->get();
+            ->orderBy('entry_date')->orderBy('journal_entry_id')->orderBy('line_no');
+        // الأرقام فقط لكل الفترة (خفيفة)، ثم تحميل تفاصيل الصفحة المعروضة فقط
+        $nums = $period()->get(['id', 'debit', 'credit', 'fx_debit', 'fx_credit']);
+        $count = $nums->count();
+        $pages = $page === null ? 1 : max(1, (int) ceil($count / $perPage));
+        $page = $page === null ? null : min(max(1, $page), $pages);
+        $start = $page === null ? 0 : ($page - 1) * $perPage;
+        $end = $page === null ? $count : min($count, $start + $perPage);
 
-        $rows = [];
+        $pageBalances = [];
         $totalDebit = 0;
         $totalCredit = 0;
-        foreach ($lines as $line) {
-            $balance += $this->signed($line->debit, $line->credit, $debitNature);
-            $fxBalance += $this->signed($line->fx_debit, $line->fx_credit, $debitNature);
-            $totalDebit += Money::toMinor($line->debit);
-            $totalCredit += Money::toMinor($line->credit);
-            $rows[] = ['line' => $line, 'balance' => Money::fromMinor($balance), 'fx_balance' => Money::fromMinor($fxBalance)];
+        $pageOpening = $balance;
+        $pageOpeningFx = $fxBalance;
+        foreach ($nums as $i => $n) {
+            if ($i === $start) {
+                $pageOpening = $balance;
+                $pageOpeningFx = $fxBalance;
+            }
+            $balance += $this->signed($n->debit, $n->credit, $debitNature);
+            $fxBalance += $this->signed($n->fx_debit, $n->fx_credit, $debitNature);
+            $totalDebit += Money::toMinor($n->debit);
+            $totalCredit += Money::toMinor($n->credit);
+            if ($i >= $start && $i < $end) {
+                $pageBalances[$n->id] = [$balance, $fxBalance];
+            }
+        }
+        $lines = $pageBalances ? JournalLine::with(['entry:id,number,description,source_type,status', 'account:id,code,name', 'branch:id,name'])
+            ->whereIn('id', array_keys($pageBalances))->get()->keyBy('id') : collect();
+        $rows = [];
+        foreach ($pageBalances as $id => [$b, $fb]) {
+            $rows[] = ['line' => $lines[$id], 'balance' => Money::fromMinor($b), 'fx_balance' => Money::fromMinor($fb)];
         }
 
         return [
@@ -59,6 +81,9 @@ class LedgerService
             'total_credit' => Money::fromMinor($totalCredit),
             'closing' => Money::fromMinor($balance),
             'closing_fx' => Money::fromMinor($fxBalance),
+            // صفحات: الرصيد المنقول من الصفحة السابقة
+            'page' => $page ?? 1, 'pages' => $pages, 'count' => $count, 'per_page' => $perPage,
+            'page_opening' => Money::fromMinor($pageOpening), 'page_opening_fx' => Money::fromMinor($pageOpeningFx),
         ];
     }
 

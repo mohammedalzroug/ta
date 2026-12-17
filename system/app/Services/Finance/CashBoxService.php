@@ -51,6 +51,36 @@ class CashBoxService
         return $box;
     }
 
+    /** خزينة الدولار للمستخدم (تحت «خزنة الدولار»)؛ تُنشأ عند أول بيع نقدي بالدولار */
+    public function usdBoxFor(User $user): Account
+    {
+        $box = Account::where('system_key', "cash_user_usd.{$user->id}")->first();
+        if ($box) {
+            if (! $box->is_active) {
+                $box->update(['is_active' => true]);
+            }
+
+            return $box;
+        }
+        $box = $this->accounts->create([
+            'parent_id' => Account::bySystemKey('usd_safes')->id,
+            'name' => "خزينة دولار {$user->name}",
+            'currency_code' => 'USD',
+            'branch_id' => $user->branch_id ?: Branch::orderBy('id')->value('id'),
+            'system_key' => "cash_user_usd.{$user->id}",
+            'is_system' => true,
+            'description' => 'دولار الكاشير: يُرحَّل عند إقفال الوردية إلى خزنة الدولار الرئيسية',
+        ]);
+        AuditLog::record('user.usd_box', "خزينة دولار للمستخدم {$user->name}", $user);
+
+        return $box;
+    }
+
+    public static function isPersonalUsd(Account $a): bool
+    {
+        return str_starts_with((string) $a->system_key, 'cash_user_usd.');
+    }
+
     /** ربط المستخدم بحساب موجود من دليل الحسابات */
     public function link(User $user, ?int $accountId): void
     {

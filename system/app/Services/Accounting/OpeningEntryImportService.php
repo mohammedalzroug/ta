@@ -29,7 +29,11 @@ class OpeningEntryImportService
         'credit' => 'دائن (د.ل)',
         'usd' => 'المبلغ بالدولار',
         'memo' => 'ملاحظة',
+        'party' => 'نوع الطرف (عميل/مورد)',
+        'phone' => 'الهاتف',
     ];
+
+    public const PARTIES = ['عميل' => 'customer', 'مورد' => 'supplier'];
 
     public function __construct(private JournalService $journal) {}
 
@@ -54,13 +58,18 @@ class OpeningEntryImportService
         $sheet->setColumnWidth(40, 2);
         $sheet->setColumnWidth(16, 3, 4, 5);
         $sheet->setColumnWidth(30, 6);
+        $sheet->setColumnWidth(18, 7, 8);
+        $all = Account::query()->get(['id', 'parent_id']);
+        $customerIds = Account::bySystemKey('customers')->descendantIds($all);
+        $supplierIds = array_merge(Account::bySystemKey('local_suppliers')->descendantIds($all), Account::bySystemKey('foreign_suppliers')->descendantIds($all));
         $w->addRow(Row::fromValuesWithStyle(array_values(self::COLUMNS), (new Style)->withFontBold(true)->withBackgroundColor('DDE7FB')));
         $usdStyle = (new Style)->withBackgroundColor('FFF4D6');
         foreach ($this->accounts() as $a) {
             if ($scope === 'balance' && in_array($a->type, ['revenue', 'expense'], true)) {
                 continue;
             }
-            $values = [$a->code, $a->name, null, null, null, $a->isForeign() ? 'حساب بالدولار: أدخل المبلغ بالدولار أيضاً' : null];
+            $party = in_array($a->id, $customerIds, true) ? 'عميل' : (in_array($a->id, $supplierIds, true) ? 'مورد' : null);
+            $values = [$a->code, $a->name, null, null, null, $a->isForeign() ? 'حساب بالدولار: أدخل المبلغ بالدولار أيضاً' : null, $party, null];
             $w->addRow($a->isForeign() ? Row::fromValuesWithStyle($values, $usdStyle) : Row::fromValues($values));
         }
         $help = $w->addNewSheetAndMakeItCurrent();
@@ -71,7 +80,9 @@ class OpeningEntryImportService
             'أدخل رصيد آخر المدة لكل حساب من المنظومة السابقة: في عمود المدين أو الدائن (وليس الاثنين). اترك الحسابات بلا رصيد فارغة.',
             'الأصول والمصروفات أرصدتها مدينة عادة، والالتزامات وحقوق الملكية والإيرادات دائنة.',
             'حسابات الدولار (خزنة الدولار، الموردون الخارجيون، العملاء بالدولار): أدخل المبلغ بالدولار وقيمته بالدينار بسعر التكلفة. إن تركت الدينار فارغاً يُحسب بسعر الصرف المدخل في الشاشة.',
-            'يُطابق الحساب برقمه أولاً ثم باسمه. لإضافة عميل أو مورد جديد أضفه من شاشته أولاً ثم نزّل القالب من جديد.',
+            'يُطابق الحساب برقمه أولاً ثم باسمه.',
+            'عميل أو مورد غير موجود في المنظومة: أضف سطراً في آخر الجدول، اترك رقم الحساب فارغاً، واكتب الاسم و«عميل» أو «مورد» في عمود نوع الطرف والهاتف (إلزامي). يُنشأ تلقائياً مع حسابه عند الترحيل.',
+            'العميل مدين لنا (عمود المدين)، والمورد دائن لنا (عمود الدائن). إن كان حسابه بالدولار اكتب المبلغ بالدولار أيضاً فيُنشأ حسابه بالدولار.',
             'المخزون لا يُدخل هنا: استخدم «المخزون ← استيراد الرصيد الافتتاحي (إكسل)» حتى تتطابق الكميات مع القيمة. مقابله يذهب لحساب «الأرصدة الافتتاحية» أيضاً.',
             'إذا لم يتوازن المدين والدائن يذهب الفرق إلى «الأرصدة الافتتاحية». بعد إدخال المخزون يجب أن يصبح رصيده صفراً أو يُقفل إلى رأس المال.',
             'التاريخ المقترح: أول يوم في السنة المالية.',
@@ -144,8 +155,26 @@ class OpeningEntryImportService
                 }
             }
             $account = $id ? Account::find($id) : null;
-            if (! $account) {
-                $errors[] = $errors ? null : 'الحساب غير موجود في دليل الحسابات';
+            $partyType = self::PARTIES[$this->clean($get('party'))] ?? self::PARTIES[$get('party')] ?? null;
+            $create = null;
+            if (! $account && ! $errors && $partyType && $r['name'] !== '') {
+                // طرف جديد يُنشأ مع حسابه عند الترحيل
+                $create = ['type' => $partyType, 'name' => $r['name'], 'phone' => $get('phone'), 'currency' => $u ? 'USD' : 'LYD'];
+                if ($create['phone'] === '') {
+                    $errors[] = $partyType === 'customer' ? 'هاتف العميل الجديد إلزامي' : 'هاتف المورد الجديد إلزامي';
+                }
+            }
+            if ($create) {
+                if ($u && ! $d && ! $c) {
+                    if (! $rate) {
+                        $errors[] = 'أدخل القيمة بالدينار أو سعر الصرف في الشاشة';
+                    } else {
+                        $base = (float) Money::multiply((string) $u, $rate);
+                        $partyType === 'customer' ? $d = $base : $c = $base;
+                    }
+                }
+            } elseif (! $account) {
+                $errors[] = $errors ? null : ($partyType ? 'اكتب اسم العميل أو المورد' : 'الحساب غير موجود في دليل الحسابات (لطرف جديد اكتب «عميل» أو «مورد» في عمود نوع الطرف)');
             } elseif ($account->is_group) {
                 $errors[] = 'حساب تجميعي، اختر حساباً فرعياً';
             } elseif (in_array($account->id, $inventory, true)) {
@@ -176,8 +205,20 @@ class OpeningEntryImportService
             } elseif ($u && $account) {
                 $errors[] = 'الحساب بالدينار، لا يُدخل له مبلغ بالدولار';
             }
+            if ($create && ($d !== null && $d < 0 || $c !== null && $c < 0 || $u !== null && $u < 0)) {
+                $errors[] = 'المبالغ يجب أن تكون موجبة';
+            }
+            if ($create && $u) {
+                $fx = $u;
+            }
+            if ($create && $d && $c) {
+                $errors[] = 'أدخل المدين أو الدائن وليس الاثنين';
+            }
             $r += [
-                'account_id' => $account?->id, 'account_code' => $account?->code, 'account_name' => $account?->name, 'type' => $account?->type,
+                'create' => $create,
+                'account_id' => $account?->id, 'account_code' => $account?->code ?? ($create ? 'جديد' : null),
+                'account_name' => $account?->name ?? ($create ? ($partyType === 'customer' ? 'عميل جديد: ' : 'مورد جديد: ').$r['name'].($u ? ' ($)' : '') : null),
+                'type' => $account?->type ?? ($create ? ($partyType === 'customer' ? 'asset' : 'liability') : null),
                 'debit' => $d ? Money::normalize((string) $d) : null, 'credit' => $c ? Money::normalize((string) $c) : null,
                 'usd' => $fx ? Money::normalize((string) $fx) : null, 'errors' => array_values(array_filter($errors)),
             ];
@@ -198,6 +239,13 @@ class OpeningEntryImportService
             }
         }
         unset($r);
+        $newDups = collect($rows)->whereNotNull('create')->groupBy(fn ($r) => $r['create']['type'].'|'.$this->clean($r['name']))->filter(fn ($g) => $g->count() > 1)->keys()->all();
+        foreach ($rows as &$r) {
+            if ($r['create'] && in_array($r['create']['type'].'|'.$this->clean($r['name']), $newDups, true)) {
+                $r['errors'][] = 'الطرف الجديد مكرر في الملف';
+            }
+        }
+        unset($r);
 
         return ['rows' => $rows, 'errors' => count(array_filter($rows, fn ($r) => $r['errors'])), 'debit' => Money::fromMinor($debit),
             'credit' => Money::fromMinor($credit), 'difference' => Money::fromMinor($debit - $credit), 'rate' => $rate];
@@ -208,8 +256,21 @@ class OpeningEntryImportService
         if ($parsed['errors'] > 0) {
             throw new AccountingException('صحّح الأخطاء في الملف أولاً.');
         }
+        return \Illuminate\Support\Facades\DB::transaction(fn () => $this->post($parsed, $date, $file));
+    }
+
+    private function post(array $parsed, string $date, string $file): JournalEntry
+    {
         $lines = [];
+        $created = 0;
         foreach ($parsed['rows'] as $r) {
+            if ($r['create'] ?? null) {
+                $c = $r['create'];
+                $data = ['name' => $c['name'], 'phone' => $c['phone'], 'currency_code' => $c['currency'], 'notes' => 'أُنشئ من القيد الافتتاحي'];
+                $party = $c['type'] === 'customer' ? app(\App\Services\Sales\CustomerService::class)->create($data) : app(\App\Services\Purchasing\SupplierService::class)->create($data);
+                $r['account_id'] = $party->account_id;
+                $created++;
+            }
             $line = ['account_id' => $r['account_id'], 'debit' => $r['debit'] ?? 0, 'credit' => $r['credit'] ?? 0, 'memo' => $r['memo'] ?: 'رصيد افتتاحي'];
             if ($r['usd']) {
                 $base = Money::toMinor($r['debit'] ?? $r['credit']);
@@ -223,7 +284,7 @@ class OpeningEntryImportService
         }
         $entry = $this->journal->post(['entry_date' => $date, 'description' => "قيد افتتاحي — أرصدة أول المدة من ملف {$file}",
             'source_type' => 'opening', 'lines' => $lines], ['exact' => true]);
-        AuditLog::record('opening.import', "قيد افتتاحي من إكسل {$entry->number}", $entry, ['lines' => count($lines)]);
+        AuditLog::record('opening.import', "قيد افتتاحي من إكسل {$entry->number}", $entry, ['lines' => count($lines), 'new_parties' => $created]);
 
         return $entry;
     }

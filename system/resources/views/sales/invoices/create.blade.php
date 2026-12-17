@@ -16,7 +16,7 @@
         <span class="position-absolute top-0 start-0 translate-middle badge rounded-pill text-bg-warning d-none" id="held-count">0</span></button>
     @if ($recent !== null)<button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="offcanvas" data-bs-target="#recentBox" title="فواتيري اليوم"><i class="bi bi-clock-history"></i><span class="d-none d-lg-inline"> فواتيري اليوم</span></button>@endif
     @can('sales.return')<a href="{{ route('sales-returns.create') }}" class="btn btn-outline-secondary btn-sm" title="مرتجع"><i class="bi bi-arrow-return-right"></i><span class="d-none d-lg-inline"> مرتجع</span></a>@endcan
-    @if ($canServices)<button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#svcModal" title="إضافة خدمة"><i class="bi bi-tools"></i><span class="d-none d-lg-inline"> خدمة</span></button>@endif
+    @if ($canServices)<button type="button" class="btn btn-outline-primary btn-sm" id="svc-open" data-bs-toggle="modal" data-bs-target="#svcModal" title="إضافة خدمة"><i class="bi bi-tools"></i><span class="d-none d-lg-inline"> خدمة</span></button>@endif
     @if ($pos)<button type="button" class="btn btn-sm btn-outline-success d-none" id="net-pill" title="حالة الاتصال والمزامنة"><i class="bi bi-wifi"></i> <span id="net-text"></span></button>@endif
     @can('shifts.close')<a href="{{ route('shifts.current') }}" class="btn btn-outline-secondary btn-sm" title="الوردية وإقفالها"><i class="bi bi-door-closed"></i><span class="d-none d-lg-inline"> {{ $shift ? 'الوردية '.$shift->number : 'الوردية' }}</span></a>@endcan
 </x-page-header>
@@ -73,12 +73,12 @@
         </div>
         <div class="list-group position-absolute shadow w-100" id="cust-results" style="z-index:30"></div>
     </div>
-    @unless ($pos)
-        <div class="row g-2 mb-2">
+    @if (! $pos || $canUsd)
+        <div class="row g-2 mb-2 {{ $canUsd ? '' : 'd-none' }}">
             <div class="col-6"><select class="form-select" name="currency_code" id="cur"><option value="LYD">بالدينار</option><option value="USD" @selected(old('currency_code') === 'USD')>بالدولار $</option></select></div>
             <div class="col-6 d-none" id="rate-box"><div class="input-group"><span class="input-group-text small">السعر</span><input class="form-control num" name="fx_rate" id="rate" value="{{ old('fx_rate', $rate) }}" inputmode="decimal"></div></div>
         </div>
-    @endunless
+    @endif
 
     <div class="d-flex justify-content-between small text-muted d-none" id="sub-row"><span>قبل الخصم</span><span class="num" id="subtotal">0</span></div>
     @if ($canPrice)
@@ -265,6 +265,9 @@
     const round = n => Math.round(n * 1000) / 1000;
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
     const priceOf = it => (!POS && it.wholesale_price && toNum(it.wholesale_price) > 0 ? toNum(it.wholesale_price) : toNum(it.sale_price));
+    // بالدولار: سعر الدينار ÷ سعر الصرف (نفس حساب الخادم)
+    const usdPrice = it => { const r = toNum(document.getElementById('rate')?.value); return r > 0 ? Math.round(priceOf(it) / r * 100) / 100 : ''; };
+    const repriceAll = () => box.querySelectorAll('[data-item]').forEach(el => { const it = JSON.parse(el.dataset.item); el.querySelector('.price').value = cur() === 'USD' ? usdPrice(it) : priceOf(it); });
 
     // ===== السلة =====
     function renumber() {
@@ -318,14 +321,13 @@
         el.querySelector('.avail').innerHTML = stockBadge(it.qty);
         el.querySelector('.qty').value = data.qty || 1;
         const p = el.querySelector('.price');
-        p.value = data.unit_price != null && data.unit_price !== '' ? toNum(data.unit_price) : (cur() === 'USD' ? '' : priceOf(it));
+        p.value = data.unit_price != null && data.unit_price !== '' ? toNum(data.unit_price) : (cur() === 'USD' ? usdPrice(it) : priceOf(it));
         if (it.track_imei || data.imei) { el.querySelector('.imei-box').classList.remove('d-none'); if (data.imei) el.querySelector('[data-name=imei]').value = data.imei; }
         el.querySelector('.remove').onclick = () => { el.remove(); renumber(); };
         el.querySelector('.minus').onclick = () => { const q = el.querySelector('.qty'); q.value = Math.max(1, (parseInt(q.value) || 1) - 1); update(); };
         el.querySelector('.plus').onclick = () => { const q = el.querySelector('.qty'); q.value = (parseInt(q.value) || 0) + 1; update(); };
         el.addEventListener('input', update);
         box.prepend(el); renumber(); flash(el);
-        if (cur() === 'USD') p.focus();
     }
     const flash = el => { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 400); };
 
@@ -419,13 +421,14 @@
     const dHint = () => { if (dComp && dFee) dFee.placeholder = 'العمولة (افتراضي ' + (dComp.selectedOptions[0]?.dataset.fee || 0) + ')'; };
     dComp?.addEventListener('change', dHint); dHint();
 
-    // ===== العملة (الجملة) =====
+    // ===== العملة =====
     curSel?.addEventListener('change', () => {
         document.getElementById('rate-box').classList.toggle('d-none', cur() !== 'USD');
         document.querySelectorAll('#quickpay .lyd-only').forEach(b => b.classList.toggle('d-none', cur() === 'USD'));
-        box.querySelectorAll('.price').forEach(p => { if (cur() === 'USD') p.value = ''; });
-        renamePays();
+        document.getElementById('svc-open')?.classList.toggle('d-none', cur() === 'USD');
+        repriceAll(); renamePays();
     });
+    document.getElementById('rate')?.addEventListener('change', () => { if (cur() === 'USD') { repriceAll(); update(); } });
 
     // ===== العميل =====
     const cq = document.getElementById('cust-q'), cres = document.getElementById('cust-results');

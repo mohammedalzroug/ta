@@ -4,13 +4,24 @@ cd /d "%~dp0"
 echo ============================================
 echo   Phone Store System - First time setup
 echo ============================================
-where php >nul 2>nul || (echo [ERROR] PHP not found. Install Laragon first - see docs\trial-setup-ar.md & pause & exit /b 1)
-where composer >nul 2>nul || (echo [ERROR] Composer not found. Install Laragon first - see docs\trial-setup-ar.md & pause & exit /b 1)
-php -m | findstr /i "pdo_sqlite" >nul || (echo [ERROR] PHP extension pdo_sqlite is off. In Laragon: Menu - PHP - Extensions - pdo_sqlite & pause & exit /b 1)
-php -m | findstr /i "zip" >nul || (echo [WARNING] PHP extension zip is off - Excel import needs it. In Laragon: Menu - PHP - Extensions - zip)
+where php >nul 2>nul || (echo [ERROR] PHP not found. Open this from Laragon Terminal, or in Laragon: Menu - Tools - Path - Add Laragon to Path. See docs\trial-setup-ar.md & pause & exit /b 1)
+where composer >nul 2>nul || (echo [ERROR] Composer not found. Open this from Laragon Terminal. See docs\trial-setup-ar.md & pause & exit /b 1)
+php -r "exit(version_compare(PHP_VERSION, '8.2.0', '<') ? 1 : 0);" || (echo [ERROR] PHP 8.2 or newer is required. In Laragon: Menu - PHP - Version - choose 8.3 & pause & exit /b 1)
+
+set MISSING=
+for %%e in (pdo_sqlite mbstring openssl fileinfo zip dom xmlreader tokenizer ctype) do (
+    php -m | findstr /i /x "%%e" >nul || call set MISSING=%%MISSING%% %%e
+)
+if defined MISSING (
+    echo [ERROR] These PHP extensions are off:%MISSING%
+    echo         In Laragon: Menu - PHP - Extensions - click each one to turn it on, then Stop and Start All.
+    pause
+    exit /b 1
+)
+echo PHP and extensions OK.
 
 echo [1/4] Installing libraries (needs internet, first time only)...
-call composer install --no-interaction --no-dev --optimize-autoloader || (echo [ERROR] composer install failed & pause & exit /b 1)
+call composer install --no-interaction --no-dev --optimize-autoloader || (echo [ERROR] composer install failed - check the internet connection and try again & pause & exit /b 1)
 
 echo [2/4] Preparing settings file...
 if not exist .env copy .env.example .env >nul
@@ -23,6 +34,8 @@ echo [4/4] Building tables and demo data...
 php artisan migrate:fresh --seed --force || (echo [ERROR] database setup failed & pause & exit /b 1)
 
 echo.
-echo Done. Now run start.bat
-echo Login: admin / admin123
+echo ============================================
+echo   Done. Now run start.bat
+echo   Login: admin / admin123
+echo ============================================
 pause

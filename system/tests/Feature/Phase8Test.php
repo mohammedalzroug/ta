@@ -264,6 +264,36 @@ class Phase8Test extends TestCase
         $this->assertSame('15.000', $job2->invoice->services->first()->share_amount);
     }
 
+    public function test_opening_entry_creates_new_customers_and_suppliers(): void
+    {
+        $svc = app(OpeningEntryImportService::class);
+        $csv = tempnam(sys_get_temp_dir(), 'op').'.csv';
+        $h = 'رقم الحساب,اسم الحساب,مدين (د.ل),دائن (د.ل),المبلغ بالدولار,ملاحظة,نوع الطرف (عميل/مورد),الهاتف';
+        file_put_contents($csv, implode("\n", [$h,
+            ',محل النور,2400,,,,عميل,0915550000',
+            ',شركة الأفق للاستيراد,,7500,1000,,مورد,00971500000',
+            ',مورد محلي,,900,,,مورد,0921110000',
+            ',عميل بلا هاتف,100,,,,عميل,',
+        ]));
+        $p = $svc->parse($csv, 'csv', '7.5');
+        $this->assertSame(1, $p['errors']);
+        $this->assertStringContainsString('هاتف', implode(' ', $p['rows'][3]['errors']));
+        file_put_contents($csv, implode("\n", array_slice(explode("\n", file_get_contents($csv)), 0, 4)));
+        $p = $svc->parse($csv, 'csv', '7.5');
+        $this->assertSame(0, $p['errors']);
+        $svc->import($p, now()->startOfYear()->toDateString(), 'x.csv');
+        $c = \App\Models\Customer::where('name', 'محل النور')->first();
+        $this->assertSame('2400.000', $this->bal($c->account));
+        $f = \App\Models\Supplier::where('name', 'شركة الأفق للاستيراد')->first();
+        $this->assertSame('USD', $f->currency_code);
+        $this->assertSame(['fx' => 1000000, 'base' => 7500000], app(\App\Services\Purchasing\TreasuryService::class)->balance($f->account));
+        $this->assertSame('900.000', $this->bal(\App\Models\Supplier::where('name', 'مورد محلي')->first()->account));
+        // إعادة نفس الملف: الأطراف موجودة الآن فتُطابق بالاسم ولا تُنشأ مرة أخرى
+        $p = $svc->parse($csv, 'csv', '7.5');
+        $this->assertNull($p['rows'][0]['create']);
+        $this->assertSame($c->account_id, $p['rows'][0]['account_id']);
+    }
+
     public function test_opening_entry_from_excel(): void
     {
         $customer = app(\App\Services\Sales\CustomerService::class)->create(['name' => 'عميل قديم', 'phone' => '0911111111']);

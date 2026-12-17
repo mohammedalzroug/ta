@@ -36,7 +36,7 @@ class BaseSeeder extends Seeder
                 'stock.transfer', 'reports.stock',
                 'suppliers.view', 'suppliers.manage', 'purchases.view', 'purchases.local', 'purchases.import', 'purchases.return', 'purchases.cancel',
                 'supplier_payments.create', 'currency.exchange', 'reports.purchases',
-                'customers.view', 'customers.manage', 'sales.view', 'sales.review_shift', 'sales.pos', 'sales.wholesale', 'sales.price_edit',
+                'customers.view', 'customers.manage', 'sales.view', 'sales.review_shift', 'sales.pos', 'sales.wholesale', 'sales.price_edit', 'sales.usd',
                 'sales.credit_override', 'sales.return', 'customer_receipts.create', 'reports.sales',
                 'sales.services', 'shifts.close', 'shifts.manage', 'employees.view', 'employees.manage', 'reports.staff',
                 'vouchers.view', 'vouchers.payment', 'vouchers.receipt', 'vouchers.transfer', 'reports.expenses',
@@ -49,8 +49,8 @@ class BaseSeeder extends Seeder
                 'suppliers.view', 'suppliers.manage', 'purchases.view', 'purchases.local', 'purchases.import', 'purchases.return', 'reports.purchases',
             ]],
             // موظف المبيعات: نقطة البيع والعملاء وديونهم فقط. مراجعة فواتير الوردية صلاحية يمنحها المدير
-            'cashier' => ['كاشير', ['customers.view', 'customers.manage', 'sales.pos', 'sales.services', 'shifts.close', 'maintenance.view', 'maintenance.receive', 'delivery.manage']],
-            'wholesale' => ['بائع جملة', ['customers.view', 'customers.manage', 'sales.pos', 'sales.wholesale', 'sales.price_edit', 'shifts.close', 'delivery.manage']],
+            'cashier' => ['كاشير', ['customers.view', 'customers.manage', 'sales.pos', 'sales.usd', 'sales.services', 'shifts.close', 'maintenance.view', 'maintenance.receive', 'delivery.manage']],
+            'wholesale' => ['بائع جملة', ['customers.view', 'customers.manage', 'sales.pos', 'sales.wholesale', 'sales.price_edit', 'sales.usd', 'shifts.close', 'delivery.manage']],
             // الفني يبيع خدماته من نقطة البيع ويقفل ورديته
             'technician' => ['فني صيانة', ['customers.view', 'sales.pos', 'sales.services', 'shifts.close', 'maintenance.view', 'maintenance.receive', 'maintenance.work']],
         ];

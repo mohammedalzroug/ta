@@ -62,6 +62,7 @@ class ShiftController extends Controller
         $this->authorizeShift($request, $shift);
         $data = $request->validate([
             'counted_cash' => 'required|numeric|min:0',
+            'counted_usd' => 'nullable|numeric|min:0',
             'float_left' => 'nullable|numeric|min:0',
             'shortage_to' => 'nullable|in:employee,expense',
             'notes' => 'nullable|string|max:500',
@@ -74,7 +75,7 @@ class ShiftController extends Controller
     public function submit(Request $request, Shift $shift, ShiftService $service)
     {
         $this->authorizeShift($request, $shift);
-        $data = $request->validate(['declared_cash' => 'nullable|numeric|min:0', 'notes' => 'nullable|string|max:500']);
+        $data = $request->validate(['declared_cash' => 'nullable|numeric|min:0', 'declared_usd' => 'nullable|numeric|min:0', 'notes' => 'nullable|string|max:500']);
         $service->submit($shift, $data, $request->user());
 
         return redirect()->route('shifts.show', $shift)->with('success', "تم تسليم الوردية {$shift->number} للمحاسب.");

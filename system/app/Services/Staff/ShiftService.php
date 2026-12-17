@@ -80,6 +80,33 @@ class ShiftService
         return Money::toMinor($shift->opening_cash) + Money::toMinor($row->d) - Money::toMinor($row->c);
     }
 
+    /** الدولار المتوقع في خزينة الكاشير للوردية (بالوحدات الصغرى للدولار) */
+    public function expectedUsd(Shift $shift): int
+    {
+        if (! $shift->usd_account_id) {
+            return 0;
+        }
+        $row = \App\Models\JournalLine::query()->join('journal_entries as e', 'e.id', '=', 'journal_lines.journal_entry_id')
+            ->where('e.shift_id', $shift->id)->where('journal_lines.account_id', $shift->usd_account_id)
+            ->when($shift->journal_entry_id, fn ($q) => $q->where('e.id', '!=', $shift->journal_entry_id))
+            ->selectRaw('COALESCE(SUM(journal_lines.fx_debit),0) d, COALESCE(SUM(journal_lines.fx_credit),0) c')->first();
+
+        return Money::toMinor($shift->opening_usd ?? 0) + Money::toMinor($row->d) - Money::toMinor($row->c);
+    }
+
+    /** ربط خزينة دولار الكاشير بورديته عند أول حركة دولار (رصيد البداية = ما فيها عدا دولار الورديات المسلّمة) */
+    public function attachUsd(Shift $shift): Account
+    {
+        if ($shift->usd_account_id) {
+            return $shift->usdAccount;
+        }
+        $box = $this->boxes->usdBoxFor($shift->user);
+        $pending = Shift::where('usd_account_id', $box->id)->where('status', 'submitted')->get()->sum(fn (Shift $s) => $this->expectedUsd($s));
+        $shift->update(['usd_account_id' => $box->id, 'opening_usd' => Money::fromMinor($this->treasury->balance($box)['fx'] - $pending)]);
+
+        return $box;
+    }
+
     /** الكاشير يسلّم ورديته (والنقد) للمحاسب؛ بيعه التالي يفتح وردية جديدة */
     public function submit(Shift $shift, array $data, User $by): Shift
     {
@@ -93,8 +120,13 @@ class ShiftService
         if ($declared !== null && $declared !== '' && (! is_numeric($declared) || (float) $declared < 0)) {
             throw new AccountingException('المبلغ المُسلَّم غير صحيح.');
         }
+        $declaredUsd = $data['declared_usd'] ?? null;
+        if ($declaredUsd !== null && $declaredUsd !== '' && (! is_numeric($declaredUsd) || (float) $declaredUsd < 0)) {
+            throw new AccountingException('مبلغ الدولار المُسلَّم غير صحيح.');
+        }
         $shift->update(['status' => 'submitted', 'submitted_at' => now(),
             'declared_cash' => $declared === null || $declared === '' ? null : Money::normalize($declared),
+            'declared_usd' => $declaredUsd === null || $declaredUsd === '' ? null : Money::normalize($declaredUsd),
             'summary' => $this->summary($shift), 'notes' => $data['notes'] ?? $shift->notes]);
         AuditLog::record('shift.submit', "تسليم الوردية {$shift->number}", $shift, ['declared' => $shift->declared_cash]);
 
@@ -174,6 +206,10 @@ class ShiftService
             'box_movement' => Money::fromMinor($cashIn - $cashRefund + $cashReceipts),
             'opening_cash' => $shift->opening_cash !== null ? Money::normalize($shift->opening_cash) : null,
             'expected_cash' => Money::fromMinor($expected),
+            'usd_sales' => Money::fromMinor((int) SalesInvoice::whereIn('id', $invoiceIds)->where('currency_code', 'USD')->get()->sum(fn ($i) => Money::toMinor($i->total))),
+            'usd_invoices' => SalesInvoice::whereIn('id', $invoiceIds)->where('currency_code', 'USD')->count(),
+            'opening_usd' => $shift->usd_account_id ? Money::normalize($shift->opening_usd ?? 0) : null,
+            'expected_usd' => $shift->usd_account_id ? Money::fromMinor($this->expectedUsd($shift)) : null,
             'adjustments' => $adjust->map(fn ($e) => ['id' => $e->id, 'number' => $e->number, 'description' => $e->description, 'total' => Money::normalize($e->total)])->all(),
             'commissions' => array_map(fn ($c) => ['rule' => $c['rule']->name, 'sales' => Money::fromMinor($c['sales']),
                 'target' => $c['rule']->daily_target, 'rate' => $c['rule']->rate, 'amount' => Money::fromMinor($c['amount'])], $this->commissions($shift)),
@@ -252,10 +288,26 @@ class ShiftService
                 throw new AccountingException('المستخدم غير مربوط بموظف، لا يمكن تحميل العجز عليه. اربطه من شاشة الموظفين أو حمّل العجز على المصروفات (المدير).');
             }
         }
+        // الدولار: يُعدّ منفصلاً ويُرحَّل كاملاً إلى خزنة الدولار الرئيسية بمتوسط تكلفته في خزينة الكاشير
+        $usd = null;
+        if ($shift->usd_account_id) {
+            $countedUsd = $data['counted_usd'] ?? null;
+            if ($countedUsd === null || $countedUsd === '' || ! is_numeric($countedUsd) || Money::toMinor($countedUsd) < 0) {
+                throw new AccountingException('أدخل الدولار الموجود فعلاً في خزينة الكاشير.');
+            }
+            $usd = ['box' => $shift->usdAccount, 'expected' => $this->expectedUsd($shift), 'counted' => Money::toMinor($countedUsd)];
+            $usd['diff'] = $usd['counted'] - $usd['expected'];
+            if ($usd['diff'] < 0 && ! $shortageTo) {
+                $shortageTo = ($data['shortage_to'] ?? 'employee') === 'expense' ? 'expense' : 'employee';
+                if ($shortageTo === 'employee' && ! $employee) {
+                    throw new AccountingException('المستخدم غير مربوط بموظف، لا يمكن تحميل عجز الدولار عليه. حمّله على المصروفات.');
+                }
+            }
+        }
         $summary = $this->summary($shift);
         $commissions = $employee ? $this->commissions($shift) : [];
 
-        return DB::transaction(function () use ($shift, $data, $by, $date, $counted, $expected, $diff, $shortageTo, $employee, $box, $summary, $commissions, $float, $safe, $transfer) {
+        return DB::transaction(function () use ($shift, $data, $by, $date, $counted, $expected, $diff, $shortageTo, $employee, $box, $summary, $commissions, $float, $safe, $transfer, $usd) {
             $lines = [];
             $commission = 0;
             foreach ($commissions as $c) {
@@ -283,18 +335,25 @@ class ShiftService
                 $lines[] = ['account' => $safe, 'debit' => Money::fromMinor($transfer), 'memo' => "إيراد الوردية {$shift->number}"];
                 $lines[] = ['account' => $box, 'credit' => Money::fromMinor($transfer), 'memo' => 'ترحيل النقد إلى خزينة الإيرادات'];
             }
+            $usdOut = ['transferred' => 0, 'diff_base' => 0];
+            if ($usd) {
+                [$usdLines, $usdOut] = $this->usdCloseLines($shift, $usd, $shortageTo, $employee, $date);
+                $lines = array_merge($lines, $usdLines);
+            }
             $entry = $lines ? $this->journal->post([
                 'entry_date' => $date, 'description' => "إقفال الوردية {$shift->number} — {$shift->user->name}",
                 'reference' => $shift->number, 'branch_id' => $shift->branch_id, 'source_type' => 'shift', 'source_id' => $shift->id,
                 'shift_id' => $shift->opening_cash !== null ? $shift->id : null, 'lines' => $lines,
-            ]) : null;
+            ], ['exact' => true]) : null;
             $shift->update([
                 'status' => 'closed', 'closed_at' => now(), 'close_date' => $date, 'expected_cash' => Money::fromMinor($expected),
                 'counted_cash' => Money::fromMinor($counted), 'difference' => Money::fromMinor($diff), 'shortage_to' => $shortageTo,
                 'commission' => Money::fromMinor($commission), 'summary' => $summary, 'notes' => $data['notes'] ?? null,
                 'journal_entry_id' => $entry?->id, 'closed_by' => $by->id,
                 'transferred' => Money::fromMinor($transfer), 'float_left' => Money::fromMinor($float), 'revenue_account_id' => $transfer > 0 ? $safe->id : null,
-            ]);
+            ] + ($usd ? ['expected_usd' => Money::fromMinor($usd['expected']), 'counted_usd' => Money::fromMinor($usd['counted']),
+                'difference_usd' => Money::fromMinor($usd['diff']), 'transferred_usd' => Money::fromMinor($usdOut['transferred']),
+                'difference_usd_base' => Money::fromMinor($usdOut['diff_base'])] : []));
             // الفكة المتروكة تعود للكاشير في ورديته الحالية إن كان قد بدأ وردية جديدة
             if ($float > 0 && ($next = Shift::where('cash_account_id', $box->id)->where('status', 'open')->where('id', '>', $shift->id)->whereNotNull('opening_cash')->first())) {
                 $next->update(['opening_cash' => Money::fromMinor(Money::toMinor($next->opening_cash) + $float)]);
@@ -303,5 +362,53 @@ class ShiftService
 
             return $shift;
         });
+    }
+
+    /**
+     * سطور الدولار في قيد الإقفال. العجز يُقيَّم بمتوسط تكلفة الدولار في خزينة الكاشير، والزيادة بسعر اليوم،
+     * ثم يُنقل الدولار المعدود كاملاً إلى خزنة الدولار الرئيسية بنفس متوسط التكلفة.
+     *
+     * @return array{0:list<array>, 1:array{transferred:int, diff_base:int}}
+     */
+    private function usdCloseLines(Shift $shift, array $usd, ?string $shortageTo, ?Employee $employee, string $date): array
+    {
+        $box = $usd['box'];
+        $bal = $this->treasury->balance($box);
+        $fx = $bal['fx'];
+        $base = $bal['base'];
+        $lines = [];
+        $diffBase = 0;
+        $rate = fn (int $b, int $f) => \App\Services\Purchasing\TreasuryService::rateOf($b, $f);
+        if ($usd['diff'] < 0) {
+            $short = -$usd['diff'];
+            $diffBase = $short >= $fx ? $base : (int) round($base * $short / max(1, $fx));
+            $lines[] = $shortageTo === 'employee'
+                ? ['account_id' => $employee->shortage_account_id, 'debit' => Money::fromMinor($diffBase), 'memo' => "عجز دولار {$shift->number}: ".Money::fromMinor($short).'$']
+                : ['account' => 'exp_cash_short', 'debit' => Money::fromMinor($diffBase), 'memo' => "عجز دولار {$shift->number}: ".Money::fromMinor($short).'$'];
+            $lines[] = ['account' => $box, 'credit' => Money::fromMinor($diffBase), 'fx_credit' => Money::fromMinor($short), 'fx_rate' => $rate($diffBase, $short), 'memo' => 'عجز دولار عند الجرد'];
+            $fx -= $short;
+            $base -= $diffBase;
+        } elseif ($usd['diff'] > 0) {
+            $over = $usd['diff'];
+            $dayRate = \App\Models\ExchangeRate::rateFor('USD', $date) ?: ($fx > 0 ? $rate($base, $fx) : null);
+            if (! $dayRate) {
+                throw new AccountingException('لا يوجد سعر صرف للدولار اليوم لتقييم زيادة الدولار. أدخل سعر اليوم أولاً.');
+            }
+            $diffBase = Money::toMinor(Money::multiply(Money::fromMinor($over), $dayRate));
+            $lines[] = ['account' => $box, 'debit' => Money::fromMinor($diffBase), 'fx_debit' => Money::fromMinor($over), 'fx_rate' => $dayRate, 'memo' => 'زيادة دولار عند الجرد'];
+            $lines[] = ['account' => 'rev_cash_over', 'credit' => Money::fromMinor($diffBase), 'memo' => "زيادة دولار {$shift->number}: ".Money::fromMinor($over).'$'];
+            $fx += $over;
+            $base += $diffBase;
+            $diffBase = -$diffBase;
+        }
+        $t = $usd['counted'];
+        if ($t > 0) {
+            $tBase = $t >= $fx ? $base : (int) round($base * $t / max(1, $fx));
+            $main = Account::bySystemKey('usd_safe');
+            $lines[] = ['account' => $main, 'debit' => Money::fromMinor($tBase), 'fx_debit' => Money::fromMinor($t), 'fx_rate' => $rate($tBase, $t), 'memo' => "دولار الوردية {$shift->number}"];
+            $lines[] = ['account' => $box, 'credit' => Money::fromMinor($tBase), 'fx_credit' => Money::fromMinor($t), 'fx_rate' => $rate($tBase, $t), 'memo' => 'ترحيل الدولار إلى الخزنة الرئيسية'];
+        }
+
+        return [$lines, ['transferred' => $t, 'diff_base' => $diffBase]];
     }
 }

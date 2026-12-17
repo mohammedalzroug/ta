@@ -54,13 +54,13 @@ class SalesService
         if (! $wh->is_active) {
             throw new AccountingException("المستودع {$wh->name} موقوف.");
         }
-        $currency = $kind === 'wholesale' && ($data['currency_code'] ?? 'LYD') === 'USD' ? 'USD' : 'LYD';
+        $currency = ($data['currency_code'] ?? 'LYD') === 'USD' ? 'USD' : 'LYD';
         $usd = $currency === 'USD';
+        if ($usd && ! $user->can('sales.usd')) {
+            throw new AccountingException('ليست لديك صلاحية البيع بالدولار.');
+        }
         $rate = $usd ? $this->rate($data['fx_rate'] ?? null, $date) : '1';
         $canPrice = $user->can('sales.price_edit');
-        if ($usd && ! $canPrice) {
-            throw new AccountingException('البيع بالدولار يحتاج صلاحية تعديل الأسعار.');
-        }
 
         $customer = null;
         if (! empty($data['customer_id'])) {
@@ -82,7 +82,9 @@ class SalesService
                 throw new AccountingException("الكمية للصنف «{$item->name}» يجب أن تكون عدداً صحيحاً أكبر من صفر.");
             }
             $default = $kind === 'wholesale' && $item->wholesale_price ? $item->wholesale_price : $item->sale_price;
-            $price = $canPrice && isset($l['unit_price']) && $l['unit_price'] !== '' ? Money::toMinor($l['unit_price']) : Money::toMinor($default ?? 0);
+            // بالدولار: السعر الافتراضي = سعر الدينار ÷ سعر الصرف (مقرّب لسنتين)
+            $defaultPrice = $usd ? Money::toMinor(number_format(((float) ($default ?? 0)) / (float) $rate, 2, '.', '')) : Money::toMinor($default ?? 0);
+            $price = $canPrice && isset($l['unit_price']) && $l['unit_price'] !== '' ? Money::toMinor($l['unit_price']) : $defaultPrice;
             if ($price < 0) {
                 throw new AccountingException("سعر «{$item->name}» لا يمكن أن يكون سالباً.");
             }
@@ -177,7 +179,7 @@ class SalesService
             }
             $method = $p['method'] ?? '';
             $account = match ($method) {
-                'cash' => $usd ? $this->treasury->assertMoneyAccount($p['account_id'] ?? null, $user, $currency) : $this->cashAccount($p['account_id'] ?? null, $user),
+                'cash' => $usd ? $this->usdCashAccount($p['account_id'] ?? null, $user) : $this->cashAccount($p['account_id'] ?? null, $user),
                 'card', 'transfer' => $usd ? throw new AccountingException('البطاقة والتحويل للبيع بالدينار فقط.')
                     : Account::bySystemKey($method === 'card' ? 'card_clearing' : 'transfer_clearing'),
                 'credit' => null,
@@ -215,6 +217,10 @@ class SalesService
 
         return DB::transaction(function () use ($kind, $data, $date, $year, $wh, $currency, $usd, $rate, $customer, $lines, $services, $subtotal, $discount, $total, $totalBase, $discountBase, $payments, $credit, $user, $uuid, $delivery) {
             $shift = $this->shifts->ensureOpen($user, $wh->branch_id);
+            // دولار الكاشير يُتابع مع ورديته ويُجرد عند إقفالها
+            if ($usd && collect($payments)->contains(fn ($p) => $p['account'] && \App\Services\Finance\CashBoxService::isPersonalUsd($p['account']))) {
+                $this->shifts->attachUsd($shift);
+            }
             $due = $credit > 0 ? (($data['due_date'] ?? null) ?: Carbon::parse($date)->addDays($customer->payment_days)->toDateString()) : null;
             $inv = SalesInvoice::create([
                 'number' => sprintf('%s-%s-%05d', SalesInvoice::KINDS[$kind][1], $year->start_date->format('Y'), NumberSequence::next("sale.{$kind}.{$year->id}")),
@@ -325,6 +331,16 @@ class SalesService
         }
 
         return $this->boxes->boxFor($user);
+    }
+
+    /** النقد بالدولار يدخل خزينة دولار البائع؛ المحاسب والمدير يمكنهما اختيار خزنة أخرى */
+    private function usdCashAccount($id, User $user): Account
+    {
+        if ($id && $user->can('shifts.manage')) {
+            return $this->treasury->assertMoneyAccount($id, $user, 'USD');
+        }
+
+        return $this->boxes->usdBoxFor($user);
     }
 
     private function rate($rate, string $date): string

@@ -41,6 +41,7 @@
             @foreach ($s['methods'] ?? [] as $m)@if ($m['n'] || $m['label'] === 'نقداً')<tr><td>{{ $m['label'] }} <span class="small text-muted">({{ $m['n'] }})</span></td><td class="num text-end">{{ amount($m['total']) }}</td></tr>@endif @endforeach
             @if (($s['receipts_n'] ?? 0) > 0)<tr><td>قبض من العملاء <span class="small text-muted">({{ $s['receipts_n'] }})</span></td><td class="num text-end">{{ amount($s['receipts_total']) }}</td></tr>@endif
             <tr class="row-total"><td>حركة الخزينة من المبيعات (نقدي − مرتجع نقدي + قبض)</td><td class="num text-end">{{ amount($s['box_movement'] ?? 0) }}</td></tr>
+            @if (($s['usd_invoices'] ?? 0) > 0)<tr><td>مبيعات بالدولار ({{ $s['usd_invoices'] }})</td><td class="num text-end">{{ number_format((float) $s['usd_sales'], 2) }} $</td></tr>@endif
         </table></div>
     @if (! empty($s['adjustments']))
     <div class="card mb-3"><div class="card-header bg-white fw-semibold"><i class="bi bi-pencil-square"></i> تعديلات المحاسب ومصروفات الوردية</div>
@@ -59,7 +60,7 @@
     <div class="card mb-3"><div class="card-header bg-white fw-semibold">فواتير الوردية</div><div class="table-responsive" style="max-height:360px">
         <table class="table table-sm table-hover mb-0"><thead><tr><th>الفاتورة</th><th>الزبون</th><th>الدفع</th><th class="num">القيمة</th><th></th></tr></thead>
             @foreach ($invoices as $inv)<tr><td><a href="{{ route('sales.show', $inv) }}" class="num">{{ $inv->number }}</a></td><td class="small">{{ $inv->partyName() }}</td>
-                <td class="small">{{ $inv->paymentSummary() }}</td><td class="num">{{ amount($inv->total) }}</td>
+                <td class="small">{{ $inv->paymentSummary() }}</td><td class="num">{{ $inv->currency_code === 'USD' ? money($inv->total, 'USD') : amount($inv->total) }}</td>
                 <td>@if ($pending)@can('sales.return')<a class="btn btn-sm btn-outline-danger py-0" href="{{ route('sales-returns.create', ['invoice' => $inv->id, 'shift_id' => $shift->id]) }}">مرتجع</a>@endcan @endif</td></tr>@endforeach
         </table></div></div>
     @endif
@@ -90,6 +91,10 @@
             <form method="POST" action="{{ route('shifts.submit', $shift) }}" id="submitform">@csrf
                 <label class="form-label small">النقد الذي سلّمته (اختياري)</label>
                 <input class="form-control num mb-2" name="declared_cash" inputmode="decimal" value="{{ old('declared_cash') }}">
+                @if ($shift->usd_account_id)
+                <label class="form-label small">الدولار الذي سلّمته (اختياري)</label>
+                <input class="form-control num mb-2" name="declared_usd" inputmode="decimal" value="{{ old('declared_usd') }}">
+                @endif
                 <input class="form-control form-control-sm mb-2" name="notes" placeholder="ملاحظات للمحاسب" maxlength="500">
                 <button class="btn btn-brand w-100"><i class="bi bi-box-arrow-up"></i> تسليم الوردية</button>
             </form>
@@ -119,11 +124,20 @@
                 @if ($s['opening_cash'] !== null && (float) $s['opening_cash'] != 0)<tr><td class="text-muted">رصيد البداية (فكة)</td><td class="num text-end">{{ amount($s['opening_cash']) }}</td></tr>@endif
                 <tr class="fw-bold"><td>النقد المفروض في الخزينة (المنظومة)</td><td class="num text-end">{{ money($s['expected_cash']) }}</td></tr>
                 @if ($shift->declared_cash !== null)<tr><td class="text-muted">ما صرّح به الكاشير</td><td class="num text-end">{{ amount($shift->declared_cash) }}</td></tr>@endif
+                @if (($s['expected_usd'] ?? null) !== null)
+                <tr class="fw-bold"><td>الدولار المفروض في خزينة الكاشير</td><td class="num text-end" id="expected-usd" data-v="{{ (float) $s['expected_usd'] }}">{{ number_format((float) $s['expected_usd'], 2) }} $</td></tr>
+                @if ($shift->declared_usd !== null)<tr><td class="text-muted">الدولار الذي صرّح به</td><td class="num text-end">{{ number_format((float) $shift->declared_usd, 2) }} $</td></tr>@endif
+                @endif
             </table>
             <form method="POST" action="{{ route('shifts.close', $shift) }}" id="closeform">@csrf
                 <label class="form-label">النقد الفعلي الذي وجدته (د.ل)</label>
                 <input class="form-control form-control-lg num mb-1" name="counted_cash" id="counted" value="{{ old('counted_cash') }}" inputmode="decimal" required>
                 <div class="small mb-2" id="diffhint"></div>
+                @if (($s['expected_usd'] ?? null) !== null)
+                <label class="form-label">الدولار الفعلي الذي وجدته ($)</label>
+                <input class="form-control num mb-1" name="counted_usd" id="counted-usd" value="{{ old('counted_usd') }}" inputmode="decimal" required>
+                <div class="small mb-2" id="usdhint"></div>
+                @endif
                 <label class="form-label small">في حال وجود عجز يُحمَّل على</label>
                 <select class="form-select form-select-sm mb-2" name="shortage_to">
                     <option value="employee">الموظف (يُخصم من مرتبه)</option>
@@ -132,7 +146,7 @@
                 <label class="form-label small">فكة تبقى في خزينة الكاشير (اختياري)</label>
                 <input class="form-control form-control-sm num mb-2" name="float_left" value="{{ old('float_left', '0') }}" inputmode="decimal">
                 <input class="form-control form-control-sm mb-2" name="notes" value="{{ old('notes') }}" placeholder="ملاحظات" maxlength="500">
-                <div class="small text-muted mb-2">بعد الإقفال يُرحَّل النقد (عدا الفكة) إلى «خزينة الإيرادات» للفرع.</div>
+                <div class="small text-muted mb-2">بعد الإقفال يُرحَّل النقد (عدا الفكة) إلى «خزينة الإيرادات» للفرع{{ ($s['expected_usd'] ?? null) !== null ? '، والدولار كاملاً إلى «خزنة الدولار الرئيسية»' : '' }}.</div>
                 <button class="btn btn-brand w-100"><i class="bi bi-lock"></i> إقفال الوردية وترحيل الإيراد</button>
             </form>
         </div>
@@ -148,6 +162,7 @@
         @if ((float) $shift->commission > 0)<div class="d-flex justify-content-between mt-2"><span class="text-muted">عمولة البيع المسجلة</span><b class="num">{{ money($shift->commission) }}</b></div>@endif
         @if ((float) $shift->transferred > 0)<div class="d-flex justify-content-between mt-2"><span class="text-muted">رُحّل إلى {{ $shift->revenueAccount?->name }}</span><b class="num">{{ money($shift->transferred) }}</b></div>@endif
         @if ((float) $shift->float_left > 0)<div class="d-flex justify-content-between"><span class="text-muted">فكة بقيت في الخزينة</span><b class="num">{{ money($shift->float_left) }}</b></div>@endif
+        @if ($shift->counted_usd !== null)<div class="d-flex justify-content-between"><span class="text-muted">الدولار: متوقع {{ number_format((float) $shift->expected_usd, 2) }} — معدود {{ number_format((float) $shift->counted_usd, 2) }}@if ((float) $shift->difference_usd != 0) <span class="{{ $shift->difference_usd < 0 ? 'text-danger' : 'text-success' }}">({{ $shift->difference_usd < 0 ? 'عجز' : 'زيادة' }} {{ number_format(abs((float) $shift->difference_usd), 2) }})</span>@endif</span><b class="num">{{ number_format((float) $shift->transferred_usd, 2) }} $ ← الخزنة الرئيسية</b></div>@endif
     </div>
     @endif
 </div>
@@ -168,6 +183,14 @@ if (counted) {
         hint.textContent = d === 0 ? 'مطابق ✓' : (d < 0 ? 'عجز ' : 'زيادة ') + Math.abs(d).toFixed(3);
     });
 }
+const cu = document.getElementById('counted-usd'), uh = document.getElementById('usdhint');
+cu?.addEventListener('input', () => {
+    const v = parseFloat(cu.value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+    if (isNaN(v)) { uh.textContent = ''; return; }
+    const d = Math.round((v - parseFloat(document.getElementById('expected-usd').dataset.v)) * 100) / 100;
+    uh.className = 'small mb-2 fw-semibold ' + (d < 0 ? 'text-danger' : 'text-success');
+    uh.textContent = d === 0 ? 'مطابق ✓' : (d < 0 ? 'عجز ' : 'زيادة ') + Math.abs(d).toFixed(2) + ' $';
+});
 </script>
 @endpush
 @endsection

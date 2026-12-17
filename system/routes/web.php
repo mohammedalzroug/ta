@@ -85,6 +85,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
 
     Route::get('/audit', [AuditLogController::class, 'index'])->name('audit.index')->middleware('can:audit.view');
+    Route::get('/integrity', [\App\Http\Controllers\IntegrityController::class, 'index'])->name('integrity.index')->middleware('can:reports.financial');
 
     // المخزون
     Route::get('/items/search', ItemSearchController::class)->name('items.search');

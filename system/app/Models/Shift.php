@@ -12,6 +12,7 @@ class Shift extends Model
         'number', 'user_id', 'branch_id', 'cash_account_id', 'status', 'opened_at', 'closed_at', 'close_date', 'expected_cash', 'counted_cash',
         'difference', 'shortage_to', 'commission', 'summary', 'notes', 'journal_entry_id', 'closed_by',
         'opening_cash', 'declared_cash', 'submitted_at', 'transferred', 'float_left', 'revenue_account_id',
+        'usd_account_id', 'opening_usd', 'declared_usd', 'expected_usd', 'counted_usd', 'difference_usd', 'transferred_usd', 'difference_usd_base',
     ];
 
     public const STATUSES = ['open' => ['مفتوحة', 'success'], 'submitted' => ['بانتظار إقفال المحاسب', 'warning'], 'closed' => ['مقفلة', 'secondary']];
@@ -20,6 +21,8 @@ class Shift extends Model
         'opened_at' => 'datetime', 'closed_at' => 'datetime', 'close_date' => 'date', 'expected_cash' => 'decimal:3', 'counted_cash' => 'decimal:3',
         'difference' => 'decimal:3', 'commission' => 'decimal:3', 'summary' => 'array',
         'opening_cash' => 'decimal:3', 'declared_cash' => 'decimal:3', 'submitted_at' => 'datetime', 'transferred' => 'decimal:3', 'float_left' => 'decimal:3',
+        'opening_usd' => 'decimal:3', 'declared_usd' => 'decimal:3', 'expected_usd' => 'decimal:3', 'counted_usd' => 'decimal:3',
+        'difference_usd' => 'decimal:3', 'transferred_usd' => 'decimal:3', 'difference_usd_base' => 'decimal:3',
     ];
 
     public function user(): BelongsTo
@@ -35,6 +38,12 @@ class Shift extends Model
     public function cashAccount(): BelongsTo
     {
         return $this->belongsTo(Account::class, 'cash_account_id');
+    }
+
+    /** خزينة الدولار للكاشير (تُربط بالوردية عند أول بيع نقدي بالدولار) */
+    public function usdAccount(): BelongsTo
+    {
+        return $this->belongsTo(Account::class, 'usd_account_id');
     }
 
     public function closer(): BelongsTo

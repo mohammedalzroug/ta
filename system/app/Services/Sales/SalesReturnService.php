@@ -71,10 +71,20 @@ class SalesReturnService
             if (! $customer) {
                 throw new AccountingException('الخصم من الحساب يتطلب اختيار العميل، أو اختر الرد النقدي.');
             }
-        } elseif ($refund === 'cash') {
-            if ($usd) {
-                throw new AccountingException('مرتجع البيع بالدولار يُقيَّد على حساب العميل.');
+        }
+        $usdShift = null;
+        if ($refund === 'credit') {
+            // يُقيَّد على حساب العميل
+        } elseif ($refund === 'cash' && $usd) {
+            // رد نقدي بالدولار: من خزينة دولار الكاشير ضمن ورديته (أو خزنة يختارها المحاسب)
+            if ($shift) {
+                $usdShift = $shift;
+            } elseif (! empty($data['refund_account_id']) && $user->can('shifts.manage')) {
+                $refundAccount = $this->treasury->assertMoneyAccount($data['refund_account_id'], $user, 'USD');
+            } else {
+                $usdShift = app(\App\Services\Staff\ShiftService::class)->ensureOpen($user, (int) ($inv?->branch_id ?? $user->branch_id));
             }
+        } elseif ($refund === 'cash') {
             $refundAccount = $shift ? $shift->cashAccount : $this->treasury->assertMoneyAccount($data['refund_account_id'] ?? null, $user, 'LYD');
             // الرد النقدي أثناء وردية مفتوحة يخرج من خزينة الكاشير
             if (! $shift && ($open = \App\Models\Shift::openFor($user)) && \App\Services\Finance\CashBoxService::isCashBox($refundAccount)) {
@@ -138,7 +148,10 @@ class SalesReturnService
             throw new AccountingException('قيمة المرتجع صفر.');
         }
 
-        return DB::transaction(function () use ($data, $date, $year, $inv, $wh, $customer, $currency, $usd, $rate, $refund, $refundAccount, $lines, $total, $user, $shift) {
+        return DB::transaction(function () use ($data, $date, $year, $inv, $wh, $customer, $currency, $usd, $rate, $refund, $refundAccount, $lines, $total, $user, $shift, $usdShift) {
+            if ($usdShift) {
+                $refundAccount = app(\App\Services\Staff\ShiftService::class)->attachUsd($usdShift);
+            }
             $base = array_sum(array_column($lines, 'base'));
             $cost = array_sum(array_column($lines, 'cost'));
             $ret = SalesReturn::create([
@@ -163,7 +176,7 @@ class SalesReturnService
             $journal = [['account' => 'sales_returns', 'debit' => Money::fromMinor($base)]];
             $journal[] = $refund === 'credit'
                 ? ['account' => $customer->account, 'credit' => Money::fromMinor($base)] + ($usd ? ['fx_credit' => Money::fromMinor($total), 'fx_rate' => $rate] : [])
-                : ['account' => $refundAccount, 'credit' => Money::fromMinor($base)];
+                : ['account' => $refundAccount, 'credit' => Money::fromMinor($base)] + ($usd ? ['fx_credit' => Money::fromMinor($total), 'fx_rate' => $rate] : []);
             if ($cost > 0) {
                 $journal[] = ['account' => "inventory.branch.{$wh->branch_id}", 'debit' => Money::fromMinor($cost)];
                 $journal[] = ['account' => 'cogs', 'credit' => Money::fromMinor($cost)];
@@ -173,7 +186,7 @@ class SalesReturnService
                 'description' => "مرتجع مبيعات {$ret->number}".($inv ? " على {$inv->number}" : '')." — {$ret->partyName()}".($refund === 'cash' ? ' (رد نقدي)' : ''),
                 'reference' => $inv?->number ?? $ret->number, 'branch_id' => $wh->branch_id,
                 'source_type' => 'sales_return', 'source_id' => $ret->id, 'lines' => $journal,
-                'shift_id' => $shift?->opening_cash !== null ? $shift->id : null,
+                'shift_id' => $usdShift?->id ?? ($shift?->opening_cash !== null ? $shift->id : null),
             ], ['exact' => true]);
             $ret->update(['journal_entry_id' => $entry->id]);
             AuditLog::record('sale.return', "مرتجع مبيعات {$ret->number}", $ret, ['total' => $ret->total]);

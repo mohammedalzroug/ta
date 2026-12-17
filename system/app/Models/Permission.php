@@ -61,6 +61,7 @@ class Permission extends Model
                 'sales.pos' => 'البيع من نقطة البيع (التجزئة)',
                 'sales.wholesale' => 'فاتورة جملة (دينار أو دولار)',
                 'sales.price_edit' => 'تعديل سعر البيع والخصم في الفاتورة',
+                'sales.usd' => 'البيع بالدولار (نقطة البيع والجملة)',
                 'sales.credit_override' => 'تجاوز سقف دين العميل والدين المتأخر',
                 'sales.return' => 'مرتجعات المبيعات',
                 'customer_receipts.create' => 'قبض من العملاء',

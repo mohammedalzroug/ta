@@ -108,10 +108,11 @@
         currency = invoice ? invoice.currency : (party.selectedOptions[0]?.dataset.cur || 'LYD');
         const usd = currency === 'USD', hasParty = !!(invoice ? invoice.party_id : party.value);
         const cash = document.getElementById('rf-cash'), credit = document.getElementById('rf-credit');
-        cash.disabled = usd; credit.disabled = !hasParty;
-        if (usd || (!cash.checked && !credit.checked && hasParty)) credit.checked = true;
+        // مرتجع بيع بالدولار يمكن رده نقداً من خزينة دولار الكاشير؛ مردود الشراء بالدولار على حساب المورد
+        cash.disabled = usd && !SALE; credit.disabled = !hasParty;
+        if ((usd && !SALE) || (!cash.checked && !credit.checked && hasParty)) credit.checked = true;
         if (!hasParty) cash.checked = true;
-        document.getElementById('acc-box').classList.toggle('d-none', !cash.checked);
+        document.getElementById('acc-box').classList.toggle('d-none', !cash.checked || usd);
         document.getElementById('rate-box').classList.toggle('d-none', !usd || !!invoice);
         document.getElementById('curlbl').textContent = usd ? '$' : 'د.ل';
         document.getElementById('cname-box')?.classList.toggle('d-none', hasParty);
@@ -178,7 +179,7 @@
     function applyInvoice(d) {
         invoice = d; invId.value = d.id; invNo.value = d.number; document.getElementById('mode-inv').checked = true;
         party.value = d.party_id || ''; wh.value = d.warehouse_id;
-        if (!d.party_id || (d.cash && d.currency !== 'USD')) document.getElementById('rf-cash').checked = true; else document.getElementById('rf-credit').checked = true;
+        if (!d.party_id || (d.cash && (d.currency !== 'USD' || SALE))) document.getElementById('rf-cash').checked = true; else document.getElementById('rf-credit').checked = true;
         if (d.pay_account_id && [...document.getElementById('acc').options].some(o => o.value == d.pay_account_id)) document.getElementById('acc').value = d.pay_account_id;
         box.innerHTML = '';
         d.lines.forEach(l => addLine({id: l.item_id, name: l.name, code: l.code, track_imei: l.track_imei}, {...l, imei_hint: l.imei}));

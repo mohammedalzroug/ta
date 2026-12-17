@@ -48,8 +48,8 @@ class DashboardController extends Controller
         if ($user->hasPermission('reports.ledger') && $user->canAccessAllBranches()) {
             $acc = Account::where('system_key', 'usd_safe')->first();
             if ($acc) {
-                $l = $ledger->ledger($acc, '1900-01-01', $today);
-                $usdSafe = ['account' => $acc, 'lyd' => $l['closing'], 'usd' => $l['closing_fx']];
+                $b = app(\App\Services\Purchasing\TreasuryService::class)->balance($acc);
+                $usdSafe = ['account' => $acc, 'lyd' => \App\Support\Money::fromMinor($b['base']), 'usd' => \App\Support\Money::fromMinor($b['fx'])];
             }
         }
 

@@ -61,7 +61,11 @@ class SalesController extends Controller
             'lydAccounts' => collect([app(\App\Services\Finance\CashBoxService::class)->boxFor($user)])
                 ->concat($treasury->moneyAccounts($user, 'LYD')->reject(fn ($a) => \App\Services\Finance\CashBoxService::isCashBox($a))),
             'deliveryCompanies' => $user->can('delivery.manage') ? \App\Models\DeliveryCompany::active()->orderBy('name')->get() : collect(),
-            'usdAccounts' => $kind === 'wholesale' ? $treasury->moneyAccounts($user, 'USD') : collect(),
+            // الدولار النقدي يدخل خزينة دولار البائع؛ المحاسب والمدير يختاران الخزنة
+            'canUsd' => $user->can('sales.usd'),
+            'usdAccounts' => ! $user->can('sales.usd') ? collect()
+                : ($user->can('shifts.manage') ? $treasury->moneyAccounts($user, 'USD')
+                    : collect([(object) ['id' => '', 'name' => 'خزينتي بالدولار']])),
             'rate' => ExchangeRate::rateFor('USD', now()->toDateString()),
             'tiles' => $this->tiles($user),
             'categories' => \App\Models\ItemCategory::where('is_active', true)->whereHas('items', fn ($q) => $q->where('is_active', true))->orderBy('sort')->orderBy('name')->get(['id', 'name']),
@@ -86,7 +90,7 @@ class SalesController extends Controller
         $inv = $service->post($kind, $data, $request->user());
 
         if ($kind === 'pos') {
-            return redirect()->route('sales.create', 'pos')->with('success', "تم ترحيل الفاتورة {$inv->number} — ".money($inv->total))->with('last_invoice', $inv->id);
+            return redirect()->route('sales.create', 'pos')->with('success', "تم ترحيل الفاتورة {$inv->number} — ".money($inv->total, $inv->currency_code))->with('last_invoice', $inv->id);
         }
 
         return redirect()->route('sales.show', $inv)->with('success', "تم ترحيل فاتورة الجملة {$inv->number}.");

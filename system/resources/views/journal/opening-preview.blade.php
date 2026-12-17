@@ -16,7 +16,7 @@
     @foreach ($p['rows'] as $r)
         <tr class="{{ $r['errors'] ? 'table-danger' : '' }}">
             <td class="num">{{ $r['row'] }}</td>
-            <td>@if ($r['account_id'])<span class="num text-muted">{{ $r['account_code'] }}</span> {{ $r['account_name'] }}@else{{ $r['code'] }} {{ $r['name'] }}@endif
+            <td>@if ($r['account_id'] || ($r['create'] ?? null))<span class="num text-muted">{{ $r['account_code'] }}</span> {{ $r['account_name'] }}@else{{ $r['code'] }} {{ $r['name'] }}@endif
                 @foreach ($r['errors'] as $e)<div class="small text-danger">{{ $e }}</div>@endforeach</td>
             <td class="num">{{ $r['debit'] ? amount($r['debit']) : '' }}</td>
             <td class="num">{{ $r['credit'] ? amount($r['credit']) : '' }}</td>

@@ -47,7 +47,7 @@
     @empty<tr><td colspan="4" class="text-muted text-center py-3">لا توجد مبيعات في الفترة</td></tr>@endforelse
     </tbody></table></div></div>
 
-<div class="card mb-3"><div class="card-header bg-white fw-bold">الفواتير</div><div class="table-responsive"><table class="table table-sm table-hover mb-0">
+<div class="card mb-3"><div class="card-header bg-white fw-bold">الفواتير @if ($invoices->hasPages())<span class="small text-muted fw-normal">(<span class="num">{{ $invoices->firstItem() }}–{{ $invoices->lastItem() }}</span> من <span class="num">{{ number_format($invoices->total()) }}</span>)</span>@endif</div><div class="table-responsive"><table class="table table-sm table-hover mb-0">
     <thead><tr><th>الرقم</th><th class="d-none d-md-table-cell">التاريخ</th><th>الزبون</th><th class="d-none d-md-table-cell">الدفع</th><th class="num">القيمة د.ل</th>@if ($showCost)<th class="num d-none d-md-table-cell">الربح</th>@endif</tr></thead>
     <tbody>
     @foreach ($invoices as $i)
@@ -58,6 +58,7 @@
     @endforeach
     </tbody>
 </table></div></div>
+@if ($invoices->hasPages())<div class="mb-3 no-print">{{ $invoices->links() }}</div>@endif
 @if ($returns->isNotEmpty())
 <div class="card"><div class="card-header bg-white fw-bold">المرتجعات</div><div class="table-responsive"><table class="table table-sm table-hover mb-0">
     <thead><tr><th>الرقم</th><th>التاريخ</th><th>الزبون</th><th class="d-none d-md-table-cell">الفاتورة</th><th class="num">القيمة د.ل</th></tr></thead>

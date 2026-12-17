@@ -220,4 +220,22 @@ class SystemIntegrityTest extends TestCase
         $this->assertTrue($ids->contains($c1->cash_account_id));
         $this->assertFalse($ids->contains($c2->cash_account_id));
     }
+
+    public function test_integrity_checker_passes_on_demo_data_and_detects_tampering(): void
+    {
+        $checker = app(\App\Services\Accounting\IntegrityChecker::class);
+        $results = $checker->run();
+        $this->assertGreaterThanOrEqual(11, count($results));
+        $failed = collect($results)->reject(fn ($r) => $r['ok'])->map(fn ($r) => $r['title'].': '.implode(' | ', $r['details']))->implode("\n");
+        $this->assertTrue($checker->passed(), $failed);
+        // عبث مباشر بقاعدة البيانات يُكتشف
+        DB::table('journal_lines')->where('id', JournalLine::where('debit', '>', 0)->value('id'))->update(['debit' => DB::raw('debit + 1')]);
+        DB::table('stock_balances')->where('id', StockBalance::where('qty', '>', 0)->value('id'))->update(['qty' => DB::raw('qty + 1')]);
+        $bad = collect($checker->run())->reject(fn ($r) => $r['ok'])->pluck('key')->all();
+        $this->assertContains('entries', $bad);
+        $this->assertContains('stock', $bad);
+        // الشاشة
+        $this->actingAs(User::where('username', 'admin')->first())->get('/integrity')->assertOk()->assertSee('فحص سلامة المنظومة');
+        $this->actingAs(User::where('username', 'cashier1')->first())->get('/integrity')->assertForbidden();
+    }
 }
