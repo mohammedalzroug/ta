@@ -53,7 +53,7 @@ class SalesReportController extends Controller
             ->whereBetween('invoice_date', [$from, $to])
             ->when($request->query('kind'), fn ($q, $v) => $q->where('kind', $v))
             ->when($request->query('seller_id'), fn ($q, $v) => $q->where('seller_id', $v));
-        $invoices = $base()->with(['customer', 'seller', 'branch', 'payments'])->orderBy('invoice_date')->orderBy('id')->paginate(200)->withQueryString();
+        $invoices = $base()->with(['customer', 'seller', 'branch', 'payments'])->orderBy('invoice_date')->orderBy('id')->paginate(per_page(200))->withQueryString();
         $returns = $scope(SalesReturn::with(['customer', 'invoice']), 'sales_returns')->whereBetween('return_date', [$from, $to])
             ->when($request->query('kind'), fn ($q, $v) => $q->whereHas('invoice', fn ($w) => $w->where('kind', $v)))
             ->when($request->query('seller_id'), fn ($q, $v) => $q->whereHas('invoice', fn ($w) => $w->where('seller_id', $v)))

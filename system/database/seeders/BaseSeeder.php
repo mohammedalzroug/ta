@@ -65,7 +65,7 @@ class BaseSeeder extends Seeder
         }
 
         foreach ([
-            'company_name' => 'محل الهواتف',
+            'company_name' => 'اسم الشركة',
             'company_phone' => '',
             'default_valuation_method' => 'average',
             'card_fee_rate' => '1',

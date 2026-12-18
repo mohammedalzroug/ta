@@ -22,7 +22,7 @@ class ItemController extends Controller
             ->search($request->query('q'))
             ->when($request->query('category_id'), fn ($q, $v) => $q->where('category_id', $v))
             ->when($request->query('status') === 'inactive', fn ($q) => $q->where('is_active', false), fn ($q) => $q->where('is_active', true))
-            ->orderBy('name')->paginate(30)->withQueryString();
+            ->orderBy('name')->paginate(per_page(30))->withQueryString();
 
         return view('inventory.items.index', ['items' => $items, 'categories' => ItemCategory::orderBy('sort')->orderBy('name')->get()]);
     }

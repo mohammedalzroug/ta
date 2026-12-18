@@ -15,7 +15,7 @@ class SupplierController extends Controller
     {
         $suppliers = Supplier::with('account')->search($request->query('q'))
             ->when($request->query('currency'), fn ($q, $v) => $q->where('currency_code', $v))
-            ->orderBy('name')->paginate(30)->withQueryString();
+            ->orderBy('name')->paginate(per_page(30))->withQueryString();
         $balances = $suppliers->getCollection()->mapWithKeys(fn ($s) => [$s->id => $service->balance($s)]);
 
         return view('purchasing.suppliers.index', compact('suppliers', 'balances'));

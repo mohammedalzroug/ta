@@ -13,7 +13,7 @@ class AuditLogController extends Controller
         $logs = AuditLog::with(['user', 'branch'])
             ->when($request->query('user_id'), fn ($q, $v) => $q->where('user_id', $v))
             ->when($request->query('q'), fn ($q, $v) => $q->where('description', 'like', "%{$v}%"))
-            ->latest('id')->paginate(50)->withQueryString();
+            ->latest('id')->paginate(per_page(50))->withQueryString();
 
         return view('audit.index', ['logs' => $logs, 'users' => User::orderBy('name')->get()]);
     }

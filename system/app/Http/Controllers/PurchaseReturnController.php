@@ -19,7 +19,7 @@ class PurchaseReturnController extends Controller
         $returns = PurchaseReturn::with(['supplier', 'invoice'])->allowedFor($request->user())
             ->when($request->query('supplier_id'), fn ($q, $v) => $q->where('supplier_id', $v))
             ->when($request->query('q'), fn ($q, $v) => $q->where('number', 'like', "%{$v}%"))
-            ->orderByDesc('return_date')->orderByDesc('id')->paginate(25)->withQueryString();
+            ->orderByDesc('return_date')->orderByDesc('id')->paginate(per_page(25))->withQueryString();
 
         return view('purchasing.returns.index', ['returns' => $returns]);
     }

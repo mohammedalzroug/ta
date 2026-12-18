@@ -11,7 +11,7 @@ class PayrollController extends Controller
 {
     public function index()
     {
-        return view('finance.payroll.index', ['payrolls' => Payroll::withCount('lines')->orderByDesc('month')->paginate(24)]);
+        return view('finance.payroll.index', ['payrolls' => Payroll::withCount('lines')->orderByDesc('month')->paginate(per_page(24))]);
     }
 
     public function store(Request $request, PayrollService $service)

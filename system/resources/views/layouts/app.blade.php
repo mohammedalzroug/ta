@@ -21,7 +21,7 @@
         <a class="navbar-brand me-auto ms-2 fw-bold" href="{{ route('dashboard') }}">
             <img src="{{ asset('img/raseen-mark.svg') }}" class="brand-mark" alt="">
             <span class="brand-name">رَصين <small>ERP</small></span>
-            <span class="brand-shop d-none d-md-inline">{{ setting('company_name', 'محل الهواتف') }}</span>
+            <span class="brand-shop d-none d-md-inline">{{ company_name() }}</span>
         </a>
         <div class="dropdown">
             <button class="btn btn-sm user-chip dropdown-toggle" data-bs-toggle="dropdown">
@@ -168,6 +168,7 @@
                         ['rates.index', 'bi-currency-exchange', 'أسعار الصرف', 'rates.manage', 'rates.*'],
                         ['printers.index', 'bi-printer', 'الطابعات', 'settings.manage', 'printers.*'],
                         ['web-api.edit', 'bi-globe2', 'الربط مع الموقع الإلكتروني', 'settings.manage', 'web-api.*'],
+                        $u->isAdmin() ? ['data-reset.edit', 'bi-eraser', 'تصفير البيانات لبدء العمل الرسمي', 'settings.manage', 'data-reset.*'] : null,
                     ]],
                     ['المستخدمون والصلاحيات', [
                         ['users.index', 'bi-people', 'المستخدمون', 'users.manage', 'users.*'],

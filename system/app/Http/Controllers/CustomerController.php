@@ -15,7 +15,7 @@ class CustomerController extends Controller
     {
         $customers = Customer::with('account')->search($request->query('q'))
             ->when($request->query('currency'), fn ($q, $v) => $q->where('currency_code', $v))
-            ->orderBy('name')->paginate(30)->withQueryString();
+            ->orderBy('name')->paginate(per_page(30))->withQueryString();
         $balances = $customers->getCollection()->mapWithKeys(fn ($c) => [$c->id => $service->balance($c)]);
 
         return view('sales.customers.index', compact('customers', 'balances'));

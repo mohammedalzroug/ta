@@ -24,7 +24,7 @@ class JournalEntryController extends Controller
             ->when($f['branch_id'] ?? null, fn ($q, $v) => $q->where('branch_id', $v))
             ->when($f['q'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('description', 'like', "%{$v}%")->orWhere('reference', 'like', "%{$v}%")))
             ->orderByDesc('entry_date')->orderByDesc('id')
-            ->paginate(25)->withQueryString();
+            ->paginate(per_page(25))->withQueryString();
 
         return view('journal.index', ['entries' => $entries, 'f' => $f, 'branches' => $this->branches()]);
     }

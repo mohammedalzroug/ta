@@ -132,8 +132,8 @@ class UserRequestsTest extends TestCase
         $customers = Account::bySystemKey('customers');
         $a = Account::create(['code' => '110701', 'name' => 'عميل أ', 'parent_id' => $customers->id, 'level' => $customers->level + 1, 'type' => $customers->type, 'is_group' => false]);
         $b = Account::create(['code' => '110702', 'name' => 'عميل ب', 'parent_id' => $customers->id, 'level' => $customers->level + 1, 'type' => $customers->type, 'is_group' => false]);
-        $cash = Account::where('is_group', false)->where('code', 'like', '11%')->where('id', '!=', $a->id)->where('id', '!=', $b->id)->whereNull('currency_code')->first()
-            ?? Account::where('is_group', false)->where('code', 'like', '11%')->whereNotIn('id', [$a->id, $b->id])->first();
+        // حساب إيرادات (لا يخضع لمنع الصرف بأكثر من الرصيد مثل الصناديق)
+        $cash = Account::where('is_group', false)->where('type', 'revenue')->orderBy('code')->first();
         app(JournalService::class)->post(['entry_date' => now()->toDateString(), 'description' => 'بيع آجل', 'branch_id' => $this->w1->branch_id, 'lines' => [
             ['account_id' => $a->id, 'debit' => '300'], ['account_id' => $b->id, 'debit' => '200'], ['account_id' => $cash->id, 'credit' => '500'],
         ]]);

@@ -17,7 +17,7 @@ class SalesReturnController extends Controller
     {
         $returns = SalesReturn::with(['customer', 'invoice'])->allowedFor($request->user())
             ->when($request->query('q'), fn ($q, $v) => $q->where('number', 'like', "%{$v}%"))
-            ->orderByDesc('return_date')->orderByDesc('id')->paginate(25)->withQueryString();
+            ->orderByDesc('return_date')->orderByDesc('id')->paginate(per_page(25))->withQueryString();
 
         return view('sales.returns.index', compact('returns'));
     }

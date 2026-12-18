@@ -23,7 +23,7 @@ class CurrencyExchangeController extends Controller
         return view('purchasing.currency.index', [
             'safes' => $safes,
             'clearing' => $treasury->balance(Account::bySystemKey('fx_purchase_clearing'))['base'],
-            'exchanges' => CurrencyExchange::with(['payAccount', 'safeAccount'])->orderByDesc('exchange_date')->orderByDesc('id')->paginate(25),
+            'exchanges' => CurrencyExchange::with(['payAccount', 'safeAccount'])->orderByDesc('exchange_date')->orderByDesc('id')->paginate(per_page(25)),
             'todayRate' => ExchangeRate::rateFor('USD', now()->toDateString()),
         ]);
     }

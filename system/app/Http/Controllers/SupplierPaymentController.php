@@ -18,7 +18,7 @@ class SupplierPaymentController extends Controller
         $payments = SupplierPayment::with(['supplier', 'payAccount'])
             ->when($ids, fn ($q) => $q->whereIn('branch_id', $ids))
             ->when($request->query('supplier_id'), fn ($q, $v) => $q->where('supplier_id', $v))
-            ->orderByDesc('payment_date')->orderByDesc('id')->paginate(25)->withQueryString();
+            ->orderByDesc('payment_date')->orderByDesc('id')->paginate(per_page(25))->withQueryString();
 
         return view('purchasing.payments.index', compact('payments'));
     }

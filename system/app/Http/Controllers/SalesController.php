@@ -37,7 +37,7 @@ class SalesController extends Controller
                 ->orWhereHas('customer', fn ($c) => $c->search($v))
                 ->orWhereHas('lines', fn ($l) => $l->where('imei', 'like', "%{$v}%"))
                 ->orWhereHas('payments', fn ($p) => $p->where('reference', 'like', "%{$v}%"))))
-            ->orderByDesc('invoice_date')->orderByDesc('id')->paginate(25)->withQueryString();
+            ->orderByDesc('invoice_date')->orderByDesc('id')->paginate(per_page(25))->withQueryString();
 
         return view('sales.invoices.index', compact('invoices', 'shiftOnly'));
     }
@@ -150,7 +150,7 @@ class SalesController extends Controller
         $this->authorizeView($sale);
 
         return view('sales.invoices.receipt', ['printer' => \App\Models\Printer::for('receipt', $sale->branch_id), 'inv' => $sale->load(['lines.item', 'payments', 'customer', 'branch', 'seller', 'services']),
-            'company' => Setting::get('company_name', 'محل الهواتف'), 'phone' => Setting::get('company_phone')]);
+            'company' => company_name(), 'phone' => Setting::get('company_phone')]);
     }
 
     /** الأصناف الأكثر مبيعاً في فروع المستخدم خلال 60 يوماً (شاشة الاختصارات) */

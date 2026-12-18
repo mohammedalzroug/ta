@@ -1,6 +1,13 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
+if exist storage\app\official.lock (
+    echo [STOP] Official data is in use. This file would DELETE it.
+    echo        To update the system use update.bat instead.
+    echo        To wipe anyway, delete storage\app\official.lock first.
+    pause
+    exit /b 1
+)
 echo ============================================
 echo   Raseen ERP - First time setup
 echo ============================================
@@ -9,7 +16,7 @@ where composer >nul 2>nul || (echo [ERROR] Composer not found. Open this from La
 php -r "exit(version_compare(PHP_VERSION, '8.2.0', '<') ? 1 : 0);" || (echo [ERROR] PHP 8.2 or newer is required. In Laragon: Menu - PHP - Version - choose 8.3 & pause & exit /b 1)
 
 set MISSING=
-for %%e in (pdo_sqlite mbstring openssl fileinfo zip dom xmlreader tokenizer ctype) do (
+for %%e in (pdo_sqlite mbstring openssl fileinfo zip dom xmlreader tokenizer ctype gd) do (
     php -r "exit(extension_loaded($argv[1]) ? 0 : 1);" %%e || call set MISSING=%%MISSING%% %%e
 )
 if defined MISSING (

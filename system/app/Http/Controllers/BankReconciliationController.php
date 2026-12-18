@@ -14,7 +14,7 @@ class BankReconciliationController extends Controller
 
         return view('finance.bank-recs.index', [
             'banks' => $banks,
-            'recs' => BankReconciliation::with('account')->whereIn('account_id', $banks->pluck('id'))->orderByDesc('statement_date')->orderByDesc('id')->paginate(20),
+            'recs' => BankReconciliation::with('account')->whereIn('account_id', $banks->pluck('id'))->orderByDesc('statement_date')->orderByDesc('id')->paginate(per_page(20)),
         ]);
     }
 

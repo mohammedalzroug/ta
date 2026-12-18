@@ -78,6 +78,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/settings/web-api', [\App\Http\Controllers\WebApiSettingsController::class, 'edit'])->name('web-api.edit');
         Route::put('/settings/web-api', [\App\Http\Controllers\WebApiSettingsController::class, 'update'])->name('web-api.update');
         Route::post('/settings/web-api/key', [\App\Http\Controllers\WebApiSettingsController::class, 'regenerate'])->name('web-api.key');
+        Route::get('/settings/reset', [\App\Http\Controllers\DataResetController::class, 'edit'])->name('data-reset.edit');
+        Route::post('/settings/reset', [\App\Http\Controllers\DataResetController::class, 'store'])->name('data-reset.store');
         Route::post('/settings/years', [SettingController::class, 'storeYear'])->name('settings.years.store');
         Route::put('/settings/years/{year}', [SettingController::class, 'updateYear'])->name('settings.years.update');
         Route::get('/settings/printers', [\App\Http\Controllers\PrinterController::class, 'index'])->name('printers.index');

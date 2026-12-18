@@ -20,7 +20,7 @@ class CardSettlementController extends Controller
             'p' => $service->preview($date),
             'processor' => $processor,
             'processorBalance' => $processor ? \App\Support\Money::fromMinor($treasury->balance($processor)['base']) : '0',
-            'list' => CardSettlement::with('journalEntry')->orderByDesc('settle_date')->orderByDesc('id')->paginate(20)->withQueryString(),
+            'list' => CardSettlement::with('journalEntry')->orderByDesc('settle_date')->orderByDesc('id')->paginate(per_page(20))->withQueryString(),
         ]);
     }
 

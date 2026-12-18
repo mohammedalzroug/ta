@@ -84,7 +84,7 @@ class FixedAssetController extends Controller
         return view('finance.assets.depreciation', [
             'to' => $to,
             'rows' => $service->preview($to),
-            'runs' => DepreciationRun::with('journalEntry')->orderByDesc('id')->paginate(20),
+            'runs' => DepreciationRun::with('journalEntry')->orderByDesc('id')->paginate(per_page(20)),
         ]);
     }
 

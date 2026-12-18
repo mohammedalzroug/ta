@@ -21,7 +21,7 @@ class ShiftController extends Controller
             ->when($ids, fn ($q) => $q->whereIn('branch_id', $ids))
             ->when($request->query('status'), fn ($q, $v) => $v === 'pending' ? $q->whereIn('status', ['open', 'submitted']) : $q->where('status', $v))
             ->when($request->query('user_id'), fn ($q, $v) => $q->where('user_id', $v))
-            ->orderByRaw("CASE status WHEN 'submitted' THEN 0 WHEN 'open' THEN 1 ELSE 2 END")->orderByDesc('id')->paginate(30)->withQueryString();
+            ->orderByRaw("CASE status WHEN 'submitted' THEN 0 WHEN 'open' THEN 1 ELSE 2 END")->orderByDesc('id')->paginate(per_page(30))->withQueryString();
 
         return view('staff.shifts.index', compact('shifts', 'all'));
     }

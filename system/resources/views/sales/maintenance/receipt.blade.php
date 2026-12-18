@@ -1,7 +1,7 @@
 @php
     $printer = \App\Models\Printer::for('receipt', $job->branch_id);
     $pw = $printer?->paperWidth() ?? 80;
-    $company = \App\Models\Setting::get('company_name', 'محل الهواتف');
+    $company = company_name();
     $phone = \App\Models\Setting::get('company_phone');
 @endphp
 <!DOCTYPE html>

@@ -21,7 +21,7 @@ class StockDocumentController extends Controller
                 ->orWhereIn('to_warehouse_id', Warehouse::whereIn('branch_id', $branchIds)->pluck('id'))))
             ->when($request->query('type'), fn ($q, $v) => $q->where('type', $v))
             ->when($request->query('q'), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('notes', 'like', "%{$v}%")))
-            ->orderByDesc('doc_date')->orderByDesc('id')->paginate(25)->withQueryString();
+            ->orderByDesc('doc_date')->orderByDesc('id')->paginate(per_page(25))->withQueryString();
 
         return view('inventory.docs.index', ['docs' => $docs]);
     }

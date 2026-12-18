@@ -16,7 +16,7 @@
         <div class="text-center mb-3">
             <img src="{{ asset('img/raseen-mark.svg') }}" alt="" width="72" height="72" style="filter: drop-shadow(0 8px 16px rgba(67,97,238,.35))">
             <h1 class="h3 fw-bold mt-3 mb-0 brand-name">رَصين <small>ERP</small></h1>
-            <div class="text-muted small">المحاسبة والمبيعات والمخزون — {{ setting('company_name', 'محل الهواتف') }}</div>
+            <div class="text-muted small">المحاسبة والمبيعات والمخزون — {{ company_name() }}</div>
         </div>
         @include('partials.flash')
         <form method="POST" action="{{ url('/login') }}">

@@ -28,3 +28,21 @@ if (! function_exists('setting')) {
         return \App\Models\Setting::get($key, $default);
     }
 }
+
+if (! function_exists('per_page')) {
+    /** عدد الصفوف في الصفحة؛ عند التصدير إلى Excel/PDF تُصدَّر كل الصفوف. */
+    function per_page(int $default): int
+    {
+        return request()->query('per_page') === 'all' && in_array(request()->query('export'), ['xlsx', 'pdf'], true) ? 20000 : $default;
+    }
+}
+
+if (! function_exists('company_name')) {
+    /** اسم الشركة/المحل كما في الإعدادات (يظهر في الفواتير والتقارير والشاشات). */
+    function company_name(): string
+    {
+        $name = trim((string) setting('company_name', ''));
+
+        return $name !== '' ? $name : 'اسم الشركة';
+    }
+}

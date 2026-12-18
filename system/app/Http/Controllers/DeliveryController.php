@@ -23,7 +23,7 @@ class DeliveryController extends Controller
         $totals = (clone $q)->reorder()->selectRaw('COUNT(*) n, COALESCE(SUM(amount),0) amount')->first();
 
         return view('sales.delivery.index', [
-            'orders' => $q->orderByRaw("CASE status WHEN 'pending' THEN 0 WHEN 'delivered' THEN 1 ELSE 2 END")->orderByDesc('id')->paginate(40)->withQueryString(),
+            'orders' => $q->orderByRaw("CASE status WHEN 'pending' THEN 0 WHEN 'delivered' THEN 1 ELSE 2 END")->orderByDesc('id')->paginate(per_page(40))->withQueryString(),
             'companies' => DeliveryCompany::orderBy('name')->get(),
             'totals' => $totals,
         ]);

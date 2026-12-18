@@ -9,7 +9,7 @@
         <form method="POST" action="{{ route('settings.update') }}">
             @csrf @method('PUT')
             <div class="row g-3">
-                <div class="col-12 col-md-7"><label class="form-label">اسم المحل</label><input class="form-control" name="company_name" value="{{ old('company_name', setting('company_name')) }}" required></div>
+                <div class="col-12 col-md-7"><label class="form-label">اسم الشركة / المحل <span class="text-muted small">(يظهر في أعلى الشاشة والفواتير والتقارير)</span></label><input class="form-control" name="company_name" value="{{ old('company_name', setting('company_name')) }}" required></div>
                 <div class="col-12 col-md-5"><label class="form-label">هاتف المحل</label><input class="form-control" name="company_phone" value="{{ old('company_phone', setting('company_phone')) }}"></div>
                 <div class="col-12"><label class="form-label">سياسة تقييم المخزون الافتراضية للسنوات الجديدة</label>
                     <select class="form-select" name="default_valuation_method">

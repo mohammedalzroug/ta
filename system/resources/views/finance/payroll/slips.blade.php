@@ -28,7 +28,7 @@
 <div class="no-print"><button onclick="print()" style="font-size:15px;padding:6px 18px">طباعة</button></div>
 @php
     $m = fn ($v) => number_format((float) $v, 3);
-    $company = setting('company_name', 'محل الهواتف');
+    $company = company_name();
 @endphp
 @foreach ($lines as $l)
     @php

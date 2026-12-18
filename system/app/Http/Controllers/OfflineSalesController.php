@@ -63,7 +63,7 @@ class OfflineSalesController extends Controller
     /** فواتير تعذر ترحيلها */
     public function index()
     {
-        return view('sales.offline', ['failures' => OfflineSyncFailure::with('user')->whereNull('resolved_at')->latest()->paginate(30)]);
+        return view('sales.offline', ['failures' => OfflineSyncFailure::with('user')->whereNull('resolved_at')->latest()->paginate(per_page(30))]);
     }
 
     public function retry(Request $request, OfflineSyncFailure $failure)

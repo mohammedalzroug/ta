@@ -18,7 +18,7 @@ class CustomerReceiptController extends Controller
         $receipts = CustomerReceipt::with(['customer', 'account'])
             ->when($ids, fn ($q) => $q->where(fn ($w) => $w->whereNull('branch_id')->orWhereIn('branch_id', $ids)))
             ->when($request->query('customer_id'), fn ($q, $v) => $q->where('customer_id', $v))
-            ->orderByDesc('receipt_date')->orderByDesc('id')->paginate(25)->withQueryString();
+            ->orderByDesc('receipt_date')->orderByDesc('id')->paginate(per_page(25))->withQueryString();
 
         return view('sales.receipts.index', compact('receipts'));
     }

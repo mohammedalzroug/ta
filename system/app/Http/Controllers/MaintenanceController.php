@@ -27,7 +27,7 @@ class MaintenanceController extends Controller
                 ->orWhere('device', 'like', "%{$v}%")->orWhere('imei', 'like', "%{$v}%")
                 ->orWhereHas('customer', fn ($c) => $c->where('name', 'like', "%{$v}%")->orWhere('phone', 'like', "%{$v}%"))))
             ->orderByRaw("CASE status WHEN 'ready' THEN 0 WHEN 'received' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'waiting_parts' THEN 3 ELSE 4 END")
-            ->orderByDesc('id')->paginate(30)->withQueryString();
+            ->orderByDesc('id')->paginate(per_page(30))->withQueryString();
         $counts = MaintenanceJob::allowedFor($user)->whereIn('status', MaintenanceJob::WORK_STATUSES)
             ->selectRaw('status, COUNT(*) n')->groupBy('status')->pluck('n', 'status');
 

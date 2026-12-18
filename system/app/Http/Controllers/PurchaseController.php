@@ -23,7 +23,7 @@ class PurchaseController extends Controller
             ->when($request->query('status'), fn ($q, $v) => $q->where('status', $v))
             ->when($request->query('supplier_id'), fn ($q, $v) => $q->where('supplier_id', $v))
             ->when($request->query('q'), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('supplier_ref', 'like', "%{$v}%")))
-            ->orderByDesc('invoice_date')->orderByDesc('id')->paginate(25)->withQueryString();
+            ->orderByDesc('invoice_date')->orderByDesc('id')->paginate(per_page(25))->withQueryString();
 
         return view('purchasing.purchases.index', ['invoices' => $invoices, 'inTransit' => PurchaseInvoice::allowedFor($request->user())->where('status', 'in_transit')->count()]);
     }

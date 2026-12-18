@@ -19,7 +19,7 @@ class VoucherController extends Controller
             ->when($request->query('from'), fn ($q, $v) => $q->whereDate('voucher_date', '>=', $v))
             ->when($request->query('to'), fn ($q, $v) => $q->whereDate('voucher_date', '<=', $v))
             ->when($request->query('q'), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")->orWhere('party', 'like', "%{$v}%")->orWhere('notes', 'like', "%{$v}%")))
-            ->orderByDesc('voucher_date')->orderByDesc('id')->paginate(30)->withQueryString();
+            ->orderByDesc('voucher_date')->orderByDesc('id')->paginate(per_page(30))->withQueryString();
 
         return view('finance.vouchers.index', compact('vouchers'));
     }
