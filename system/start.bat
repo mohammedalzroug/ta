@@ -2,7 +2,7 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 echo ============================================
-echo   Phone Store System - running
+echo   Raseen ERP - running
 echo ============================================
 echo On this computer open:   http://localhost:8000
 echo On your phone (same Wi-Fi) open one of these:

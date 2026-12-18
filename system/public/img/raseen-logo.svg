@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="36 0 224 72" role="img" aria-label="رَصين ERP">
+  <defs>
+    <linearGradient id="rsn-bg2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2b3fc4"/>
+      <stop offset="1" stop-color="#6a7ff5"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(188 4)">
+    <rect width="64" height="64" rx="16" fill="url(#rsn-bg2)"/>
+    <rect x="38" y="31" width="9" height="14" rx="2.5" fill="#fff" opacity=".72"/>
+    <rect x="27.5" y="24" width="9" height="21" rx="2.5" fill="#fff" opacity=".86"/>
+    <rect x="17" y="17" width="9" height="28" rx="2.5" fill="#fff"/>
+    <rect x="13" y="47" width="38" height="5" rx="2.5" fill="#fff"/>
+    <path d="M16.5 11.5 L27 7.5" stroke="#ffc857" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <text x="176" y="48" text-anchor="start" direction="rtl" font-family="Tahoma, 'Segoe UI', Arial, sans-serif" font-size="38" font-weight="700" fill="#1f2a44">رَصين</text>
+  <text x="44" y="48" font-family="'Segoe UI', Tahoma, Arial, sans-serif" font-size="22" font-weight="700" fill="#4361ee" letter-spacing="2">ERP</text>
+</svg>

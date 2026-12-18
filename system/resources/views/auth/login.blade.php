@@ -4,7 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#4361ee">
-    <title>تسجيل الدخول — {{ setting('company_name', 'محل الهواتف') }}</title>
+    <title>تسجيل الدخول — {{ config('app.product') }}</title>
+    @include('partials.brand-head')
     <link rel="stylesheet" href="{{ asset('vendor/bootstrap/bootstrap.rtl.min.css') }}">
     <link rel="stylesheet" href="{{ asset('vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
@@ -13,9 +14,9 @@
 <div class="login-wrap p-3">
     <div class="card p-4 p-md-5 w-100 login-card" style="max-width:400px">
         <div class="text-center mb-3">
-            <span class="brand-logo" style="width:64px;height:64px;border-radius:20px;font-size:1.9rem"><i class="bi bi-phone"></i></span>
-            <h1 class="h4 fw-bold mt-3 mb-0">{{ setting('company_name', 'محل الهواتف') }}</h1>
-            <div class="text-muted small">المنظومة المحاسبية</div>
+            <img src="{{ asset('img/raseen-mark.svg') }}" alt="" width="72" height="72" style="filter: drop-shadow(0 8px 16px rgba(67,97,238,.35))">
+            <h1 class="h3 fw-bold mt-3 mb-0 brand-name">رَصين <small>ERP</small></h1>
+            <div class="text-muted small">المحاسبة والمبيعات والمخزون — {{ setting('company_name', 'محل الهواتف') }}</div>
         </div>
         @include('partials.flash')
         <form method="POST" action="{{ url('/login') }}">
@@ -35,6 +36,7 @@
             <button class="btn btn-brand btn-lg w-100">دخول</button>
         </form>
     </div>
+    <div class="text-center small mt-3" style="color:rgba(255,255,255,.8)">منظومة رصين ERP · نظام إدارة المحلات</div>
 </div>
 </body>
 </html>

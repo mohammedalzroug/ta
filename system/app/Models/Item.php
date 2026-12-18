@@ -10,7 +10,7 @@ class Item extends Model
 {
     protected $fillable = [
         'code', 'name', 'category_id', 'barcode', 'unit', 'sale_price', 'wholesale_price', 'min_qty',
-        'is_spare_part', 'track_imei', 'image', 'last_cost', 'is_active', 'description', 'price_rate',
+        'is_spare_part', 'track_imei', 'image', 'last_cost', 'is_active', 'description', 'price_rate', 'web_visible',
     ];
 
     protected $casts = [
@@ -21,9 +21,10 @@ class Item extends Model
         'is_spare_part' => 'boolean',
         'track_imei' => 'boolean',
         'is_active' => 'boolean',
+        'web_visible' => 'boolean',
     ];
 
-    protected $attributes = ['is_active' => true, 'unit' => 'قطعة', 'min_qty' => 0];
+    protected $attributes = ['web_visible' => true, 'is_active' => true, 'unit' => 'قطعة', 'min_qty' => 0];
 
     public function category(): BelongsTo
     {

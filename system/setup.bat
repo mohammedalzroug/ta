@@ -2,7 +2,7 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 echo ============================================
-echo   Phone Store System - First time setup
+echo   Raseen ERP - First time setup
 echo ============================================
 where php >nul 2>nul || (echo [ERROR] PHP not found. Open this from Laragon Terminal, or in Laragon: Menu - Tools - Path - Add Laragon to Path. See docs\trial-setup-ar.md & pause & exit /b 1)
 where composer >nul 2>nul || (echo [ERROR] Composer not found. Open this from Laragon Terminal. See docs\trial-setup-ar.md & pause & exit /b 1)

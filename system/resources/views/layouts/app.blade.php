@@ -4,7 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#4361ee">
-    <title>@yield('title', 'الرئيسية') — {{ setting('company_name', 'محل الهواتف') }}</title>
+    <title>@yield('title', 'الرئيسية') — {{ config('app.product') }}</title>
+    @include('partials.brand-head')
     <link rel="stylesheet" href="{{ asset('vendor/bootstrap/bootstrap.rtl.min.css') }}">
     <link rel="stylesheet" href="{{ asset('vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
@@ -18,7 +19,9 @@
             <i class="bi bi-list fs-3"></i>
         </button>
         <a class="navbar-brand me-auto ms-2 fw-bold" href="{{ route('dashboard') }}">
-            <span class="brand-logo"><i class="bi bi-phone"></i></span> {{ setting('company_name', 'محل الهواتف') }}
+            <img src="{{ asset('img/raseen-mark.svg') }}" class="brand-mark" alt="">
+            <span class="brand-name">رَصين <small>ERP</small></span>
+            <span class="brand-shop d-none d-md-inline">{{ setting('company_name', 'محل الهواتف') }}</span>
         </a>
         <div class="dropdown">
             <button class="btn btn-sm user-chip dropdown-toggle" data-bs-toggle="dropdown">
@@ -164,6 +167,7 @@
                         ['warehouses.index', 'bi-buildings', 'المستودعات', 'warehouses.manage', 'warehouses.*'],
                         ['rates.index', 'bi-currency-exchange', 'أسعار الصرف', 'rates.manage', 'rates.*'],
                         ['printers.index', 'bi-printer', 'الطابعات', 'settings.manage', 'printers.*'],
+                        ['web-api.edit', 'bi-globe2', 'الربط مع الموقع الإلكتروني', 'settings.manage', 'web-api.*'],
                     ]],
                     ['المستخدمون والصلاحيات', [
                         ['users.index', 'bi-people', 'المستخدمون', 'users.manage', 'users.*'],

@@ -192,6 +192,7 @@ class ItemController extends Controller
         foreach (['is_spare_part', 'track_imei', 'is_active'] as $flag) {
             $data[$flag] = $request->boolean($flag);
         }
+        $data['web_visible'] = $request->has('web_visible') ? $request->boolean('web_visible') : ($item?->web_visible ?? true);
 
         return $data;
     }

@@ -37,6 +37,8 @@
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_spare_part" value="1" id="sp" @checked(old('is_spare_part', $item->is_spare_part))><label class="form-check-label" for="sp">قطعة غيار (تظهر في فواتير الصيانة)</label></div>
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="track_imei" value="1" id="im" @checked(old('track_imei', $item->track_imei))><label class="form-check-label" for="im">إظهار حقل IMEI في الفواتير (اختياري — ليس شرطاً للبيع)</label></div>
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_active" value="1" id="act" @checked(old('is_active', $item->is_active))><label class="form-check-label" for="act">نشط</label></div>
+            <input type="hidden" name="web_visible" value="0">
+            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="web_visible" value="1" id="webv" @checked(old('web_visible', $item->web_visible ?? true))><label class="form-check-label" for="webv">يظهر في الموقع الإلكتروني (عند تفعيل الربط)</label></div>
         </div>
     </div>
     <div class="mt-3 d-flex flex-wrap gap-2">

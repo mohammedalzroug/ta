@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="رَصين ERP">
+  <defs>
+    <linearGradient id="rsn-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2b3fc4"/>
+      <stop offset="1" stop-color="#6a7ff5"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#rsn-bg)"/>
+  <!-- أعمدة راسخة تصعد من اليمين إلى اليسار على قاعدة صلبة -->
+  <rect x="38" y="31" width="9" height="14" rx="2.5" fill="#fff" opacity=".72"/>
+  <rect x="27.5" y="24" width="9" height="21" rx="2.5" fill="#fff" opacity=".86"/>
+  <rect x="17" y="17" width="9" height="28" rx="2.5" fill="#fff"/>
+  <rect x="13" y="47" width="38" height="5" rx="2.5" fill="#fff"/>
+  <!-- فتحة «رَ» -->
+  <path d="M16.5 11.5 L27 7.5" stroke="#ffc857" stroke-width="4" stroke-linecap="round"/>
+</svg>

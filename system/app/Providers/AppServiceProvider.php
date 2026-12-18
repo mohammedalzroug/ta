@@ -25,5 +25,7 @@ class AppServiceProvider extends ServiceProvider
         // كل الصلاحيات تُفحص من جدول صلاحيات الدور
         Gate::before(fn (User $user, string $ability) => $user->hasPermission($ability) ?: null);
         Paginator::useBootstrapFive();
+        // واجهة الموقع الإلكتروني: 120 طلباً في الدقيقة لكل عنوان
+        \Illuminate\Support\Facades\RateLimiter::for('web-api', fn (\Illuminate\Http\Request $r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(120)->by($r->ip()));
     }
 }
