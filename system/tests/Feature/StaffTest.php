@@ -100,7 +100,7 @@ class StaffTest extends TestCase
         // كفر 50 + تركيب شاشة 100 + برمجة 30 = 180، خصم 18 (10%)
         $inv = $this->sell($this->admin, ['discount' => '18', 'lines' => [['item_id' => $this->case->id, 'qty' => 1]],
             'services' => [['type' => 'installation', 'description' => 'تركيب شاشة', 'amount' => '100', 'employee_id' => $tech->id],
-                ['type' => 'software', 'description' => 'تفليش', 'amount' => '30']],
+                ['type' => 'software', 'description' => 'تفليش', 'amount' => '30', 'employee_id' => $tech->id]],
             'payments' => [['method' => 'cash', 'amount' => '162', 'account_id' => $this->cash()->id]]]);
 
         $this->assertSame('162.000', $inv->total);
@@ -110,9 +110,10 @@ class StaffTest extends TestCase
         $svc = $inv->services->firstWhere('service_type', 'installation');
         $this->assertSame('90.000', $svc->net_total);
         $this->assertSame('36.000', $svc->share_amount); // 40% من الصافي بعد الخصم
-        $this->assertSame('36.000', $this->bal('exp_technicians'));
-        $this->assertSame('36.000', $this->bal($tech->payableAccount));
-        $this->assertSame('0.000', $inv->services->firstWhere('service_type', 'software')->share_amount);
+        // البرمجة مثل الصيانة: 30 − 10% خصم = 27 × 40% = 10.800
+        $this->assertSame('10.800', $inv->services->firstWhere('service_type', 'software')->share_amount);
+        $this->assertSame('46.800', $this->bal('exp_technicians'));
+        $this->assertSame('46.800', $this->bal($tech->payableAccount));
         $this->assertNotNull($inv->shift_id);
         $this->assertTrue(Shift::find($inv->shift_id)->isOpen());
         // خدمة فقط بدون أصناف

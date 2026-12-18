@@ -439,7 +439,7 @@ class ShopSimulator
                 $lines[$id] = ['item_id' => $id, 'qty' => 1];
             }
         } elseif ($roll <= 84) {
-            $services[] = ['type' => 'software', 'description' => ['تفليش وتحديث نظام', 'تخطي حساب جوجل', 'نقل بيانات', 'تثبيت برامج'][mt_rand(0, 3)], 'amount' => mt_rand(2, 8) * 10];
+            $services[] = ['type' => 'software', 'description' => ['تفليش وتحديث نظام', 'تخطي حساب جوجل', 'نقل بيانات', 'تثبيت برامج'][mt_rand(0, 3)], 'amount' => mt_rand(2, 8) * 10, 'employee_id' => $this->emp['tech']->id];
         } elseif ($roll <= 93) {
             foreach ($this->pick($w, ['قطع غيار'], 1) as $id) {
                 $lines[$id] = ['item_id' => $id, 'qty' => 1];

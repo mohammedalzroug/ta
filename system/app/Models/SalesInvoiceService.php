@@ -14,7 +14,7 @@ class SalesInvoiceService extends Model
     public const TYPES = [
         'installation' => ['تركيب', 'rev_installation', true],
         'maintenance' => ['صيانة', 'rev_maintenance', true],
-        'software' => ['برمجة / سوفتوير', 'rev_software', false],
+        'software' => ['برمجة / سوفتوير', 'rev_software', true],
     ];
 
     protected $fillable = ['sales_invoice_id', 'service_type', 'description', 'amount', 'net_total', 'employee_id', 'share_rate', 'share_amount', 'share_paid'];

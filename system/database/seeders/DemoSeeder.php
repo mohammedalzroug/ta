@@ -307,7 +307,7 @@ class DemoSeeder extends Seeder
             'services' => [['type' => 'maintenance', 'description' => 'تنظيف وإصلاح منفذ الشحن', 'amount' => 50, 'employee_id' => $tech->id]],
             'payments' => [['method' => 'cash', 'amount' => 50, 'account_id' => $cash]]], $t1);
         $sales->post('pos', ['invoice_date' => $today, 'warehouse_id' => $wMain->id,
-            'services' => [['type' => 'software', 'description' => 'تفليش وتحديث نظام', 'amount' => 40]],
+            'services' => [['type' => 'software', 'description' => 'تفليش وتحديث نظام', 'amount' => 40, 'employee_id' => $tech->id, 'pay_share' => false]],
             'payments' => [['method' => 'card', 'amount' => 40, 'reference' => '771203']]], User::find($user('cashier1')));
     }
 
