@@ -91,6 +91,8 @@ class EmployeeService
             'branch_id' => ($data['branch_id'] ?? null) ?: null, 'user_id' => ($data['user_id'] ?? null) ?: null,
             'base_salary' => Money::normalize($data['base_salary'] ?? 0), 'is_technician' => (bool) ($data['is_technician'] ?? false),
             'technician_rate' => number_format($rate, 2, '.', ''), 'hired_at' => ($data['hired_at'] ?? null) ?: null, 'notes' => $data['notes'] ?? null,
+            'advance_installment' => Money::normalize(($data['advance_installment'] ?? 0) ?: 0), 'customer_installment' => Money::normalize(($data['customer_installment'] ?? 0) ?: 0),
+            'work_start' => ($data['work_start'] ?? null) ?: null, 'work_end' => ($data['work_end'] ?? null) ?: null,
         ];
     }
 

@@ -10,13 +10,34 @@ class Employee extends Model
     protected $fillable = [
         'code', 'name', 'phone', 'job_title', 'branch_id', 'user_id', 'base_salary', 'is_technician', 'technician_rate',
         'payable_account_id', 'advance_account_id', 'shortage_account_id', 'customer_id', 'hired_at', 'notes', 'is_active',
+        'advance_installment', 'customer_installment', 'work_start', 'work_end',
     ];
 
     protected $casts = [
-        'base_salary' => 'decimal:3', 'technician_rate' => 'decimal:2', 'is_technician' => 'boolean', 'is_active' => 'boolean', 'hired_at' => 'date',
+        'base_salary' => 'decimal:3', 'advance_installment' => 'decimal:3', 'customer_installment' => 'decimal:3', 'technician_rate' => 'decimal:2', 'is_technician' => 'boolean', 'is_active' => 'boolean', 'hired_at' => 'date',
     ];
 
     protected $attributes = ['is_active' => true, 'is_technician' => false, 'base_salary' => 0, 'technician_rate' => 0];
+
+    /** ساعات الدوام: من الموظف أو من الإعدادات العامة */
+    public function workStart(): string
+    {
+        return $this->work_start ?: setting('work_start', '09:00');
+    }
+
+    public function workEnd(): string
+    {
+        return $this->work_end ?: setting('work_end', '17:00');
+    }
+
+    /** ساعات الدوام اليومية */
+    public function dailyHours(): float
+    {
+        $m = fn ($t) => (int) substr($t, 0, 2) * 60 + (int) substr($t, 3, 2);
+        $d = $m($this->workEnd()) - $m($this->workStart());
+
+        return max(1, ($d > 0 ? $d : $d + 1440) / 60);
+    }
 
     public function branch(): BelongsTo
     {

@@ -28,6 +28,24 @@
                     <div class="form-text">الافتراضي: مستودع واحد لكل فرع، ولا يظهر اختيار المستودع للموظف. فعّله فقط إذا كان لديك مخزن إضافي داخل نفس الفرع.</div>
                     @error('multi_warehouse')<div class="text-danger small">{{ $message }}</div>@enderror
                 </div>
+                <div class="col-12"><hr class="my-1"><div class="fw-semibold">الموارد البشرية</div></div>
+                <div class="col-12 col-md-6">
+                    <input type="hidden" name="attendance_enabled" value="0">
+                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="attendance_enabled" value="1" id="att_on" @checked(old('attendance_enabled', setting('attendance_enabled', '0')) == '1')>
+                        <label class="form-check-label" for="att_on">تفعيل الحضور والانصراف</label></div>
+                    <div class="form-text">كشف يومي للحضور، ويسجّل الموظف حضوره وانصرافه من قائمته. أيام الغياب تُخصم من المرتب بأجر اليوم، والإجازة لا تُخصم.</div></div>
+                <div class="col-12 col-md-6">
+                    <input type="hidden" name="overtime_enabled" value="0">
+                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="overtime_enabled" value="1" id="ot_on" @checked(old('overtime_enabled', setting('overtime_enabled', '0')) == '1')>
+                        <label class="form-check-label" for="ot_on">تفعيل الإضافي (ساعات خارج الدوام)</label></div>
+                    <div class="form-text">مع الحضور: يُحسب تلقائياً من الحضور قبل بداية الدوام والانصراف بعد نهايته. بدونه: تُكتب الساعات في كشف المرتبات.</div></div>
+                <div class="col-6 col-md-3"><label class="form-label">بداية الدوام</label><input type="time" class="form-control" name="work_start" value="{{ old('work_start', setting('work_start', '09:00')) }}" required></div>
+                <div class="col-6 col-md-3"><label class="form-label">نهاية الدوام</label><input type="time" class="form-control" name="work_end" value="{{ old('work_end', setting('work_end', '17:00')) }}" required></div>
+                <div class="col-6 col-md-3"><label class="form-label">أيام الشهر للمرتب</label><input class="form-control num" name="salary_days" value="{{ old('salary_days', setting('salary_days', '30')) }}" inputmode="numeric" required>
+                    <div class="form-text">أجر اليوم = المرتب ÷ هذا العدد</div></div>
+                <div class="col-6 col-md-3"><label class="form-label">معامل الإضافي</label><input class="form-control num" name="overtime_rate" value="{{ old('overtime_rate', setting('overtime_rate', '1.5')) }}" inputmode="decimal" required>
+                    <div class="form-text">1.5 = ساعة ونصف من أجر الساعة</div></div>
+                <div class="col-12 small text-muted">ساعات الدوام يمكن تغييرها لكل موظف من صفحة تعديله.</div>
                 <div class="col-12 small"><a href="{{ route('printers.index') }}"><i class="bi bi-printer"></i> الطابعات</a> · @can('assets.manage')<a href="{{ route('asset-categories.index') }}"><i class="bi bi-sliders"></i> تصنيفات الأصول ونسب الإهلاك</a>@endcan</div>
             </div>
             <button class="btn btn-brand mt-3">حفظ</button>

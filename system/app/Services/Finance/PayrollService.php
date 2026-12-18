@@ -3,6 +3,7 @@
 namespace App\Services\Finance;
 
 use App\Exceptions\AccountingException;
+use App\Models\Attendance;
 use App\Models\AuditLog;
 use App\Models\Employee;
 use App\Models\Payroll;
@@ -13,6 +14,7 @@ use App\Models\User;
 use App\Services\Accounting\JournalService;
 use App\Services\NumberSequence;
 use App\Services\Purchasing\TreasuryService;
+use App\Services\Staff\AttendanceService;
 use App\Services\Staff\EmployeeService;
 use App\Support\Money;
 use Illuminate\Support\Carbon;
@@ -49,14 +51,21 @@ class PayrollService
         return DB::transaction(function () use ($month, $year, $pct, $user) {
             $payroll = Payroll::create(['number' => sprintf('PR-%s-%05d', $year->start_date->format('Y'), NumberSequence::next("payroll.{$year->id}")),
                 'month' => $month, 'status' => 'draft', 'created_by' => $user->id]);
+            $att = Attendance::enabled() ? app(AttendanceService::class)->monthSummary($month) : [];
             foreach (Employee::active()->orderBy('name')->get() as $e) {
                 $b = $this->employees->balances($e);
                 $take = fn ($bal, $p) => Money::fromMinor(max(0, (int) round(Money::toMinor($bal) * $p / 100)));
+                // القسط الشهري المحدد للموظف يُقدَّم على النسبة، ولا يزيد عن الرصيد
+                $installment = fn ($bal, $inst, $p) => Money::toMinor($inst) > 0
+                    ? Money::fromMinor(min(max(0, Money::toMinor($bal)), Money::toMinor($inst))) : $take($bal, $p);
+                $s = $att[$e->id] ?? null;
                 $payroll->lines()->create([
                     'employee_id' => $e->id, 'base_salary' => $e->base_salary,
-                    'advance_deduction' => $take($b['advances'], $pct('advance_pct', 100)),
+                    'advance_deduction' => $installment($b['advances'], $e->advance_installment, $pct('advance_pct', 100)),
                     'shortage_deduction' => $take($b['shortages'], $pct('shortage_pct', 100)),
-                    'customer_deduction' => $take($b['customer'], $pct('customer_pct', 0)),
+                    'customer_deduction' => $installment($b['customer'], $e->customer_installment, $pct('customer_pct', 0)),
+                    'absence_days' => $s['absent'] ?? 0,
+                    'overtime_hours' => Attendance::overtimeEnabled() && $s ? round($s['overtime_minutes'] / 60, 2) : 0,
                 ]);
             }
             $this->recalc($payroll);
@@ -85,6 +94,15 @@ class PayrollService
                     $vals[$k] = Money::fromMinor($v);
                 }
             }
+            foreach (['absence_days' => 31, 'overtime_hours' => 400] as $k => $max) {
+                if (array_key_exists($k, $in)) {
+                    $v = (float) str_replace(',', '.', (string) ($in[$k] ?? 0) ?: '0');
+                    if ($v < 0 || $v > $max) {
+                        throw new AccountingException($k === 'absence_days' ? 'أيام الغياب بين 0 و 31.' : 'ساعات الإضافي غير صحيحة.');
+                    }
+                    $vals[$k] = round($v, 2);
+                }
+            }
             $line->update($vals + ['notes' => $in['notes'] ?? $line->notes]);
         }
 
@@ -101,9 +119,17 @@ class PayrollService
                 ->whereHas('shift', fn ($q) => $q->whereDate('close_date', '>=', $from)->whereDate('close_date', '<=', $to))->get()->sum(fn ($c) => Money::toMinor($c->amount));
             $shares = (int) SalesInvoiceService::where('employee_id', $line->employee_id)
                 ->whereHas('invoice', fn ($q) => $q->whereDate('invoice_date', '>=', $from)->whereDate('invoice_date', '<=', $to))->get()->sum(fn ($s) => Money::toMinor($s->share_amount));
-            $g = Money::toMinor($line->base_salary) + Money::toMinor($line->bonus) + $commissions + $shares;
+            $base = Money::toMinor($line->base_salary);
+            $e = $line->employee;
+            $days = max(1, (int) setting('salary_days', '30'));
+            // الغياب بأجر اليوم = المرتب ÷ أيام الشهر، والإضافي بأجر الساعة × معامل الإضافي
+            $absence = min($base, (int) round($base / $days * (float) $line->absence_days));
+            $overtime = Attendance::overtimeEnabled()
+                ? (int) round($base / ($days * $e->dailyHours()) * (float) $line->overtime_hours * (float) setting('overtime_rate', '1.5')) : 0;
+            $g = $base - $absence + $overtime + Money::toMinor($line->bonus) + $commissions + $shares;
             $d = Money::toMinor($line->deductions());
-            $line->update(['commissions' => Money::fromMinor($commissions), 'technician_shares' => Money::fromMinor($shares),
+            $line->update(['absence_deduction' => Money::fromMinor($absence), 'overtime_amount' => Money::fromMinor($overtime),
+                'commissions' => Money::fromMinor($commissions), 'technician_shares' => Money::fromMinor($shares),
                 'gross' => Money::fromMinor($g), 'net' => Money::fromMinor($g - $d)]);
             $gross += $g;
             $ded += $d;
@@ -133,9 +159,14 @@ class PayrollService
                 }
             }
             $memo = "مرتب {$payroll->month} — {$e->name}";
-            if (Money::toMinor($l->base_salary) > 0) {
-                $lines[] = ['account' => 'exp_salaries', 'debit' => $l->base_salary, 'memo' => $memo];
-                $lines[] = ['account_id' => $e->payable_account_id, 'credit' => $l->base_salary, 'memo' => "المرتب الأساسي {$payroll->month}"];
+            $earned = Money::toMinor($l->base_salary) - Money::toMinor($l->absence_deduction);
+            if ($earned > 0) {
+                $lines[] = ['account' => 'exp_salaries', 'debit' => Money::fromMinor($earned), 'memo' => $memo.((float) $l->absence_days ? " (بعد غياب {$l->absence_days} يوم)" : '')];
+                $lines[] = ['account_id' => $e->payable_account_id, 'credit' => Money::fromMinor($earned), 'memo' => "المرتب الأساسي {$payroll->month}"];
+            }
+            if (Money::toMinor($l->overtime_amount) > 0) {
+                $lines[] = ['account' => 'exp_salaries', 'debit' => $l->overtime_amount, 'memo' => "إضافي {$l->overtime_hours} ساعة — {$e->name}"];
+                $lines[] = ['account_id' => $e->payable_account_id, 'credit' => $l->overtime_amount, 'memo' => "إضافي {$payroll->month}"];
             }
             if (Money::toMinor($l->bonus) > 0) {
                 $lines[] = ['account' => 'exp_bonuses', 'debit' => $l->bonus, 'memo' => "مكافأة — {$e->name}"];

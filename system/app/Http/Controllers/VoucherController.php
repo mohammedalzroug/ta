@@ -61,8 +61,13 @@ class VoucherController extends Controller
             'party' => 'nullable|string|max:150',
             'notes' => 'nullable|string|max:500',
             'shift_id' => 'nullable|integer',
+            'installment' => 'nullable|numeric|min:0',
         ]);
         $v = $service->post(['type' => $type] + $data, $request->user());
+        if ($type === 'advance' && filled($data['installment'] ?? null)) {
+            // قسط السلفة الشهري: يُستقطع من المرتب كل شهر حتى تنتهي
+            \App\Models\Employee::whereKey($data['employee_id'])->update(['advance_installment' => \App\Support\Money::normalize($data['installment'])]);
+        }
         if (! empty($data['shift_id'])) {
             return redirect()->route('shifts.show', $data['shift_id'])->with('success', "تم ترحيل {$v->typeLabel()} {$v->number} على الوردية.");
         }

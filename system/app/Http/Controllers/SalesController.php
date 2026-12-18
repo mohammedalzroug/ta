@@ -23,7 +23,7 @@ class SalesController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
-        $shiftOnly = ! $user->can('sales.view');
+        $shiftOnly = ! $user->canAny(['sales.view', 'sales.browse']);
         abort_if($shiftOnly && ! $user->can('sales.review_shift'), 403);
         $invoices = SalesInvoice::with(['customer', 'payments', 'seller'])->allowedFor($user)
             ->when($shiftOnly, fn ($q) => ($shift = Shift::openFor($user))
@@ -69,7 +69,7 @@ class SalesController extends Controller
             'rate' => ExchangeRate::rateFor('USD', now()->toDateString()),
             'tiles' => $this->tiles($user),
             'categories' => \App\Models\ItemCategory::where('is_active', true)->whereHas('items', fn ($q) => $q->where('is_active', true))->orderBy('sort')->orderBy('name')->get(['id', 'name']),
-            'recent' => $user->canAny(['sales.view', 'sales.review_shift'])
+            'recent' => $user->canAny(['sales.view', 'sales.browse', 'sales.review_shift'])
                 ? SalesInvoice::where('created_by', $user->id)->where('kind', $kind)->whereDate('invoice_date', now()->toDateString())->latest('id')->limit(20)->get()
                 : null,
             'customer' => ($id = $request->old('customer_id', $request->query('customer_id'))) ? Customer::find($id) : null,
@@ -189,7 +189,7 @@ class SalesController extends Controller
     private function authorizeView(SalesInvoice $inv): void
     {
         $user = auth()->user();
-        abort_unless($user->can('sales.view')
+        abort_unless($user->canAny(['sales.view', 'sales.browse'])
             || ($inv->created_by === $user->id && ($inv->created_at?->isToday() || ($inv->shift_id && $inv->shift_id === Shift::openFor($user)?->id))), 403);
         $this->authorizeBranch($inv);
     }

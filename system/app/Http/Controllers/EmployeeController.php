@@ -87,7 +87,11 @@ class EmployeeController extends Controller
             'technician_rate' => 'nullable|numeric|min:0|max:100',
             'hired_at' => 'nullable|date',
             'notes' => 'nullable|string|max:500',
-        ]);
+            'advance_installment' => 'nullable|numeric|min:0',
+            'customer_installment' => 'nullable|numeric|min:0',
+            'work_start' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+            'work_end' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+        ], ['work_start.regex' => 'اكتب الوقت مثل 09:00', 'work_end.regex' => 'اكتب الوقت مثل 17:00']);
     }
 
     private function authorizeBranch(Request $request, Employee $e): void

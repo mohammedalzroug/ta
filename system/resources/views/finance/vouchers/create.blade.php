@@ -39,6 +39,8 @@
                 <select class="form-select" name="employee_id" required><option value="">— اختر —</option>
                     @foreach ($employees as $e)<option value="{{ $e->id }}" @selected(old('employee_id', request('employee_id')) == $e->id)>{{ $e->name }} — {{ $e->job_title }}</option>@endforeach
                 </select><div class="form-text">تُسجل على حساب سلف الموظف وتُستقطع من مرتبه في كشف الشهر.</div></div>
+            <div class="col-6"><label class="form-label">القسط الشهري (اختياري)</label><input class="form-control num" name="installment" value="{{ old('installment') }}" inputmode="decimal" placeholder="مثال 100">
+                <div class="form-text">يُخصم من مرتبه كل شهر حتى تنتهي السلفة. فارغ = كامل الرصيد في كشف الشهر.</div></div>
         @else
             <div class="col-12"><label class="form-label">{{ $out ? 'نوع المصروف / الحساب المدين' : 'مصدر القبض / الحساب الدائن' }}</label>
                 <select class="form-select" name="counter_account_id" required><option value="">— اختر —</option>

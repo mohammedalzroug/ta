@@ -38,6 +38,16 @@ class PayrollController extends Controller
         ]);
     }
 
+    /** قسائم المرتبات للطباعة: كل موظفي الكشف أو موظف واحد (?line=) */
+    public function slips(Request $request, Payroll $payroll)
+    {
+        $payroll->load('lines.employee.branch');
+        $lines = $request->filled('line') ? $payroll->lines->where('id', (int) $request->query('line')) : $payroll->lines;
+        abort_if($lines->isEmpty(), 404);
+
+        return view('finance.payroll.slips', ['p' => $payroll, 'lines' => $lines->values()]);
+    }
+
     public function update(Request $request, Payroll $payroll, PayrollService $service)
     {
         $data = $request->validate(['lines' => 'required|array', 'lines.*.*' => 'nullable|string|max:200']);

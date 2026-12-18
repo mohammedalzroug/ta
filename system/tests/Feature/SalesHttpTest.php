@@ -80,10 +80,22 @@ class SalesHttpTest extends TestCase
         $this->assertNull($inv->payments->firstWhere('method', 'cash')->reference);
         $this->get('/sales/'.$inv->id)->assertSee('رقم التفويض: AUTH-7731');
         $this->get('/sales/'.$inv->id.'/receipt')->assertSee('AUTH-7731');
-        // مراجعة الفواتير: ممنوعة افتراضياً، وبعد منح «مراجعة فواتير الوردية» يرى فواتيره اليوم فقط
+        // الكاشير يتصفح فواتير فرعه افتراضياً (قراءة فقط) للمراجعة
+        $other = SalesInvoice::where('created_by', '!=', $u->id)->first();
+        $mine = SalesInvoice::where('created_by', '!=', $u->id)->where('branch_id', $u->branch_id)->first();
+        $this->get('/sales')->assertOk()->assertSee('تصفح فواتير المبيعات');
+        if ($mine) {
+            $this->get('/sales/'.$mine->id)->assertOk();
+        }
+        $foreign = SalesInvoice::where('branch_id', '!=', $u->branch_id)->first();
+        if ($foreign) {
+            $this->get('/sales/'.$foreign->id)->assertForbidden(); // فروع أخرى ممنوعة
+        }
+        // بعد سحب صلاحية التصفح: ممنوعة، وبعد منح «مراجعة فواتير الوردية» يرى فواتيره اليوم فقط
+        $u->role->permissions()->detach(\App\Models\Permission::where('key', 'sales.browse')->pluck('id'));
+        $this->actingAs($u = User::find($u->id));
         $this->get('/sales')->assertForbidden();
         $this->get('/sales/new/pos')->assertDontSee('فواتيري اليوم');
-        $other = SalesInvoice::where('created_by', '!=', $u->id)->first();
         $this->get('/sales/'.$other->id)->assertForbidden();
         $u->role->permissions()->syncWithoutDetaching(\App\Models\Permission::where('key', 'sales.review_shift')->pluck('id'));
         $this->actingAs($u = User::find($u->id));

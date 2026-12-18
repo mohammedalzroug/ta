@@ -278,6 +278,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::middleware('can:payroll.manage')->group(function () {
         Route::get('/payroll', [PayrollController::class, 'index'])->name('payroll.index');
+        Route::get('/payroll/{payroll}/slips', [PayrollController::class, 'slips'])->name('payroll.slips');
         Route::post('/payroll', [PayrollController::class, 'store'])->name('payroll.store');
         Route::get('/payroll/{payroll}', [PayrollController::class, 'show'])->name('payroll.show');
         Route::put('/payroll/{payroll}', [PayrollController::class, 'update'])->name('payroll.update');
@@ -306,6 +307,10 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/payroll/{payroll}/post', [PayrollController::class, 'post'])->name('payroll.post');
         Route::delete('/payroll/{payroll}', [PayrollController::class, 'destroy'])->name('payroll.destroy');
     });
+
+    Route::get('/attendance', [\App\Http\Controllers\AttendanceController::class, 'index'])->name('attendance.index')->middleware('can:attendance.manage');
+    Route::post('/attendance', [\App\Http\Controllers\AttendanceController::class, 'store'])->name('attendance.store')->middleware('can:attendance.manage');
+    Route::post('/attendance/punch', [\App\Http\Controllers\AttendanceController::class, 'punch'])->name('attendance.punch');
 
     Route::get('/closing', [ClosingController::class, 'index'])->name('closing.index');
     Route::post('/closing/revalue', [ClosingController::class, 'revalue'])->name('closing.revalue')->middleware('can:fx.revalue');

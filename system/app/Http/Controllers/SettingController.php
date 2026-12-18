@@ -26,7 +26,18 @@ class SettingController extends Controller
             'locked_until' => 'nullable|date',
             'card_fee_rate' => 'nullable|numeric|min:0|max:20',
             'price_round' => 'nullable|numeric|min:0|max:100',
-        ]);
+            'work_start' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+            'work_end' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+            'salary_days' => 'nullable|integer|min:20|max:31',
+            'overtime_rate' => 'nullable|numeric|min:0|max:5',
+        ], ['work_start.regex' => 'اكتب الوقت مثل 09:00', 'work_end.regex' => 'اكتب الوقت مثل 17:00']);
+        foreach (['work_start', 'work_end', 'salary_days', 'overtime_rate'] as $k) {
+            if (blank($data[$k] ?? null)) {
+                unset($data[$k]); // يبقى الإعداد الحالي
+            }
+        }
+        $data['attendance_enabled'] = $request->boolean('attendance_enabled') ? '1' : '0';
+        $data['overtime_enabled'] = $request->boolean('overtime_enabled') ? '1' : '0';
         $data['multi_warehouse'] = $request->boolean('multi_warehouse') ? '1' : '0';
         if ($data['multi_warehouse'] === '0') {
             // لا يُلغى التعدد ومستودع إضافي فيه بضاعة — تُنقل أولاً للمستودع الافتراضي

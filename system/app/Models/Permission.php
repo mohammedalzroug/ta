@@ -58,6 +58,7 @@ class Permission extends Model
                 'customers.manage' => 'إضافة وتعديل العملاء',
                 'sales.view' => 'عرض كل فواتير المبيعات',
                 'sales.review_shift' => 'مراجعة فواتيره في الوردية الحالية فقط (اليوم)',
+                'sales.browse' => 'تصفح فواتير المبيعات في فرعه للمراجعة (قراءة فقط، دون التكلفة والأرباح)',
                 'sales.pos' => 'البيع من نقطة البيع (التجزئة)',
                 'sales.wholesale' => 'فاتورة جملة (دينار أو دولار)',
                 'sales.price_edit' => 'تعديل سعر البيع والخصم في الفاتورة',
@@ -95,6 +96,7 @@ class Permission extends Model
                 'payroll.advances' => 'صرف سلف الموظفين',
                 'payroll.manage' => 'إعداد وترحيل كشف المرتبات',
                 'payroll.pay' => 'صرف المرتبات بسند دفع',
+                'attendance.manage' => 'تسجيل الحضور والانصراف للموظفين (عند تفعيله)',
                 'reports.payroll' => 'تقارير المرتبات الشهرية والسنوية',
             ],
             'الأصول الثابتة' => [

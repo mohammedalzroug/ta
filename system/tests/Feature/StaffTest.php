@@ -255,7 +255,7 @@ class StaffTest extends TestCase
         $shift = Shift::openFor($this->cashier);
         $this->get('/shift')->assertRedirect('/shifts/'.$shift->id);
         $this->get('/shifts/'.$shift->id)->assertOk()->assertSee('تسليم الوردية')->assertDontSee('النقد المفروض في الخزينة');
-        $this->get('/sales')->assertForbidden();
+        $this->get('/sales')->assertOk(); // تصفح فواتير الفرع للمراجعة
         $this->get('/employees')->assertForbidden();
         $box = app(ShiftService::class)->expectedCash($shift);
         $this->get('/shifts/'.$shift->id)->assertSee('تسليم الوردية');

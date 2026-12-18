@@ -26,6 +26,10 @@
             </button>
             <ul class="dropdown-menu dropdown-menu-start">
                 <li><span class="dropdown-item-text small text-muted">{{ auth()->user()->role?->name }} — {{ auth()->user()->branch?->name ?? 'كل الفروع' }}</span></li>
+                @if (\App\Models\Attendance::enabled() && auth()->user()->employee)
+                    <li><form method="POST" action="{{ route('attendance.punch') }}">@csrf<input type="hidden" name="type" value="in"><button class="dropdown-item"><i class="bi bi-box-arrow-in-left"></i> تسجيل حضوري</button></form></li>
+                    <li><form method="POST" action="{{ route('attendance.punch') }}">@csrf<input type="hidden" name="type" value="out"><button class="dropdown-item"><i class="bi bi-box-arrow-right"></i> تسجيل انصرافي</button></form></li>
+                @endif
                 <li><a class="dropdown-item" href="{{ route('password.edit') }}"><i class="bi bi-key"></i> تغيير كلمة المرور</a></li>
                 <li><hr class="dropdown-divider"></li>
                 <li>
@@ -53,7 +57,8 @@
                         ['sales.create', 'bi-cart-check', 'نقطة البيع', 'sales.pos', 'sales.create:pos', ['kind' => 'pos']],
                         ['sales.create', 'bi-truck', 'فاتورة مبيعات جملة', 'sales.wholesale', 'sales.create:wholesale', ['kind' => 'wholesale']],
                         ['sales.index', 'bi-receipt-cutoff', 'فواتير المبيعات', 'sales.view', 'sales.index|sales.show'],
-                        $u->can('sales.view') ? null : ['sales.index', 'bi-receipt-cutoff', 'فواتيري اليوم', 'sales.review_shift', 'sales.index|sales.show'],
+                        $u->can('sales.view') ? null : ($u->can('sales.browse') ? ['sales.index', 'bi-receipt-cutoff', 'تصفح فواتير المبيعات', 'sales.browse', 'sales.index|sales.show']
+                            : ['sales.index', 'bi-receipt-cutoff', 'فواتيري اليوم', 'sales.review_shift', 'sales.index|sales.show']),
                         ['sales-returns.index', 'bi-arrow-return-right', 'مرتجعات المبيعات', 'sales.view', 'sales-returns.*'],
                         ['shifts.current', 'bi-door-closed', 'ورديتي وتسليمها', 'shifts.close', 'shifts.current'],
                         ['offline.index', 'bi-wifi-off', 'مبيعات دون إنترنت للمراجعة', 'shifts.manage', 'offline.*'],
@@ -149,6 +154,7 @@
                         ['payroll.index', 'bi-people-fill', 'احتساب المرتبات', 'payroll.manage', 'payroll.*'],
                         ['vouchers.create', 'bi-wallet', 'صرف مرتب', 'payroll.pay', 'vouchers.create:salary', ['type' => 'salary']],
                         ['vouchers.create', 'bi-cash', 'سلفة موظف', 'payroll.advances', 'vouchers.create:advance', ['type' => 'advance']],
+                        \App\Models\Attendance::enabled() ? ['attendance.index', 'bi-calendar-check', 'الحضور والانصراف', 'attendance.manage', 'attendance.*'] : null,
                     ]],
                 ]],
                 ['الإعدادات', 'bi-gear', [

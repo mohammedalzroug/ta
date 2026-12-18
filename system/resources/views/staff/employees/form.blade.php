@@ -20,6 +20,14 @@
             <input type="hidden" name="is_technician" value="0"><input class="form-check-input" type="checkbox" name="is_technician" value="1" id="istech" @checked(old('is_technician', $e->is_technician))>
             <label class="form-check-label" for="istech">فني صيانة / تركيب</label></div></div>
         <div class="col-6 col-md-4"><label class="form-label">نسبة الفني من الخدمة %</label><input class="form-control num" name="technician_rate" value="{{ old('technician_rate', $e->exists ? (float) $e->technician_rate : '') }}" inputmode="decimal"></div>
+        <div class="col-12"><hr class="my-1"><div class="fw-semibold small">الاستقطاع الشهري على أقساط</div></div>
+        <div class="col-6 col-md-4"><label class="form-label">قسط السلفة الشهري (د.ل)</label><input class="form-control num" name="advance_installment" value="{{ old('advance_installment', (float) $e->advance_installment ?: '') }}" inputmode="decimal" placeholder="0 = حسب نسبة الكشف"></div>
+        <div class="col-6 col-md-4"><label class="form-label">قسط دين المشتريات الشهري (د.ل)</label><input class="form-control num" name="customer_installment" value="{{ old('customer_installment', (float) $e->customer_installment ?: '') }}" inputmode="decimal" placeholder="0 = حسب نسبة الكشف"></div>
+        <div class="col-12 col-md-4 form-text align-self-end">يُخصم القسط كل شهر في كشف المرتبات حتى ينتهي الرصيد، ويمكن تعديله في الكشف قبل الترحيل.</div>
+        @if (\App\Models\Attendance::enabled() || \App\Models\Attendance::overtimeEnabled())
+            <div class="col-6 col-md-4"><label class="form-label">بداية الدوام</label><input type="time" class="form-control" name="work_start" value="{{ old('work_start', $e->work_start) }}"><div class="form-text">فارغ = {{ setting('work_start', '09:00') }} من الإعدادات</div></div>
+            <div class="col-6 col-md-4"><label class="form-label">نهاية الدوام</label><input type="time" class="form-control" name="work_end" value="{{ old('work_end', $e->work_end) }}"><div class="form-text">فارغ = {{ setting('work_end', '17:00') }} من الإعدادات</div></div>
+        @endif
         <div class="col-12"><label class="form-label">ملاحظات</label><input class="form-control" name="notes" value="{{ old('notes', $e->notes) }}" maxlength="500"></div>
         @if ($e->exists)
             <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_active" value="1" id="active" @checked(old('is_active', $e->is_active))><label class="form-check-label" for="active">نشط</label></div></div>
