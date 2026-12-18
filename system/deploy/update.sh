@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# تحديث المنظومة على الخادم دون فقدان البيانات.
+# ارفع ملف ZIP الجديد وفكّه في /root ثم:  bash /root/<المجلد الجديد>/system/deploy/update.sh
+set -euo pipefail
+APP=/var/www/raseen
+SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+[ "$(id -u)" -eq 0 ] || { echo "Run as root"; exit 1; }
+[ -f "$APP/.env" ] || { echo "The system is not installed yet. Use install.sh"; exit 1; }
+mkdir -p /root/backups
+sqlite3 "$APP/database/database.sqlite" ".backup /root/backups/before-update-$(date +%F-%H%M).sqlite"
+echo "Backup saved in /root/backups"
+cd "$APP" && php artisan down || true
+rsync -a \
+    --exclude '.env' --exclude 'vendor/' --exclude 'database/database.sqlite' \
+    --exclude 'storage/app/' --exclude 'storage/logs/' --exclude 'storage/framework/' \
+    "$SRC/" "$APP/"
+cd "$APP"
+COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --no-interaction -q
+php artisan migrate --force
+php artisan db:seed --class=Database\\Seeders\\BaseSeeder --force
+php artisan optimize:clear -q
+php artisan config:cache -q && php artisan route:cache -q && php artisan view:cache -q
+chown -R www-data:www-data storage bootstrap/cache database
+php artisan up
+echo "Updated successfully."
