@@ -21,6 +21,13 @@
                     <div class="form-text">تُخصم في التسوية اليومية للبطاقات.</div></div>
                 <div class="col-6"><label class="form-label">تقريب الأسعار عند تحديثها بسعر الصرف</label><input class="form-control num" name="price_round" value="{{ old('price_round', setting('price_round', '5')) }}" inputmode="decimal">
                     <div class="form-text">مثال 5: يُقرّب السعر لأقرب 5 دينار.</div></div>
+                <div class="col-12">
+                    <input type="hidden" name="multi_warehouse" value="0">
+                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="multi_warehouse" value="1" id="multi_wh" @checked(old('multi_warehouse', setting('multi_warehouse', '0')) == '1')>
+                        <label class="form-check-label" for="multi_wh">السماح بأكثر من مستودع في الفرع</label></div>
+                    <div class="form-text">الافتراضي: مستودع واحد لكل فرع، ولا يظهر اختيار المستودع للموظف. فعّله فقط إذا كان لديك مخزن إضافي داخل نفس الفرع.</div>
+                    @error('multi_warehouse')<div class="text-danger small">{{ $message }}</div>@enderror
+                </div>
                 <div class="col-12 small"><a href="{{ route('printers.index') }}"><i class="bi bi-printer"></i> الطابعات</a> · @can('assets.manage')<a href="{{ route('asset-categories.index') }}"><i class="bi bi-sliders"></i> تصنيفات الأصول ونسب الإهلاك</a>@endcan</div>
             </div>
             <button class="btn btn-brand mt-3">حفظ</button>

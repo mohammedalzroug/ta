@@ -247,14 +247,14 @@ class StockImportService
     }
 
     /** رقم من خلية إكسل: يقبل الأرقام العربية والفواصل */
-    private function number(string $v): ?float
+    public function number(string $v): ?float
     {
         $v = str_replace(['٫', '،', ',', ' ', "\u{00A0}"], ['.', '', '', '', ''], strtr(trim($v), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']));
 
         return $v !== '' && is_numeric($v) ? (float) $v : null;
     }
 
-    private function clean(string $s): string
+    public function clean(string $s): string
     {
         return preg_replace('/\s+/u', ' ', trim(str_replace(['أ', 'إ', 'آ', 'ة', 'ى'], ['ا', 'ا', 'ا', 'ه', 'ي'], $s)));
     }

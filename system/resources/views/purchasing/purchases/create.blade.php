@@ -54,7 +54,10 @@
 
     <div class="card p-3 mb-3 position-relative">
         <label class="form-label" for="search"><i class="bi bi-upc-scan"></i> أضف صنفاً: اكتب الاسم أو امسح الباركود</label>
-        <input class="form-control form-control-lg" id="search" placeholder="بحث..." autocomplete="off">
+        <div class="d-flex gap-2">
+            <input class="form-control form-control-lg" id="search" placeholder="بحث..." autocomplete="off">
+            @can('items.manage')<button type="button" class="btn btn-outline-success text-nowrap" id="ni-open" title="إضافة صنف غير موجود في المنظومة"><i class="bi bi-plus-square"></i><span class="d-none d-md-inline"> صنف جديد</span></button>@endcan
+        </div>
         <div class="list-group position-absolute shadow" id="results" style="z-index:20; left:1rem; right:1rem; top:100%; max-height:320px; overflow:auto"></div>
     </div>
 
@@ -81,6 +84,26 @@
         </div>
     </div>
 </form>
+
+@can('items.manage')
+<div class="modal fade" id="newItem" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header"><h6 class="modal-title"><i class="bi bi-plus-square"></i> صنف جديد</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body"><div class="row g-2">
+        <div class="col-12"><label class="form-label">اسم الصنف <span class="text-danger">*</span></label><input class="form-control" id="ni-name" maxlength="150"></div>
+        <div class="col-7"><label class="form-label">القسم <span class="text-danger">*</span></label>
+            <select class="form-select" id="ni-cat"><option value="">— اختر —</option>@foreach ($categories as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach<option value="new">+ قسم جديد...</option></select>
+            <input class="form-control mt-1 d-none" id="ni-catname" placeholder="اسم القسم الجديد" maxlength="100"></div>
+        <div class="col-5"><label class="form-label">الوحدة</label><input class="form-control" id="ni-unit" value="قطعة" maxlength="20"></div>
+        <div class="col-12"><label class="form-label">الباركود</label><input class="form-control num" id="ni-barcode" maxlength="64" placeholder="امسحه أو اتركه فارغاً"></div>
+        <div class="col-6"><label class="form-label">سعر البيع</label><input class="form-control num" id="ni-sale" inputmode="decimal"></div>
+        <div class="col-6"><label class="form-label">سعر الجملة</label><input class="form-control num" id="ni-whole" inputmode="decimal"></div>
+        <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="ni-imei"><label class="form-check-label" for="ni-imei">هاتف بـ IMEI (رقم تسلسلي لكل جهاز)</label></div></div>
+        <div class="col-12 small text-muted">الكود يُولّد تلقائياً. تكلفة الشراء تُكتب في سطر الفاتورة. يمكن إكمال بقية البيانات والصورة لاحقاً من شاشة الأصناف.</div>
+        <div class="col-12 small text-danger" id="ni-err"></div>
+    </div></div>
+    <div class="modal-footer"><button type="button" class="btn btn-brand" id="ni-save"><i class="bi bi-check2"></i> حفظ وإضافته للفاتورة</button></div>
+</div></div></div>
+@endcan
 
 <template id="tpl">
     <div class="jline">
@@ -213,7 +236,8 @@
         last = list;
         results.innerHTML = list.map((it, i) => `<button type="button" class="list-group-item list-group-item-action d-flex justify-content-between" data-i="${i}">
             <span><span class="fw-semibold">${esc(it.name)}</span> <small class="text-muted">${esc(it.code)}</small><div class="small">${stockBadge(it.qty)}</div></span></button>`).join('')
-            || (search.value.trim() ? '<div class="list-group-item text-muted small">لا توجد نتائج</div>' : '');
+            || (search.value.trim() ? '<div class="list-group-item text-muted small d-flex justify-content-between align-items-center">لا توجد نتائج'
+                + (NEW_ITEM ? ' <button type="button" class="btn btn-sm btn-success" data-new-item><i class="bi bi-plus-square"></i> إضافته كصنف جديد</button>' : '') + '</div>' : '');
     }
     search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(async () => show(search.value.trim() ? await fetchItems({q: search.value.trim()}) : []), 250); });
     search.addEventListener('keydown', async e => {
@@ -222,7 +246,38 @@
         const list = await fetchItems({q: search.value.trim()});
         if (list.length === 1) { addItem(list[0]); search.value = ''; show([]); } else show(list);
     });
+    // ===== صنف جديد من داخل الفاتورة =====
+    const NEW_ITEM = !!document.getElementById('newItem');
+    function openNewItem() {
+        const t = search.value.trim(), isCode = /^[0-9]{6,}$/.test(t);
+        ['ni-name', 'ni-barcode', 'ni-sale', 'ni-whole', 'ni-catname'].forEach(id => document.getElementById(id).value = '');
+        document.getElementById('ni-imei').checked = false; document.getElementById('ni-err').textContent = '';
+        document.getElementById(isCode ? 'ni-barcode' : 'ni-name').value = t;
+        search.value = ''; show([]);
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('newItem')).show();
+        setTimeout(() => document.getElementById(isCode ? 'ni-name' : (t ? 'ni-cat' : 'ni-name')).focus(), 300);
+    }
+    document.getElementById('ni-open')?.addEventListener('click', openNewItem);
+    document.getElementById('ni-cat')?.addEventListener('change', e => document.getElementById('ni-catname').classList.toggle('d-none', e.target.value !== 'new'));
+    document.getElementById('ni-save')?.addEventListener('click', async () => {
+        const cat = document.getElementById('ni-cat').value, btn = document.getElementById('ni-save'), err = document.getElementById('ni-err');
+        btn.disabled = true; err.textContent = '';
+        try {
+            const r = await fetch(@json(route('items.quick-store')), {method: 'POST', headers: {Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('[name=_token]').value},
+                body: JSON.stringify({name: document.getElementById('ni-name').value, category_id: cat && cat !== 'new' ? cat : null, category_name: cat === 'new' ? document.getElementById('ni-catname').value : null,
+                    barcode: document.getElementById('ni-barcode').value, unit: document.getElementById('ni-unit').value, sale_price: toNum(document.getElementById('ni-sale').value) || null,
+                    wholesale_price: toNum(document.getElementById('ni-whole').value) || null, track_imei: document.getElementById('ni-imei').checked})});
+            const d = await r.json();
+            if (!r.ok) { err.textContent = d.errors ? Object.values(d.errors).flat().join(' ') : (d.message || 'تعذر الحفظ'); return; }
+            const catSel = document.getElementById('ni-cat');
+            if (cat === 'new' && ![...catSel.options].some(x => x.value == d.category_id)) catSel.insertBefore(new Option(d.category_name, d.category_id), catSel.querySelector('[value=new]'));
+            catSel.value = d.category_id; document.getElementById('ni-catname').classList.add('d-none');
+            bootstrap.Modal.getInstance(document.getElementById('newItem')).hide();
+            addItem(d);
+        } finally { btn.disabled = false; }
+    });
     results.addEventListener('click', e => {
+        if (e.target.closest('[data-new-item]')) { openNewItem(); return; }
         const b = e.target.closest('[data-i]'); if (!b) return;
         addItem(last[b.dataset.i]); search.value = ''; show([]);
     });

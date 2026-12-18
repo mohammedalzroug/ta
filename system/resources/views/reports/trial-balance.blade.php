@@ -6,6 +6,11 @@
 </x-page-header>
 <form class="card p-2 mb-3 no-print">
     <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-3"><label class="form-label">حساب رئيسي وحساباته الفرعية</label>
+            <select class="form-select form-select-sm" name="parent_id" data-searchable="كل الحسابات — أو اكتب: العملاء، الموردون، المصروفات...">
+                <option value="">كل الحسابات</option>
+                @foreach ($groups as $g)<option value="{{ $g->id }}" @selected($rootId === $g->id)>{{ str_repeat('· ', $g->level - 1) }}{{ $g->code }} — {{ $g->name }}</option>@endforeach
+            </select></div>
         @include('reports._filters')
         <div class="col-6 col-md-2"><label class="form-label">المستوى</label>
             <select class="form-select form-select-sm" name="level">
@@ -18,7 +23,9 @@
 </form>
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
     <div class="small text-muted">من <span class="num">{{ $from }}</span> إلى <span class="num">{{ $to }}</span> @if ($branchId) — {{ $branches->firstWhere('id', $branchId)?->name }} @else — كل الفروع @endif</div>
-    @if ($result['balanced'])
+    @if ($result['root'])
+        <span class="badge text-bg-primary fs-6"><i class="bi bi-diagram-3"></i> {{ $result['root']->name }} وحساباته الفرعية <a href="{{ request()->fullUrlWithQuery(['parent_id' => null]) }}" class="text-white ms-1" title="كل الحسابات"><i class="bi bi-x-circle"></i></a></span>
+    @elseif ($result['balanced'])
         <span class="badge text-bg-success fs-6"><i class="bi bi-check2-circle"></i> الميزان متوازن</span>
     @else
         <span class="badge text-bg-danger fs-6"><i class="bi bi-x-circle"></i> الميزان غير متوازن</span>
@@ -35,13 +42,14 @@
         <tr class="{{ $r['is_summary'] ? 'row-group' : '' }}">
             <td class="num">{{ $r['account']->code }}</td>
             <td class="indent-{{ min($r['account']->level, 5) }}">
+                @if ($r['is_summary'] && $r['account']->id !== $rootId)<a class="no-print text-muted small float-start" href="{{ request()->fullUrlWithQuery(['parent_id' => $r['account']->id]) }}" title="عرض حساباته الفرعية فقط"><i class="bi bi-diagram-3"></i></a>@endif
                 @can('reports.ledger')<a class="text-reset text-decoration-none" href="{{ route('reports.ledger', ['account_id' => $r['account']->id, 'from' => $from, 'to' => $to, 'branch_id' => $branchId]) }}">{{ $r['account']->name }}</a>@else{{ $r['account']->name }}@endcan
             </td>
             @foreach (['open_d', 'open_c', 'pd', 'pc', 'close_d', 'close_c'] as $k)<td class="num">{{ amount($r[$k], 3, true) }}</td>@endforeach
         </tr>
     @endforeach
     <tr class="row-total">
-        <td colspan="2">الإجمالي</td>
+        <td colspan="2">{{ $result['root'] ? 'إجمالي '.$result['root']->name : 'الإجمالي' }}</td>
         @foreach (['open_d', 'open_c', 'pd', 'pc', 'close_d', 'close_c'] as $k)<td class="num">{{ amount($result['totals'][$k]) }}</td>@endforeach
     </tr>
     </tbody>

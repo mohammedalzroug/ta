@@ -27,6 +27,15 @@ class SettingController extends Controller
             'card_fee_rate' => 'nullable|numeric|min:0|max:20',
             'price_round' => 'nullable|numeric|min:0|max:100',
         ]);
+        $data['multi_warehouse'] = $request->boolean('multi_warehouse') ? '1' : '0';
+        if ($data['multi_warehouse'] === '0') {
+            // لا يُلغى التعدد ومستودع إضافي فيه بضاعة — تُنقل أولاً للمستودع الافتراضي
+            $busy = \App\Models\Warehouse::where('is_default', false)->where('is_active', true)
+                ->whereIn('id', \App\Models\StockBalance::where('qty', '!=', 0)->select('warehouse_id'))->pluck('name');
+            if ($busy->isNotEmpty()) {
+                return back()->withErrors(['multi_warehouse' => 'لا يمكن إلغاء تعدد المستودعات: توجد بضاعة في '.$busy->join('، ').'. انقلها إلى مستودع الفرع الافتراضي أولاً.'])->withInput();
+            }
+        }
         foreach ($data as $key => $value) {
             Setting::put($key, $value ?? '');
         }

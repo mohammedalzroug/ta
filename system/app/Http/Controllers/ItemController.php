@@ -46,6 +46,44 @@ class ItemController extends Controller
             ->with('success', "تمت إضافة الصنف {$item->name}.");
     }
 
+    /** إضافة صنف سريعة من داخل فاتورة المشتريات (JSON) — الكود يُولّد تلقائياً */
+    public function quickStore(Request $request)
+    {
+        $data = $request->validate([
+            'name' => 'required|string|max:150',
+            'category_id' => 'nullable|exists:item_categories,id',
+            'category_name' => 'nullable|string|max:100',
+            'barcode' => ['nullable', 'string', 'max:64', Rule::unique('items', 'barcode'), Rule::unique('item_barcodes', 'barcode')],
+            'unit' => 'nullable|string|max:20',
+            'sale_price' => 'nullable|numeric|min:0',
+            'wholesale_price' => 'nullable|numeric|min:0',
+            'track_imei' => 'nullable|boolean',
+        ], ['barcode.unique' => 'الباركود مستخدم لصنف آخر.']);
+        if (empty($data['category_id']) && trim((string) ($data['category_name'] ?? '')) === '') {
+            throw \Illuminate\Validation\ValidationException::withMessages(['category_id' => 'اختر القسم أو اكتب قسماً جديداً.']);
+        }
+        if (Item::where('name', trim($data['name']))->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['name' => 'يوجد صنف بنفس الاسم. ابحث عنه وأضفه للفاتورة.']);
+        }
+        $item = \Illuminate\Support\Facades\DB::transaction(function () use ($data) {
+            $catId = $data['category_id'] ?? ItemCategory::firstOrCreate(['name' => trim($data['category_name'])], ['is_active' => true, 'sort' => (int) ItemCategory::max('sort') + 1])->id;
+
+            return Item::create([
+                'code' => Item::nextCode(), 'name' => trim($data['name']), 'category_id' => $catId,
+                'barcode' => trim((string) ($data['barcode'] ?? '')) ?: null, 'unit' => trim((string) ($data['unit'] ?? '')) ?: 'قطعة',
+                'sale_price' => $data['sale_price'] ?? 0, 'wholesale_price' => $data['wholesale_price'] ?? null,
+                'track_imei' => (bool) ($data['track_imei'] ?? false), 'is_active' => true, 'min_qty' => 0,
+            ]);
+        });
+        AuditLog::record('item.create', "إضافة الصنف {$item->code} {$item->name} من فاتورة مشتريات", $item);
+
+        return response()->json([
+            'id' => $item->id, 'code' => $item->code, 'name' => $item->name, 'barcode' => $item->barcode, 'unit' => $item->unit,
+            'category_id' => $item->category_id, 'category_name' => $item->category->name,
+            'track_imei' => $item->track_imei, 'qty' => 0, 'unit_cost' => null, 'sale_price' => $item->sale_price, 'wholesale_price' => $item->wholesale_price,
+        ], 201);
+    }
+
     public function show(Request $request, Item $item, \App\Services\Inventory\ItemLedgerService $ledger)
     {
         $warehouses = Warehouse::allowedFor(auth()->user())->with('branch')->get();

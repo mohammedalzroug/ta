@@ -2,8 +2,12 @@
 @section('title', 'المستودعات')
 @section('content')
 <x-page-header title="المستودعات">
-    <a href="{{ route('warehouses.create') }}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> مستودع جديد</a>
+    @if ($multi)<a href="{{ route('warehouses.create') }}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> مستودع جديد</a>@endif
 </x-page-header>
+@unless ($multi)
+    <div class="alert alert-info small py-2">كل فرع له <b>مستودع واحد</b> يُستخدم تلقائياً في البيع والشراء والجرد. لإضافة مخزن ثانٍ داخل نفس الفرع فعّل «السماح بأكثر من مستودع في الفرع» من <a href="{{ route('settings.edit') }}">الإعدادات العامة</a>.</div>
+@endunless
+@if ($errors->has('multi'))<div class="alert alert-warning small py-2">{{ $errors->first('multi') }}</div>@endif
 <div class="card"><div class="table-responsive">
 <table class="table table-hover mb-0 align-middle">
     <thead><tr><th>الرمز</th><th>المستودع</th><th>الفرع</th><th>الحالة</th><th></th></tr></thead>

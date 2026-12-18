@@ -90,7 +90,7 @@ class SalesController extends Controller
         $inv = $service->post($kind, $data, $request->user());
 
         if ($kind === 'pos') {
-            return redirect()->route('sales.create', 'pos')->with('success', "تم ترحيل الفاتورة {$inv->number} — ".money($inv->total, $inv->currency_code))->with('last_invoice', $inv->id);
+            return redirect()->route('sales.create', 'pos')->with('success', "تم الدفع — الفاتورة {$inv->number}: ".money($inv->total, $inv->currency_code))->with('last_invoice', $inv->id);
         }
 
         return redirect()->route('sales.show', $inv)->with('success', "تم ترحيل فاتورة الجملة {$inv->number}.");

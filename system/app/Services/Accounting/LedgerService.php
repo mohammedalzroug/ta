@@ -103,10 +103,20 @@ class LedgerService
      * ميزان المراجعة: لكل حساب الرصيد الافتتاحي وحركة الفترة والرصيد الختامي.
      * الحسابات التجميعية تجمع أرصدة ما تحتها.
      */
-    public function trialBalance(string $from, string $to, ?array $branchIds = null, int $maxLevel = 99, bool $hideZero = true): array
+    /** $rootId: حساب رئيسي — يُعرض هو وحساباته الفرعية فقط (مثل العملاء أو الموردين أو المصروفات) */
+    public function trialBalance(string $from, string $to, ?array $branchIds = null, int $maxLevel = 99, bool $hideZero = true, ?int $rootId = null): array
     {
         $accounts = Account::query()->orderBy('code')->get();
         $byId = $accounts->keyBy('id');
+        $inRoot = function (Account $a) use ($rootId, $byId) {
+            for ($id = $a->id; $id !== null && isset($byId[$id]); $id = $byId[$id]->parent_id) {
+                if ($id === $rootId) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
 
         $sums = function ($callback) use ($branchIds) {
             $q = JournalLine::query()->select('account_id', DB::raw('SUM(debit) d'), DB::raw('SUM(credit) c'))->groupBy('account_id');
@@ -143,6 +153,9 @@ class LedgerService
         $rows = [];
         $totals = ['open_d' => 0, 'open_c' => 0, 'pd' => 0, 'pc' => 0, 'close_d' => 0, 'close_c' => 0];
         foreach ($accounts as $a) {
+            if ($rootId && ! $inRoot($a)) {
+                continue;
+            }
             $v = $values[$a->id];
             $close = $v['open'] + $v['pd'] - $v['pc'];
             $isZero = $v['open'] === 0 && $v['pd'] === 0 && $v['pc'] === 0;
@@ -157,7 +170,7 @@ class LedgerService
                 $totals['close_c'] += max(-$close, 0);
             }
 
-            if ($a->level > $maxLevel || ($hideZero && $isZero)) {
+            if ($a->level > $maxLevel || ($hideZero && $isZero && $a->id !== $rootId)) {
                 continue;
             }
             // عند تحديد مستوى: الحساب التجميعي الأدنى يُعرض كمجموع
@@ -176,7 +189,8 @@ class LedgerService
         return [
             'rows' => $rows,
             'totals' => array_map(fn ($m) => Money::fromMinor($m), $totals),
-            'balanced' => $totals['open_d'] === $totals['open_c'] && $totals['pd'] === $totals['pc'] && $totals['close_d'] === $totals['close_c'],
+            'root' => $rootId ? $byId[$rootId] ?? null : null,
+            'balanced' => $rootId ? null : $totals['open_d'] === $totals['open_c'] && $totals['pd'] === $totals['pc'] && $totals['close_d'] === $totals['close_c'],
         ];
     }
 

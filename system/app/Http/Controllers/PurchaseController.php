@@ -48,6 +48,7 @@ class PurchaseController extends Controller
             'moneyAccounts' => $treasury->moneyAccounts($user, 'LYD'),
             'rate' => ExchangeRate::rateFor('USD', now()->toDateString()),
             'copy' => $copy,
+            'categories' => $user->can('items.manage') ? \App\Models\ItemCategory::where('is_active', true)->orderBy('sort')->get() : collect(),
             'oldLines' => $old->map(fn ($l) => isset($items[$l['item_id'] ?? 0]) ? $l + ['name' => $items[$l['item_id']]->name, 'code' => $items[$l['item_id']]->code, 'track_imei' => $items[$l['item_id']]->track_imei] : null)->filter()->values(),
         ]);
     }

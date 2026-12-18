@@ -13,16 +13,20 @@ class WarehouseController extends Controller
 {
     public function index()
     {
-        return view('inventory.warehouses.index', ['warehouses' => Warehouse::with('branch')->orderBy('branch_id')->orderByDesc('is_default')->get()]);
+        return view('inventory.warehouses.index', ['warehouses' => Warehouse::with('branch')->orderBy('branch_id')->orderByDesc('is_default')->get(), 'multi' => Warehouse::multiEnabled()]);
     }
 
     public function create()
     {
+        if (! Warehouse::multiEnabled()) {
+            return redirect()->route('warehouses.index')->withErrors(['multi' => 'كل فرع له مستودع واحد. لإضافة مستودع ثانٍ فعّل «السماح بأكثر من مستودع في الفرع» من الإعدادات العامة.']);
+        }
         return view('inventory.warehouses.form', ['warehouse' => new Warehouse(['is_active' => true]), 'branches' => Branch::orderBy('code')->get()]);
     }
 
     public function store(Request $request)
     {
+        abort_unless(Warehouse::multiEnabled(), 403, 'تعدد المستودعات غير مفعّل في الإعدادات.');
         $wh = Warehouse::create($this->validated($request));
         AuditLog::record('warehouse.create', "إضافة المستودع {$wh->name}", $wh);
 

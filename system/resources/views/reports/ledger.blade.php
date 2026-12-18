@@ -7,7 +7,7 @@
 <form class="card p-2 mb-3 no-print">
     <div class="row g-2 align-items-end">
         <div class="col-12 col-md-4"><label class="form-label">الحساب</label>
-            <select class="form-select form-select-sm" name="account_id" required>
+            <select class="form-select form-select-sm" name="account_id" required data-searchable="اكتب اسم الحساب أو رقمه...">
                 <option value="">— اختر الحساب —</option>
                 @foreach ($accounts as $a)<option value="{{ $a->id }}" @selected($account?->id === $a->id)>{{ str_repeat('· ', $a->level - 1) }}{{ $a->fullName() }}</option>@endforeach
             </select></div>

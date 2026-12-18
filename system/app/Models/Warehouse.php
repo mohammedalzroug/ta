@@ -18,9 +18,16 @@ class Warehouse extends Model
         return $this->belongsTo(Branch::class);
     }
 
+    /** المستودعات العاملة: النشطة، والافتراضي لكل فرع فقط إذا لم يُفعَّل تعدد المستودعات */
     public function scopeActive($q)
     {
-        return $q->where('is_active', true);
+        return $q->where('is_active', true)->when(! static::multiEnabled(), fn ($w) => $w->where('is_default', true));
+    }
+
+    /** إعداد «أكثر من مستودع في الفرع» — الافتراضي مستودع واحد لكل فرع */
+    public static function multiEnabled(): bool
+    {
+        return (bool) Setting::get('multi_warehouse', '0');
     }
 
     /** المستودعات التي يحق للمستخدم العمل عليها */

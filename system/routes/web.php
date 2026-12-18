@@ -99,6 +99,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/prices', [\App\Http\Controllers\PriceUpdateController::class, 'apply'])->name('prices.apply')->middleware('can:items.prices');
     Route::get('/labels', [\App\Http\Controllers\LabelController::class, 'create'])->name('labels.create')->middleware('can:inventory.view');
     Route::post('/labels/print', [\App\Http\Controllers\LabelController::class, 'print'])->name('labels.print')->middleware('can:inventory.view');
+    Route::post('/items/quick', [ItemController::class, 'quickStore'])->name('items.quick-store')->middleware('can:items.manage');
     Route::get('/items', [ItemController::class, 'index'])->name('items.index')->middleware('can:inventory.view');
     Route::resource('items', ItemController::class)->except(['index', 'show'])->middleware('can:items.manage');
     Route::get('/items/{item}', [ItemController::class, 'show'])->name('items.show')->middleware('can:inventory.view');
@@ -109,6 +110,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::put('/categories/{category}', [ItemCategoryController::class, 'update'])->name('categories.update');
     });
     Route::resource('warehouses', WarehouseController::class)->except(['show', 'destroy'])->middleware('can:warehouses.manage');
+    Route::get('/stock-count/template', [\App\Http\Controllers\StockCountImportController::class, 'template'])->name('stock-count.template')->middleware('can:stock.adjust');
+    Route::post('/stock-count/import', [\App\Http\Controllers\StockCountImportController::class, 'import'])->name('stock-count.import')->middleware('can:stock.adjust');
     Route::get('/stock-docs', [StockDocumentController::class, 'index'])->name('stock-docs.index')->middleware('can:inventory.view');
     Route::get('/stock-docs/new/{type}', [StockDocumentController::class, 'create'])->name('stock-docs.create');
     Route::post('/stock-docs/new/{type}', [StockDocumentController::class, 'store'])->name('stock-docs.store');

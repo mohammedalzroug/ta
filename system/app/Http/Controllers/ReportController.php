@@ -29,10 +29,12 @@ class ReportController extends Controller
         [$from, $to, $branchIds, $branchId] = $this->filters($request);
         $level = (int) $request->query('level', 99);
         $hideZero = $request->query('show_zero') !== '1';
+        $rootId = (int) $request->query('parent_id') ?: null;
 
         return view('reports.trial-balance', [
-            'result' => $service->trialBalance($from, $to, $branchIds, $level ?: 99, $hideZero),
-            'from' => $from, 'to' => $to, 'branchId' => $branchId, 'level' => $level, 'hideZero' => $hideZero,
+            'result' => $service->trialBalance($from, $to, $branchIds, $level ?: 99, $hideZero, $rootId),
+            'from' => $from, 'to' => $to, 'branchId' => $branchId, 'level' => $level, 'hideZero' => $hideZero, 'rootId' => $rootId,
+            'groups' => Account::where('is_group', true)->orderBy('code')->get(),
             'branches' => $this->branches(),
         ]);
     }

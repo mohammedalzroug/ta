@@ -44,6 +44,16 @@
                 <select class="form-select form-select-sm" id="cat"><option value="">— جرد قسم كامل —</option>@foreach ($categories as $c)<option value="{{ $c->id }}">{{ $c->name }}</option>@endforeach</select>
                 <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" id="loadcat">تحميل أصناف القسم</button>
             </div>
+            <div class="border rounded p-2 mt-2 bg-body-tertiary">
+                <div class="small fw-semibold mb-1"><i class="bi bi-file-earmark-excel text-success"></i> الجرد من ملف إكسل</div>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <button type="button" class="btn btn-sm btn-outline-success" id="cnt-tpl"><i class="bi bi-download"></i> ١. تنزيل قالب الجرد</button>
+                    <div class="form-check small mb-0"><input class="form-check-input" type="checkbox" id="cnt-instock" checked><label class="form-check-label" for="cnt-instock">الأصناف التي لها رصيد فقط</label></div>
+                    <label class="btn btn-sm btn-success mb-0"><i class="bi bi-upload"></i> ٢. رفع الملف بعد كتابة الكميات<input type="file" id="cnt-file" accept=".xlsx,.csv" hidden></label>
+                </div>
+                <div class="form-text">القالب فيه أصناف المستودع (أو القسم المختار أعلاه) وكمياتها في النظام. اكتب «الكمية الفعلية» لكل صنف عددته، ثم ارفع الملف: تظهر الأصناف هنا بالعجز والفائض لتراجعها قبل الترحيل.</div>
+                <div id="cnt-msg" class="small mt-1"></div>
+            </div>
         @endif
     </div>
 
@@ -178,6 +188,31 @@
     document.getElementById('loadcat')?.addEventListener('click', async () => {
         const c = document.getElementById('cat').value; if (!c) return;
         (await fetchItems({category_id: c})).reverse().forEach(it => { if (!rows.has(it.id)) addItem(it); });
+    });
+    // ===== الجرد من إكسل =====
+    document.getElementById('cnt-tpl')?.addEventListener('click', () => {
+        location.href = @json(route('stock-count.template')) + '?' + new URLSearchParams({warehouse_id: wh.value, category_id: document.getElementById('cat').value, in_stock: document.getElementById('cnt-instock').checked ? 1 : 0});
+    });
+    document.getElementById('cnt-file')?.addEventListener('change', async e => {
+        const f = e.target.files[0], msg = document.getElementById('cnt-msg'); if (!f) return;
+        msg.innerHTML = '<span class="text-muted"><span class="spinner-border spinner-border-sm"></span> جارٍ قراءة الملف...</span>';
+        const fd = new FormData(); fd.append('file', f);
+        const r = await fetch(@json(route('stock-count.import')), {method: 'POST', body: fd, headers: {Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('[name=_token]').value}});
+        e.target.value = '';
+        const d = await r.json().catch(() => ({message: 'تعذرت قراءة الملف.'}));
+        if (!r.ok) { msg.innerHTML = `<div class="alert alert-danger py-1 px-2 mb-0">${esc(d.errors ? Object.values(d.errors).flat().join(' ') : d.message)}</div>`; return; }
+        const want = new Map(d.lines.map(l => [l.item_id, l.counted_qty]));
+        const ids = [...want.keys()];
+        for (let i = 0; i < ids.length; i += 400) {
+            const info = await fetchItems({ids: ids.slice(i, i + 400).join(',')});
+            info.slice().reverse().forEach(it => {
+                const el = rows.get(it.id) || addItem(it);
+                el.querySelector('.counted').value = want.get(it.id);
+            });
+        }
+        update();
+        const rowsHtml = d.errors.length ? `<div class="alert alert-warning py-1 px-2 mt-1 mb-0"><b>${d.errors.length} سطر لم يُحمّل:</b><ul class="mb-0 ps-3">${d.errors.slice(0, 30).map(x => `<li>${esc(x)}</li>`).join('')}</ul>${d.errors.length > 30 ? '…' : ''}</div>` : '';
+        msg.innerHTML = `<div class="text-success"><i class="bi bi-check2-circle"></i> تم تحميل <b>${d.lines.length}</b> صنف من الملف${d.skipped ? ` — ${d.skipped} صنف بدون كمية فعلية لم يدخل` : ''}. راجع العجز والفائض ثم اضغط «ترحيل المستند».</div>` + rowsHtml;
     });
     wh.addEventListener('change', async () => {
         if (!rows.size) return;

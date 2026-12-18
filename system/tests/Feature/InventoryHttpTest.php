@@ -42,7 +42,7 @@ class InventoryHttpTest extends TestCase
         $this->as('admin');
         $item = Item::first();
         $doc = StockDocument::first();
-        foreach (['/items', '/items/create', "/items/{$item->id}", "/items/{$item->id}/edit", '/categories', '/warehouses', '/warehouses/create',
+        foreach (['/items', '/items/create', "/items/{$item->id}", "/items/{$item->id}/edit", '/categories', '/warehouses',
             '/stock-docs', "/stock-docs/{$doc->id}", '/stock-docs/new/transfer', '/stock-docs/new/adjustment', '/stock-docs/new/opening',
             '/reports/stock', '/reports/stock?method=fifo&filter=all', '/reports/stock?filter=low'] as $url) {
             $this->get($url)->assertOk();

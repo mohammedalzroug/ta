@@ -2,7 +2,7 @@
 @section('title', $label)
 @section('focus', '1')
 @section('content')
-<style>.quickpay-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:4px}.quickpay-grid .btn{white-space:nowrap;padding-inline:.3rem}.quickpay-grid .btn.d-none{display:none!important}</style>
+<style>.paysum{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:.35rem 0;text-align:center}.paysum>div{border:1px solid var(--bs-border-color);border-radius:.5rem;padding:.25rem}.paysum span{display:block;font-size:.75rem;color:var(--bs-secondary-color)}.paysum b{font-size:1.05rem}.paysum .ps-rest.due{border-color:var(--bs-danger);background:rgba(220,53,69,.08)}.paysum .ps-rest.due b{color:var(--bs-danger);font-size:1.25rem}.paysum .ps-rest.done{border-color:var(--bs-success);background:rgba(25,135,84,.08)}.paysum .ps-rest.done b{color:var(--bs-success)}.quickpay-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:4px}.quickpay-grid .btn{white-space:nowrap;padding-inline:.3rem}.quickpay-grid .btn.d-none{display:none!important}</style>
 @php
     $pos = $kind === 'pos';
     $canPrice = auth()->user()->can('sales.price_edit');
@@ -112,10 +112,15 @@
     @endif
     <div id="payments" class="mt-1"></div>
     <div class="d-flex justify-content-between align-items-center">
-        <button type="button" class="btn btn-sm btn-link px-0" id="addpay"><i class="bi bi-plus"></i> تقسيم الدفع</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="addpay"><i class="bi bi-plus-lg"></i> دفع متعدد</button>
         <div class="d-flex gap-1 align-items-center cash-tender" id="tender-box"><span class="small text-muted">المستلم</span><input class="form-control form-control-sm num" style="max-width:95px" id="tendered" inputmode="decimal"></div>
     </div>
     <div class="small text-end" id="change"></div>
+    <div class="paysum d-none" id="paysum">
+        <div><span>المطلوب</span><b class="num" id="ps-total"></b></div>
+        <div><span>المدفوع</span><b class="num" id="ps-paid"></b></div>
+        <div class="ps-rest"><span id="ps-rest-label">المتبقي</span><b class="num" id="ps-rest"></b></div>
+    </div>
     <div class="small" id="paystate"></div>
     <input type="hidden" name="usd_rate" id="usd-rate">
 
@@ -135,7 +140,7 @@
     <div class="d-flex align-items-center gap-3">
         <div class="small text-muted">القطع <b class="num text-body" id="cnt">0</b></div>
         <div class="fs-5 fw-bold num" id="total2">0</div>
-        <button class="btn btn-brand btn-lg ms-auto" id="submit" disabled><i class="bi bi-check2-circle"></i> ترحيل</button>
+        <button class="btn btn-brand btn-lg ms-auto" id="submit" disabled><i class="bi bi-check2-circle"></i> {{ $pos ? 'دفع' : 'حفظ الفاتورة' }}</button>
     </div>
 </div>
 </form>
@@ -362,6 +367,12 @@
             r0.querySelector('.pamount').value = t.total > 0 ? (isUsdRow(r0) && dayRate() > 0 ? Math.ceil(t.total / dayRate() * 100) / 100 : t.total) : '';
         }
         const rows = [...payBox.children];
+        // دفع متعدد: السطر الأخير المضاف يأخذ المتبقي تلقائياً حتى يعدّله الكاشير
+        const autoRow = rows.length > 1 ? rows.find(r => r.dataset.auto === '1') : null;
+        if (autoRow) {
+            const rest = round(t.total - rows.filter(r => r !== autoRow).reduce((s, r) => s + payVal(r), 0));
+            autoRow.querySelector('.pamount').value = rest > 0 ? (isUsdRow(autoRow) && dayRate() > 0 ? Math.ceil(rest / dayRate() * 100) / 100 : rest) : '';
+        }
         rows.forEach(r => { const fx = r.querySelector('.pfx'); fx.classList.toggle('d-none', !isUsdRow(r)); if (isUsdRow(r)) fx.textContent = toNum(r.querySelector('.pamount').value) + ' $ × ' + dayRate() + ' = ' + fmt(payVal(r)) + ' د.ل'; });
         const usdRate = document.getElementById('usd-rate'); if (usdRate) usdRate.value = dayRate() || '';
         const paid = round(rows.reduce((s, r) => s + payVal(r), 0));
@@ -373,7 +384,17 @@
         if (usdChange) diff = 0;
         const st = document.getElementById('paystate');
         let ok = (box.children.length > 0 || svcBox.children.length > 0) && t.total > 0 && diff === 0 && t.disc >= 0 && t.disc <= t.sub && ![...box.querySelectorAll('.qty')].some(q => !(parseInt(q.value) > 0));
-        st.innerHTML = usdChange ? `<span class="text-success">الباقي للزبون بالدينار: <b class="num">${fmt(usdChange)}</b></span>` : diff > 0 ? `<span class="text-danger">متبقٍ <b class="num">${fmt(diff)}</b> — أضفه لطريقة دفع</span>` : diff < 0 ? `<span class="text-danger">الدفعات تزيد عن الفاتورة بـ <b class="num">${fmt(-diff)}</b></span>` : '';
+        const ps = document.getElementById('paysum');
+        ps.classList.toggle('d-none', rows.length < 2);
+        if (rows.length > 1) {
+            document.getElementById('ps-total').textContent = fmt(t.total);
+            document.getElementById('ps-paid').textContent = fmt(paid);
+            const restBox = ps.querySelector('.ps-rest');
+            restBox.classList.toggle('due', diff > 0); restBox.classList.toggle('done', diff <= 0 && t.total > 0);
+            document.getElementById('ps-rest-label').textContent = usdChange ? 'الباقي للزبون' : diff < 0 ? 'زيادة' : 'المتبقي';
+            document.getElementById('ps-rest').textContent = usdChange ? fmt(usdChange) : diff === 0 ? '✓ مكتمل' : fmt(Math.abs(diff));
+        }
+        st.innerHTML = rows.length > 1 ? '' : usdChange ? `<span class="text-success">الباقي للزبون بالدينار: <b class="num">${fmt(usdChange)}</b></span>` : diff > 0 ? `<span class="text-danger">متبقٍ <b class="num">${fmt(diff)}</b> — أضفه لطريقة دفع</span>` : diff < 0 ? `<span class="text-danger">الدفعات تزيد عن الفاتورة بـ <b class="num">${fmt(-diff)}</b></span>` : '';
         const over = [...box.children].filter(el => el.dataset.stock !== '' && el.dataset.stock != null && (parseInt(el.querySelector('.qty').value) || 0) > parseFloat(el.dataset.stock));
         box.querySelectorAll('.jline').forEach(el => el.classList.toggle('over-stock', over.includes(el)));
         if (over.length) { ok = false; st.innerHTML += `<div class="text-danger"><i class="bi bi-exclamation-triangle"></i> الكمية المطلوبة أكبر من الرصيد: ${over.map(el => esc(el.querySelector('.item-name').textContent)).join('، ')}</div>`; }
@@ -421,15 +442,29 @@
         if (data.amount != null) r.querySelector('.pamount').value = data.amount;
         if (data.account_id) r.querySelector('.pacc').value = data.account_id;
         if (data.reference) r.querySelector('.pref').value = data.reference;
-        r.querySelector('.premove').onclick = () => { r.remove(); if (!payBox.children.length) addPay(); if (payBox.children.length === 1) autoPay = true; renamePays(); };
+        r.querySelector('.premove').onclick = () => {
+            const wasAuto = r.dataset.auto === '1'; r.remove();
+            if (!payBox.children.length) addPay();
+            if (payBox.children.length === 1) { autoPay = true; payBox.children[0].dataset.auto = '0'; }
+            else if (wasAuto) payBox.lastElementChild.dataset.auto = '1';
+            renamePays();
+        };
         r.querySelector('.pmethod').addEventListener('change', () => { syncPayRow(r); update(); });
-        r.querySelector('.pamount').addEventListener('input', () => { autoPay = false; update(); });
+        if (data.auto) r.dataset.auto = '1';
+        r.querySelector('.pamount').addEventListener('input', () => { autoPay = false; r.dataset.auto = '0'; update(); });
         payBox.append(r); renamePays();
     }
+    // دفع متعدد: الكاشير يكتب ما دفعه الزبون في الطريقة الأولى، والمتبقي ينتقل للطريقة الجديدة تلقائياً
     document.getElementById('addpay').onclick = () => {
         autoPay = false;
-        const t = totals(), paid = [...payBox.children].reduce((s, r) => s + payVal(r), 0);
-        addPay({method: 'card', amount: round(t.total - paid) > 0 ? round(t.total - paid) : ''});
+        [...payBox.children].forEach(r => r.dataset.auto = '0');
+        const used = [...payBox.children].map(r => r.querySelector('.pmethod').value);
+        const next = ['cash', 'card', 'transfer', 'usd'].find(m => !used.includes(m) && (cur() === 'LYD' || m === 'cash')
+            && [...document.getElementById('paytpl').content.querySelectorAll('.pmethod option')].some(o => o.value === m)) || 'cash';
+        addPay({method: next, auto: true});
+        update();
+        const first = payBox.children[0]?.querySelector('.pamount');
+        if (first) { first.focus(); first.select(); }
     };
     document.querySelectorAll('#quickpay [data-all]').forEach(b => b.onclick = () => {
         payBox.innerHTML = ''; autoPay = true; addPay({method: b.dataset.all}); update();
@@ -613,7 +648,7 @@
         const h = [...b].map(x => x.toString(16).padStart(2, '0')).join(''); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`; };
     document.getElementById('client-uuid').value = newUuid();
     document.getElementById('saleform').addEventListener('submit', async e => {
-        if (!POS && !confirm('ترحيل فاتورة الجملة؟')) { e.preventDefault(); return; }
+        if (!POS && !confirm('حفظ فاتورة الجملة؟ لا يمكن تعديلها بعد الحفظ.')) { e.preventDefault(); return; }
         document.getElementById('submit').disabled = true;
         if (!POS || !window.POS_OFFLINE) return;
         // نقطة البيع: إذا لم يتوفر اتصال بالخادم تُحفظ الفاتورة على الجهاز وتُرسل لاحقاً

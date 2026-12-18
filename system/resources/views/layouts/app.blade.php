@@ -313,6 +313,66 @@ window.stockBadge = qty => {
 })();
 </script>
 @endcan
+<script>
+// قائمة قابلة للبحث بالكتابة: <select data-searchable> — يبقى الـ select الأصلي للإرسال
+(() => {
+    const norm = t => String(t || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ًٌٍَُِّْـ·]/g, '').replace(/\s+/g, ' ').trim();
+    document.querySelectorAll('select[data-searchable]').forEach(sel => {
+        const wrap = document.createElement('div');
+        wrap.className = 'ss-wrap position-relative';
+        const inp = document.createElement('input');
+        inp.type = 'search'; inp.className = sel.className.replace('form-select', 'form-control'); inp.autocomplete = 'off';
+        inp.placeholder = sel.dataset.searchable || 'اكتب للبحث بالاسم أو الرقم...';
+        const list = document.createElement('div');
+        list.className = 'list-group position-absolute shadow d-none ss-list';
+        list.style.cssText = 'z-index:1050;left:0;right:0;top:100%;max-height:320px;overflow:auto';
+        sel.classList.add('d-none'); sel.after(wrap); wrap.append(inp, list, sel);
+        const opts = [...sel.options].filter(o => o.value !== '').map(o => ({v: o.value, t: o.textContent.replace(/^[·\s]+/, '').trim(), n: norm(o.textContent), lv: (o.textContent.match(/·/g) || []).length}));
+        const label = () => sel.value ? (opts.find(o => o.v === sel.value)?.t || '') : '';
+        inp.value = label();
+        let shown = [], active = -1;
+        const esc = s => s.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+        function render() {
+            const q = norm(inp.value), words = q.split(' ').filter(Boolean);
+            shown = (q && q !== norm(label()) ? opts.filter(o => words.every(w => o.n.includes(w))) : opts).slice(0, 200);
+            active = shown.length ? 0 : -1;
+            list.innerHTML = shown.map((o, i) => `<button type="button" class="list-group-item list-group-item-action py-1 small${i === active ? ' active' : ''}" data-i="${i}" style="padding-inline-start:${.75 + o.lv * .8}rem">${esc(o.t)}</button>`).join('')
+                || '<div class="list-group-item small text-muted">لا توجد نتائج</div>';
+            list.classList.remove('d-none');
+        }
+        function pick(o) { sel.value = o.v; inp.value = o.t; list.classList.add('d-none'); sel.dispatchEvent(new Event('change', {bubbles: true})); }
+        inp.addEventListener('focus', () => { inp.select(); render(); });
+        inp.addEventListener('input', render);
+        inp.addEventListener('keydown', e => {
+            if (list.classList.contains('d-none')) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault(); active = Math.max(0, Math.min(shown.length - 1, active + (e.key === 'ArrowDown' ? 1 : -1)));
+                list.querySelectorAll('[data-i]').forEach((b, i) => b.classList.toggle('active', i === active));
+                list.querySelector('.active')?.scrollIntoView({block: 'nearest'});
+            } else if (e.key === 'Enter') { if (shown[active]) { e.preventDefault(); pick(shown[active]); } }
+            else if (e.key === 'Escape') { list.classList.add('d-none'); inp.value = label(); }
+        });
+        list.addEventListener('mousedown', e => { const b = e.target.closest('[data-i]'); if (b) { e.preventDefault(); pick(shown[b.dataset.i]); } });
+        inp.addEventListener('blur', () => setTimeout(() => {
+            list.classList.add('d-none');
+            if (!inp.value.trim() && !req) { sel.value = ''; } else { inp.value = label(); }
+        }, 120));
+        const req = sel.required;
+        if (req) { inp.required = true; sel.required = false; } // الـ select المخفي لا يستقبل رسالة «مطلوب»
+    });
+})();
+// مستودع واحد متاح: لا داعي لقائمة اختيار — يظهر اسمه فقط
+document.querySelectorAll('select[name="warehouse_id"]').forEach(sel => {
+    const opts = [...sel.options];
+    if (opts.length !== 1 || opts[0].value === '') return;
+    sel.classList.add('d-none');
+    const t = document.createElement('div');
+    t.className = 'form-control-plaintext py-1 fw-semibold';
+    t.innerHTML = '<i class="bi bi-buildings text-muted"></i> ';
+    t.append(opts[0].textContent.trim());
+    sel.after(t);
+});
+</script>
 @stack('scripts')
 </body>
 </html>
