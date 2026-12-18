@@ -117,7 +117,8 @@ class PayrollService
         foreach ($payroll->lines()->get() as $line) {
             $commissions = (int) ShiftCommission::where('employee_id', $line->employee_id)
                 ->whereHas('shift', fn ($q) => $q->whereDate('close_date', '>=', $from)->whereDate('close_date', '<=', $to))->get()->sum(fn ($c) => Money::toMinor($c->amount));
-            $shares = (int) SalesInvoiceService::where('employee_id', $line->employee_id)
+            // نصيب الفني غير المصروف فقط — ما صُرف نقداً عند البيع لا يُعاد في المرتب
+            $shares = (int) SalesInvoiceService::where('employee_id', $line->employee_id)->where('share_paid', false)
                 ->whereHas('invoice', fn ($q) => $q->whereDate('invoice_date', '>=', $from)->whereDate('invoice_date', '<=', $to))->get()->sum(fn ($s) => Money::toMinor($s->share_amount));
             $base = Money::toMinor($line->base_salary);
             $e = $line->employee;

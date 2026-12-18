@@ -119,6 +119,10 @@ class FinanceTest extends TestCase
         app(SalesService::class)->post('pos', ['invoice_date' => now()->toDateString(), 'warehouse_id' => $this->w1->id, 'customer_id' => $tech->customer_id,
             'services' => [['type' => 'maintenance', 'amount' => '100', 'employee_id' => $tech->id]],
             'payments' => [['method' => 'cash', 'amount' => '50', 'account_id' => $this->cash()->id], ['method' => 'credit', 'amount' => '50']]], $this->admin);
+        // نصيب صُرف نقداً عند البيع: لا يدخل في المرتب
+        app(SalesService::class)->post('pos', ['invoice_date' => now()->toDateString(), 'warehouse_id' => $this->w1->id,
+            'services' => [['type' => 'installation', 'amount' => '40', 'employee_id' => $tech->id, 'pay_share' => true]],
+            'payments' => [['method' => 'cash', 'amount' => '40', 'account_id' => $this->cash()->id]]], $this->admin);
         $shift = \App\Models\Shift::openFor($this->admin);
         $box = app(ShiftService::class)->expectedCash($shift);
         app(ShiftService::class)->close($shift, ['counted_cash' => Money::fromMinor($box - 30000)], $this->admin);
