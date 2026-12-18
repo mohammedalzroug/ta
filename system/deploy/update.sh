@@ -15,6 +15,8 @@ rsync -a \
     --exclude 'storage/app/' --exclude 'storage/logs/' --exclude 'storage/framework/' \
     "$SRC/" "$APP/"
 cd "$APP"
+# إعدادات الأداء (للخوادم المثبتة قبل إضافتها)
+grep -q '^DB_JOURNAL_MODE=' .env || printf 'DB_JOURNAL_MODE=wal\nDB_SYNCHRONOUS=normal\nDB_BUSY_TIMEOUT=10000\n' >> .env
 COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --no-interaction -q
 php artisan migrate --force
 php artisan db:seed --class=Database\\Seeders\\BaseSeeder --force

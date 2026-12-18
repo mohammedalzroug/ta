@@ -52,6 +52,13 @@ if [ "$SKIP_SYSTEM" != "1" ]; then
     fi
 fi
 
+# ذاكرة احتياطية (swap) للخوادم الصغيرة حتى لا يتوقف التثبيت أو التحديث لنقص الذاكرة
+if [ "$SKIP_SYSTEM" != "1" ] && ! swapon --show | grep -q .; then
+    if fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile; then
+        grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+    fi
+fi
+
 say "2/7 Copying the system to $APP ..."
 mkdir -p "$APP"
 rsync -a --delete \
@@ -74,6 +81,10 @@ setenv APP_DEBUG false
 setenv APP_URL "http://$DOMAIN"
 setenv LOG_LEVEL warning
 setenv DB_CONNECTION sqlite
+# أداء أفضل عند عمل عدة كاشيرات في نفس اللحظة
+setenv DB_JOURNAL_MODE wal
+setenv DB_SYNCHRONOUS normal
+setenv DB_BUSY_TIMEOUT 10000
 grep -q '^APP_KEY=base64' .env || php artisan key:generate --force -q
 
 say "5/7 Database..."
