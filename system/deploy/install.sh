@@ -62,8 +62,8 @@ fi
 say "2/7 Copying the system to $APP ..."
 mkdir -p "$APP"
 rsync -a --delete \
-    --exclude '.env' --exclude 'vendor/' --exclude 'database/database.sqlite' \
-    --exclude 'storage/app/' --exclude 'storage/logs/' --exclude 'storage/framework/' \
+    --exclude '/.env' --exclude '/vendor/' --exclude '/database/database.sqlite' \
+    --exclude '/storage/app/' --exclude '/storage/logs/' --exclude '/storage/framework/' \
     "$SRC/" "$APP/"
 mkdir -p "$APP"/storage/{app/backups,logs,framework/{cache/data,sessions,views}} "$APP/bootstrap/cache"
 cd "$APP"

@@ -11,8 +11,8 @@ sqlite3 "$APP/database/database.sqlite" ".backup /root/backups/before-update-$(d
 echo "Backup saved in /root/backups"
 cd "$APP" && php artisan down || true
 rsync -a \
-    --exclude '.env' --exclude 'vendor/' --exclude 'database/database.sqlite' \
-    --exclude 'storage/app/' --exclude 'storage/logs/' --exclude 'storage/framework/' \
+    --exclude '/.env' --exclude '/vendor/' --exclude '/database/database.sqlite' \
+    --exclude '/storage/app/' --exclude '/storage/logs/' --exclude '/storage/framework/' \
     "$SRC/" "$APP/"
 cd "$APP"
 # إعدادات الأداء (للخوادم المثبتة قبل إضافتها)
