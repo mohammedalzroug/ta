@@ -59,6 +59,11 @@ class PurchaseInvoice extends Model
         return $this->belongsTo(Account::class, 'pay_account_id');
     }
 
+    public function payments(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(PurchasePayment::class);
+    }
+
     public function journalEntry(): BelongsTo
     {
         return $this->belongsTo(JournalEntry::class);

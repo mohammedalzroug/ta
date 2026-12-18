@@ -9,6 +9,7 @@ use App\Models\FiscalYear;
 use App\Models\Item;
 use App\Models\PurchaseCost;
 use App\Models\PurchaseInvoice;
+use App\Models\PurchasePayment;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -42,16 +43,17 @@ class PurchaseService
         $wh = $this->warehouse($data['warehouse_id'] ?? null, $user);
         $credit = ($data['payment_type'] ?? 'cash') === 'credit';
         $supplier = $this->supplier($data['supplier_id'] ?? null, 'LYD', $credit);
-        $payAccount = $credit ? null : $this->treasury->assertMoneyAccount($data['pay_account_id'] ?? null, $user, 'LYD');
         $due = $credit ? (($data['due_date'] ?? null) ?: Carbon::parse($date)->addDays($supplier->payment_days)->toDateString()) : null;
         if ($due && $due < $date) {
             throw new AccountingException('تاريخ الاستحقاق قبل تاريخ الفاتورة.');
         }
         $lines = $this->lines($data['lines'] ?? [], 'LYD', '1');
         $costs = array_map(fn ($c) => $this->costLine($c + ['currency_code' => 'LYD'], $date, $user), $this->filledCosts($data['costs'] ?? []));
+        $subtotal = array_sum(array_column($lines, 'base'));
+        $payments = $credit ? [] : $this->payments($data, $subtotal, $user);
+        $payAccount = $payments[0]['account'] ?? null;
 
-        return DB::transaction(function () use ($data, $date, $year, $wh, $credit, $supplier, $payAccount, $due, $lines, $costs, $user) {
-            $subtotal = array_sum(array_column($lines, 'base'));
+        return DB::transaction(function () use ($data, $date, $year, $wh, $credit, $supplier, $payAccount, $payments, $due, $lines, $costs, $subtotal, $user) {
             $costsBase = array_sum(array_column($costs, 'base'));
             $inv = PurchaseInvoice::create([
                 'number' => $this->number('local', $year),
@@ -66,9 +68,15 @@ class PurchaseService
             $this->stockIn($inv, $lines, $costsBase, $wh, $date, 'purchase');
 
             $journal = [['account' => "inventory.branch.{$wh->branch_id}", 'debit' => Money::fromMinor($subtotal + $costsBase)]];
-            $journal[] = $credit
-                ? ['account' => $supplier->account, 'credit' => Money::fromMinor($subtotal)]
-                : ['account' => $payAccount, 'credit' => Money::fromMinor($subtotal)];
+            if ($credit) {
+                $journal[] = ['account' => $supplier->account, 'credit' => Money::fromMinor($subtotal)];
+            }
+            foreach ($payments as $p) {
+                $journal[] = ['account' => $p['account'], 'credit' => Money::fromMinor($p['amount']),
+                    'memo' => PurchasePayment::METHODS[$p['method']].($p['reference'] ? " — {$p['reference']}" : '')];
+                $inv->payments()->create(['method' => $p['method'], 'account_id' => $p['account']->id,
+                    'amount' => Money::fromMinor($p['amount']), 'reference' => $p['reference']]);
+            }
             foreach ($costs as $c) {
                 $journal[] = $c['journal'] + ['memo' => $c['description']];
             }
@@ -86,6 +94,43 @@ class PurchaseService
 
             return $inv->load('lines.item', 'costs');
         });
+    }
+
+    /**
+     * دفعات الفاتورة النقدية: صف واحد أو أكثر (نقداً من صندوق / بطاقة / تحويل مصرفي من مصرف)،
+     * ومجموعها يساوي قيمة البضاعة. الصف الوحيد بلا مبلغ يأخذ القيمة كاملة.
+     * للتوافق: pay_account_id وحده = دفعة نقدية واحدة بالقيمة كاملة.
+     *
+     * @return list<array{method:string, account:\App\Models\Account, amount:int, reference:?string}>
+     */
+    private function payments(array $data, int $subtotal, User $user): array
+    {
+        $rows = array_values(array_filter($data['payments'] ?? [], fn ($r) => filled($r['account_id'] ?? null) || filled($r['amount'] ?? null)));
+        if (! $rows) {
+            $rows = [['method' => null, 'account_id' => $data['pay_account_id'] ?? null, 'amount' => null]];
+        }
+        $banks = $this->treasury->bankAccountIds();
+        $out = [];
+        foreach ($rows as $r) {
+            $account = $this->treasury->assertMoneyAccount($r['account_id'] ?? null, $user, 'LYD');
+            $method = ($r['method'] ?? null) ?: (in_array($account->id, $banks, true) ? 'transfer' : 'cash');
+            if (! isset(PurchasePayment::METHODS[$method])) {
+                throw new AccountingException('طريقة دفع غير معروفة.');
+            }
+            $this->treasury->assertPayMethod($method, $account);
+            $amount = count($rows) === 1 && blank($r['amount'] ?? null) ? $subtotal : Money::toMinor($r['amount'] ?? 0);
+            if ($amount <= 0) {
+                throw new AccountingException('أدخل مبلغ كل دفعة، أو احذف الصف الفارغ.');
+            }
+            $out[] = ['method' => $method, 'account' => $account, 'amount' => $amount, 'reference' => trim((string) ($r['reference'] ?? '')) ?: null];
+        }
+        $paid = array_sum(array_column($out, 'amount'));
+        if ($paid !== $subtotal) {
+            throw new AccountingException(sprintf('مجموع الدفعات %s لا يساوي قيمة الفاتورة %s (الفرق %s).',
+                Money::format(Money::fromMinor($paid)), Money::format(Money::fromMinor($subtotal)), Money::format(Money::fromMinor($subtotal - $paid))));
+        }
+
+        return $out;
     }
 
     /** فاتورة استيراد بالدولار: مدين بضاعة في الطريق / دائن المورد الخارجي بسعر اليوم */

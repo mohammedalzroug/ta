@@ -8,6 +8,7 @@ use App\Services\Purchasing\SupplierPaymentService;
 use App\Services\Purchasing\SupplierService;
 use App\Services\Purchasing\TreasuryService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SupplierPaymentController extends Controller
 {
@@ -32,6 +33,7 @@ class SupplierPaymentController extends Controller
             'selected' => $selected,
             'balance' => $selected ? $suppliers->balance($selected) : null,
             'lydAccounts' => $treasury->moneyAccounts($user, 'LYD'),
+            'bankIds' => $treasury->bankAccountIds(),
             'usdAccounts' => $treasury->moneyAccounts($user, 'USD')->map(fn ($a) => $a->setAttribute('usd_balance', $treasury->balance($a)['fx'] / 1000)->setAttribute('avg_rate', $treasury->averageRate($a))),
         ]);
     }
@@ -39,16 +41,32 @@ class SupplierPaymentController extends Controller
     public function store(Request $request, SupplierPaymentService $service)
     {
         $data = $request->validate([
-            'payment_date' => 'required|date', 'supplier_id' => 'required|integer', 'pay_account_id' => 'required|integer',
-            'amount' => 'required|string|max:30', 'notes' => 'nullable|string|max:500',
+            'payment_date' => 'required|date', 'supplier_id' => 'required|integer', 'pay_account_id' => 'nullable|integer',
+            'amount' => 'nullable|string|max:30', 'notes' => 'nullable|string|max:500',
+            'method' => 'nullable|in:cash,card,transfer', 'reference' => 'nullable|string|max:100',
+            'payments' => 'nullable|array|max:6',
+            'payments.*.method' => 'nullable|in:cash,card,transfer', 'payments.*.account_id' => 'nullable|integer',
+            'payments.*.amount' => 'nullable|string|max:30', 'payments.*.reference' => 'nullable|string|max:100',
         ]);
         $supplier = Supplier::findOrFail($data['supplier_id']);
         if ($supplier->isForeign()) {
             abort_unless($request->user()->can('currency.exchange'), 403, 'السداد من خزنة الدولار يحتاج صلاحية خزنة الدولار.');
         }
-        $payment = $service->pay($data, $request->user());
+        // دفع متعدد (مورد بالدينار): كل صف سند سداد مستقل — نقداً من صندوق، أو بطاقة/تحويل من مصرف
+        $rows = $supplier->isForeign() ? [] : array_values(array_filter($data['payments'] ?? [], fn ($r) => filled($r['account_id'] ?? null) && filled($r['amount'] ?? null)));
+        if (! $rows) {
+            $rows = [['method' => $data['method'] ?? null, 'account_id' => $data['pay_account_id'] ?? null, 'amount' => $data['amount'] ?? null, 'reference' => $data['reference'] ?? null]];
+        }
+        $payments = DB::transaction(fn () => array_map(fn ($r) => $service->pay([
+            'payment_date' => $data['payment_date'], 'supplier_id' => $supplier->id, 'notes' => $data['notes'] ?? null,
+            'method' => $r['method'] ?? null, 'pay_account_id' => $r['account_id'] ?? null, 'amount' => $r['amount'] ?? null, 'reference' => $r['reference'] ?? null,
+        ], $request->user()), $rows));
 
-        return redirect()->route('supplier-payments.show', $payment)->with('success', "تم تسجيل السداد {$payment->number}.");
+        if (count($payments) > 1) {
+            return redirect()->route('suppliers.show', $supplier)->with('success', 'تم تسجيل السداد: '.collect($payments)->map(fn ($p) => "{$p->number} ({$p->methodLabel()} ".money($p->amount).')')->join('، ').'.');
+        }
+
+        return redirect()->route('supplier-payments.show', $payments[0])->with('success', "تم تسجيل السداد {$payments[0]->number}.");
     }
 
     public function show(SupplierPayment $payment)

@@ -46,6 +46,7 @@ class PurchaseController extends Controller
             'warehouses' => Warehouse::active()->allowedFor($user)->with('branch')->orderBy('branch_id')->get(),
             'suppliers' => Supplier::active()->where('currency_code', $kind === 'import' ? 'USD' : 'LYD')->orderBy('name')->get(),
             'moneyAccounts' => $treasury->moneyAccounts($user, 'LYD'),
+            'bankIds' => $treasury->bankAccountIds(),
             'rate' => ExchangeRate::rateFor('USD', now()->toDateString()),
             'copy' => $copy,
             'categories' => $user->can('items.manage') ? \App\Models\ItemCategory::where('is_active', true)->orderBy('sort')->get() : collect(),
@@ -62,6 +63,11 @@ class PurchaseController extends Controller
             'payment_type' => 'nullable|in:cash,credit',
             'supplier_id' => 'nullable|integer',
             'pay_account_id' => 'nullable|integer',
+            'payments' => 'nullable|array|max:6',
+            'payments.*.method' => 'nullable|in:cash,card,transfer',
+            'payments.*.account_id' => 'nullable|integer',
+            'payments.*.amount' => 'nullable|string|max:30',
+            'payments.*.reference' => 'nullable|string|max:100',
             'due_date' => 'nullable|date',
             'fx_rate' => 'nullable|numeric|min:0',
             'supplier_ref' => 'nullable|string|max:50',
@@ -81,7 +87,7 @@ class PurchaseController extends Controller
 
         return redirect()->route('purchases.show', $inv)->with('success', $kind === 'import'
             ? "تم تسجيل فاتورة الاستيراد {$inv->number} — البضاعة في الطريق حتى الاستلام."
-            : "تم ترحيل فاتورة المشتريات {$inv->number}.");
+            : "تم ترحيل فاتورة المشتريات {$inv->number}.")->with('labels_hint', true);
     }
 
     public function show(Request $request, PurchaseInvoice $purchase, TreasuryService $treasury)
@@ -90,7 +96,7 @@ class PurchaseController extends Controller
         $user = $request->user();
 
         return view('purchasing.purchases.show', [
-            'inv' => $purchase->load(['lines.item', 'costs.payAccount', 'costs.supplier', 'costs.journalEntry', 'supplier', 'warehouse.branch', 'payAccount', 'journalEntry', 'receiveEntry', 'creator', 'returns.lines']),
+            'inv' => $purchase->load(['lines.item', 'costs.payAccount', 'costs.supplier', 'costs.journalEntry', 'supplier', 'warehouse.branch', 'payAccount', 'payments.account', 'journalEntry', 'receiveEntry', 'creator', 'returns.lines']),
             'lydAccounts' => $treasury->moneyAccounts($user, 'LYD'),
             'usdAccounts' => $user->can('currency.exchange') ? $treasury->moneyAccounts($user, 'USD') : collect(),
             'costSuppliers' => Supplier::active()->orderBy('name')->get(),

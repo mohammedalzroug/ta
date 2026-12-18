@@ -40,8 +40,15 @@
                 @if ($suppliers->isEmpty())<div class="form-text text-danger">لا يوجد موردون {{ $import ? 'بالدولار' : 'بالدينار' }}. @can('suppliers.manage')<a href="{{ route('suppliers.create') }}">أضف مورداً</a>@endcan</div>@endif
             </div>
             @unless ($import)
-                <div class="col-12 col-md-6 cash-only"><label class="form-label">يُدفع من</label>
-                    <select class="form-select" name="pay_account_id">@foreach ($moneyAccounts as $a)<option value="{{ $a->id }}" @selected(old('pay_account_id') == $a->id)>{{ $a->name }}</option>@endforeach</select></div>
+                <div class="col-12 cash-only">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <label class="form-label mb-0">السداد</label>
+                        <span class="small text-muted">نقداً من الصندوق، أو بطاقة / تحويل مصرفي من حساب المصرف — ويمكن الجمع بينها</span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="addpay"><i class="bi bi-plus-lg"></i> دفع متعدد</button>
+                    </div>
+                    <div id="pays"></div>
+                    <div class="small mt-1" id="paystate"></div>
+                </div>
             @endunless
             <div class="col-6 col-md-3 credit-only"><label class="form-label">تاريخ الاستحقاق</label><input type="date" class="form-control" name="due_date" id="due" value="{{ old('due_date') }}"></div>
             @if ($import)
@@ -143,12 +150,77 @@
     const fmt = (n, d = IMPORT ? 2 : 3) => n.toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
     const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 
+    // دفعات الفاتورة النقدية
+    const ACCS = @json($moneyAccounts->map(fn ($a) => ['id' => $a->id, 'name' => $a->name])->values());
+    const BANKS = new Set(@json($bankIds));
+    const OLDPAYS = @json(array_values(old('payments', [])));
+    const METHODS = {cash: 'نقداً', card: 'بطاقة', transfer: 'تحويل مصرفي'};
+    const pays = document.getElementById('pays');
+    let invTotal = 0;
+    function accOptions(method, sel) {
+        const list = ACCS.filter(a => (method === 'cash') !== BANKS.has(a.id));
+        return list.map(a => `<option value="${a.id}" ${a.id == sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('')
+            || '<option value="">— لا يوجد ' + (method === 'cash' ? 'صندوق' : 'حساب مصرفي') + ' —</option>';
+    }
+    function addPay(p = {}) {
+        if (!pays) return;
+        const used = [...pays.querySelectorAll('.pm')].map(s => s.value);
+        const method = p.method || ['cash', 'card', 'transfer'].find(m => !used.includes(m)) || 'cash';
+        const el = document.createElement('div');
+        el.className = 'row g-2 mb-1 ppay-row';
+        el.innerHTML = `<div class="col-6 col-md-2"><select class="form-select form-select-sm pm" data-name="method">${Object.entries(METHODS).map(([k, v]) => `<option value="${k}" ${k === method ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+            <div class="col-6 col-md-4"><select class="form-select form-select-sm pa" data-name="account_id">${accOptions(method, p.account_id)}</select></div>
+            <div class="col-5 col-md-2"><input class="form-control form-control-sm num pamt" data-name="amount" inputmode="decimal" placeholder="المبلغ" value="${esc(p.amount || '')}"></div>
+            <div class="col-5 col-md-3"><input class="form-control form-control-sm pref" data-name="reference" maxlength="100" placeholder="رقم العملية / الحوالة" value="${esc(p.reference || '')}"></div>
+            <div class="col-2 col-md-1"><button type="button" class="btn btn-sm btn-outline-danger w-100 pdel" title="حذف"><i class="bi bi-x-lg"></i></button></div>`;
+        pays.appendChild(el);
+        const pm = el.querySelector('.pm');
+        const syncRef = () => el.querySelector('.pref').classList.toggle('invisible', pm.value === 'cash');
+        pm.addEventListener('change', () => { el.querySelector('.pa').innerHTML = accOptions(pm.value); syncRef(); });
+        el.querySelector('.pamt').addEventListener('input', () => { el.querySelector('.pamt').dataset.auto = ''; update(); });
+        el.querySelector('.pdel').addEventListener('click', () => { el.remove(); payRenumber(); update(); });
+        syncRef(); payRenumber();
+        return el;
+    }
+    function payRenumber() {
+        if (!pays) return;
+        [...pays.children].forEach((el, i) => el.querySelectorAll('[data-name]').forEach(inp => inp.name = `payments[${i}][${inp.dataset.name}]`));
+        pays.querySelectorAll('.pdel').forEach(b => b.classList.toggle('invisible', pays.children.length < 2));
+        payUpdate();
+    }
+    function payUpdate() {
+        if (!pays) return true;
+        const rowsEl = [...pays.children], st = document.getElementById('paystate');
+        if (rowsEl.length === 1) {
+            const a = rowsEl[0].querySelector('.pamt');
+            a.placeholder = fmt(invTotal);
+            if (a.dataset.auto !== '' || !a.value) { a.value = ''; a.dataset.auto = '1'; }
+            st.innerHTML = ''; return true;
+        }
+        // الصف الأخير الآلي يأخذ المتبقي
+        const auto = rowsEl.find(r => r.querySelector('.pamt').dataset.auto === '1');
+        const others = rowsEl.filter(r => r !== auto).reduce((s, r) => s + toNum(r.querySelector('.pamt').value), 0);
+        if (auto) auto.querySelector('.pamt').value = Math.max(0, invTotal - others) ? fmt(Math.max(0, invTotal - others)).replace(/,/g, '') : '';
+        const paid = rowsEl.reduce((s, r) => s + toNum(r.querySelector('.pamt').value), 0), rest = Math.round((invTotal - paid) * 1000) / 1000;
+        st.innerHTML = rest === 0 ? '<span class="text-success"><i class="bi bi-check-circle"></i> مجموع الدفعات يساوي الإجمالي</span>'
+            : `<span class="text-danger">${rest > 0 ? 'المتبقي' : 'زيادة'}: <b class="num">${fmt(Math.abs(rest))}</b></span>`;
+        return rest === 0;
+    }
+    document.getElementById('addpay')?.addEventListener('click', () => {
+        if (pays.children.length === 1) { const a = pays.children[0].querySelector('.pamt'); if (!a.value) { a.value = fmt(invTotal).replace(/,/g, ''); } a.dataset.auto = ''; }
+        const el = addPay(); el.querySelector('.pamt').dataset.auto = '1'; payUpdate(); update();
+        pays.children[0].querySelector('.pamt').focus();
+    });
+    if (pays) { (OLDPAYS.length ? OLDPAYS : [{account_id: @json(old('pay_account_id'))}]).forEach(p => { const el = addPay(p); if (p.amount) el.querySelector('.pamt').dataset.auto = ''; }); }
+
     // نقداً / آجل
     const sup = document.getElementById('supplier'), due = document.getElementById('due'), date = document.getElementById('inv-date');
     const days = JSON.parse(sup.dataset.days || '{}');
     function mode() {
         const credit = IMPORT || document.getElementById('pt-credit')?.checked;
         document.querySelectorAll('.cash-only').forEach(e => e.classList.toggle('d-none', credit));
+        pays?.querySelectorAll('select,input').forEach(i => i.disabled = credit);
+        if (typeof update === 'function' && box) update();
         document.querySelectorAll('.credit-only').forEach(e => e.classList.toggle('d-none', !credit));
         document.querySelector('.req-sup').textContent = credit ? '*' : '';
         sup.required = credit;
@@ -210,6 +282,8 @@
             const c = [...document.querySelectorAll('.camount')].reduce((s, i) => s + toNum(i.value), 0);
             document.getElementById('costbox').innerHTML = c > 0 && qty > 0 ? `+ شحن <span class="num">${fmt(c)}</span> (<span class="num">${fmt(c / qty)}</span> للقطعة)` : '';
         }
+        invTotal = total;
+        if (!IMPORT && !document.getElementById('pt-credit')?.checked && !payUpdate()) bad = true;
         document.getElementById('submit').disabled = bad;
     }
     document.getElementById('rate')?.addEventListener('input', update);

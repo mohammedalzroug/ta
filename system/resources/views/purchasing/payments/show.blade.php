@@ -9,6 +9,8 @@
         <div class="col-6"><span class="text-muted small">المورد</span><div><a href="{{ route('suppliers.show', $payment->supplier) }}">{{ $payment->supplier->name }}</a></div></div>
         <div class="col-6"><span class="text-muted small">المبلغ</span><div class="fs-4 fw-bold num">{{ money($payment->amount, $payment->currency_code) }}</div></div>
         <div class="col-6"><span class="text-muted small">من</span><div>{{ $payment->payAccount->name }}</div></div>
+        <div class="col-6"><span class="text-muted small">طريقة الدفع</span><div>{{ $payment->methodLabel() }}</div></div>
+        @if ($payment->reference)<div class="col-6"><span class="text-muted small">رقم العملية / الحوالة</span><div class="num">{{ $payment->reference }}</div></div>@endif
         @if ($usd)
             <div class="col-12"><table class="table table-sm mb-0">
                 <tr><td>خُصم من حساب المورد (بسعر فواتيره)</td><td class="num">{{ money($payment->supplier_base) }}</td></tr>

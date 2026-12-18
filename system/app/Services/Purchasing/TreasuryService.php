@@ -31,6 +31,26 @@ class TreasuryService
             ->orderBy('code')->get();
     }
 
+    /** معرّفات الحسابات المصرفية (البطاقة والتحويل يكونان منها فقط) */
+    public function bankAccountIds(): array
+    {
+        return Account::bySystemKey('banks')->descendantIds(Account::query()->get(['id', 'parent_id']));
+    }
+
+    /**
+     * يتحقق من طريقة الدفع وحسابها: النقد من صندوق، والبطاقة والتحويل من حساب مصرفي.
+     */
+    public function assertPayMethod(string $method, Account $account): void
+    {
+        $bank = in_array($account->id, $this->bankAccountIds(), true);
+        if ($method === 'cash' && $bank) {
+            throw new AccountingException("الدفع النقدي يكون من صندوق، وليس من المصرف «{$account->name}».");
+        }
+        if (in_array($method, ['card', 'transfer'], true) && ! $bank) {
+            throw new AccountingException('الدفع بالبطاقة أو التحويل المصرفي يكون من حساب مصرفي — اختر المصرف.');
+        }
+    }
+
     public function assertMoneyAccount(int|string|null $id, User $user, string $currency): Account
     {
         $account = $this->moneyAccounts($user, $currency)->firstWhere('id', (int) $id);

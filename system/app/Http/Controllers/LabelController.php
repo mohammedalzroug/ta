@@ -17,7 +17,7 @@ class LabelController extends Controller
             $inv = PurchaseInvoice::with('lines.item')->findOrFail($pid);
             $rows = $inv->lines->groupBy('item_id')->map(fn ($ls) => ['item' => $ls->first()->item, 'qty' => (int) $ls->sum('qty')])->values();
         } elseif ($iid = $request->query('item')) {
-            $rows = collect([['item' => Item::findOrFail($iid), 'qty' => 1]]);
+            $rows = collect([['item' => Item::findOrFail($iid), 'qty' => max(1, min(500, (int) $request->query('qty', 1)))]]);
         }
 
         return view('inventory.labels.create', [

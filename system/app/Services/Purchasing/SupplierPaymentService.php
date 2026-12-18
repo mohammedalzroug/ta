@@ -30,6 +30,13 @@ class SupplierPaymentService
         $supplier = Supplier::with('account')->find($data['supplier_id'] ?? 0) ?? throw new AccountingException('اختر المورد.');
         $usd = $supplier->isForeign();
         $account = $this->treasury->assertMoneyAccount($data['pay_account_id'] ?? null, $user, $usd ? 'USD' : 'LYD');
+        $method = $usd ? 'cash' : (($data['method'] ?? null) ?: (in_array($account->id, $this->treasury->bankAccountIds(), true) ? 'transfer' : 'cash'));
+        if (! isset(\App\Models\PurchasePayment::METHODS[$method])) {
+            throw new AccountingException('طريقة دفع غير معروفة.');
+        }
+        $this->treasury->assertPayMethod($method, $account);
+        $data['method'] = $method;
+        $data['reference'] = trim((string) ($data['reference'] ?? '')) ?: null;
         $amount = Money::toMinor($data['amount'] ?? 0);
         if ($amount <= 0) {
             throw new AccountingException('أدخل مبلغ السداد.');
@@ -47,6 +54,7 @@ class SupplierPaymentService
             $payment = SupplierPayment::create([
                 'number' => sprintf('SP-%s-%05d', $year->start_date->format('Y'), NumberSequence::next("supplier_payment.{$year->id}")),
                 'payment_date' => $date, 'supplier_id' => $supplier->id, 'pay_account_id' => $account->id,
+                'method' => $data['method'], 'reference' => $data['reference'],
                 'currency_code' => $supplier->currency_code, 'amount' => Money::fromMinor($amount),
                 'paid_base' => Money::fromMinor($paidBase), 'supplier_base' => Money::fromMinor($supplierBase), 'fx_diff' => Money::fromMinor($diff),
                 'branch_id' => $account->branch_id ?? $user->branch_id, 'notes' => $data['notes'] ?? null, 'created_by' => $user->id,
@@ -63,7 +71,7 @@ class SupplierPaymentService
             }
             $entry = $this->journal->post([
                 'entry_date' => $date,
-                'description' => "سداد للمورد {$supplier->name} — {$payment->number}".($payment->notes ? " — {$payment->notes}" : ''),
+                'description' => "سداد للمورد {$supplier->name} — {$payment->number} ({$payment->methodLabel()}".($payment->reference ? " {$payment->reference}" : '').')'.($payment->notes ? " — {$payment->notes}" : ''),
                 'reference' => $payment->number, 'branch_id' => $payment->branch_id,
                 'source_type' => 'supplier_payment', 'source_id' => $payment->id, 'lines' => $lines,
             ], ['exact' => true]);

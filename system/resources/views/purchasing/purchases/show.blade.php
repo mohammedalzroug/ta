@@ -13,8 +13,12 @@
         ['stock-docs.create', ['type' => 'adjustment'], 'stock.adjust', 'تسوية جرد'],
     ])->filter(fn ($t) => auth()->user()->can($t[2]));
 @endphp
+@if (session('labels_hint') && $inv->lines->isNotEmpty())
+    <div class="alert alert-info py-2 d-flex align-items-center gap-2"><i class="bi bi-upc-scan"></i> هل تريد طباعة ملصقات الباركود لأصناف هذه الفاتورة؟
+        <a href="{{ route('labels.create', ['purchase' => $inv->id]) }}" class="btn btn-sm btn-brand ms-auto">طباعة الملصقات</a></div>
+@endif
 <x-page-header :title="$inv->kindLabel().' — '.$inv->number">
-    <a href="{{ route('labels.create', ['purchase' => $inv->id]) }}" class="btn btn-outline-secondary"><i class="bi bi-upc-scan"></i> ملصقات</a>
+    <a href="{{ route('labels.create', ['purchase' => $inv->id]) }}" class="btn btn-outline-secondary"><i class="bi bi-upc-scan"></i> ملصقات كل الأصناف</a>
     @if ($inv->inTransit())
         @can('purchases.import')<a href="{{ route('purchases.receive', $inv) }}" class="btn btn-brand"><i class="bi bi-box-arrow-in-down"></i> استلام البضاعة</a>@endcan
         @can('purchases.cancel')<button class="btn btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#cancelbox"><i class="bi bi-x-circle"></i> إلغاء الفاتورة</button>@endcan
@@ -60,7 +64,13 @@
         <div class="col-6 col-md-3"><span class="text-muted">المورد:</span> @if ($inv->supplier)<a href="{{ route('suppliers.show', $inv->supplier) }}"><b>{{ $inv->supplier->name }}</b></a>@else<b>{{ $inv->partyName() }}</b>@endif</div>
         <div class="col-6 col-md-3"><span class="text-muted">المستودع:</span> <b>{{ $inv->warehouse->name }}</b></div>
         @if ($inv->due_date)<div class="col-6 col-md-3"><span class="text-muted">الاستحقاق:</span> <b class="num">{{ $inv->due_date->format('Y-m-d') }}</b></div>@endif
-        @if ($inv->payAccount)<div class="col-6 col-md-3"><span class="text-muted">دُفعت من:</span> {{ $inv->payAccount->name }}</div>@endif
+        @if ($inv->payments->isNotEmpty())
+            <div class="col-12"><span class="text-muted">السداد:</span>
+                @foreach ($inv->payments as $p)
+                    <span class="badge text-bg-light border fw-normal me-1">{{ $p->methodLabel() }} — {{ $p->account?->name }}: <b class="num">{{ \App\Support\Money::format($p->amount) }}</b>@if ($p->reference) · <span class="num">{{ $p->reference }}</span>@endif</span>
+                @endforeach
+            </div>
+        @elseif ($inv->payAccount)<div class="col-6 col-md-3"><span class="text-muted">دُفعت من:</span> {{ $inv->payAccount->name }}</div>@endif
         @if ($inv->supplier_ref)<div class="col-6 col-md-3"><span class="text-muted">رقم فاتورة المورد:</span> <span class="num">{{ $inv->supplier_ref }}</span></div>@endif
         @if ($inv->received_date && $inv->isImport())<div class="col-6 col-md-3"><span class="text-muted">تاريخ الاستلام:</span> <b class="num">{{ $inv->received_date->format('Y-m-d') }}</b></div>@endif
         <div class="col-6 col-md-3"><span class="text-muted">بواسطة:</span> {{ $inv->creator?->name }}</div>
@@ -86,6 +96,7 @@
     @foreach ($inv->lines as $l)
         <tr>
             <td><a href="{{ route('items.show', $l->item) }}" data-item-quick="{{ $l->item_id }}">{{ $l->item->name }}</a> <span class="small text-muted">{{ $l->item->code }}</span>
+                @can('inventory.view')<a href="{{ route('labels.create', ['item' => $l->item_id, 'qty' => $l->qty]) }}" class="btn btn-sm btn-link p-0 ms-1 no-print" title="ملصقات هذا الصنف ({{ $l->qty }})"><i class="bi bi-upc-scan"></i></a>@endcan
                 @if ($l->imei)<div class="small text-muted num">IMEI: {{ $l->imei }}</div>@endif</td>
             <td class="num">{{ $l->qty }}</td>
             <td class="num">{{ amount($l->unit_price, $d) }}</td>
