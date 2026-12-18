@@ -167,7 +167,7 @@
 </template>
 <template id="svctpl">
     <div class="jline cart-line svc-line">
-        <input type="hidden" data-sname="type"><input type="hidden" data-sname="description"><input type="hidden" data-sname="amount"><input type="hidden" data-sname="employee_id">
+        <input type="hidden" data-sname="type"><input type="hidden" data-sname="description"><input type="hidden" data-sname="amount"><input type="hidden" data-sname="employee_id"><input type="hidden" data-sname="pay_share">
         <div class="d-flex justify-content-between align-items-start gap-2">
             <div class="flex-grow-1 lh-sm"><div class="fw-semibold"><i class="bi bi-tools text-brand"></i> <span class="svc-desc"></span></div><div class="small text-muted svc-meta"></div></div>
             <div class="fw-bold num svc-amount"></div>
@@ -236,12 +236,22 @@
             @endforeach
         </div>
         <div class="mb-2"><label class="form-label">الوصف</label><input class="form-control" id="svc-desc" maxlength="200" placeholder="مثال: تركيب شاشة — تفليش — تبديل سوكت شحن"></div>
-        <div class="mb-2"><label class="form-label">القيمة (د.ل)</label><input class="form-control num" id="svc-amount" inputmode="decimal"></div>
+        <div class="mb-2 position-relative" id="svc-part-box"><label class="form-label">قطعة الغيار المركّبة <span class="text-muted small">(اختياري — من المخزون، مثل الشاشة)</span></label>
+            <input class="form-control" id="svc-part-q" placeholder="ابحث باسم القطعة أو امسح الباركود" autocomplete="off">
+            <div class="list-group position-absolute shadow d-none" id="svc-part-results" style="z-index:30;left:0;right:0;max-height:220px;overflow:auto"></div>
+            <div class="d-none align-items-center gap-2 mt-1 p-2 border rounded" id="svc-part-picked">
+                <div class="flex-grow-1 small"><b id="svc-part-name"></b><div class="text-muted" id="svc-part-stock"></div></div>
+                <input class="form-control form-control-sm num" id="svc-part-price" style="max-width:110px" inputmode="decimal" @unless($canPrice) readonly @endunless>
+                <button type="button" class="btn btn-sm btn-outline-danger" id="svc-part-clear"><i class="bi bi-x"></i></button>
+            </div></div>
+        <div class="mb-2"><label class="form-label" id="svc-amount-label">أجرة التركيب / الخدمة (د.ل)</label><input class="form-control num" id="svc-amount" inputmode="decimal"></div>
+        <div class="small mb-2 fw-semibold" id="svc-total"></div>
         <div class="mb-2" id="svc-tech-box"><label class="form-label">الفني</label>
             <select class="form-select" id="svc-tech"><option value="">— اختر الفني —</option>
                 @foreach ($technicians as $t)<option value="{{ $t->id }}" data-rate="{{ (float) $t->technician_rate }}">{{ $t->name }} ({{ (float) $t->technician_rate }}%)</option>@endforeach
             </select>
-            <div class="form-text" id="svc-share"></div></div>
+            <div class="form-text" id="svc-share"></div>
+            <div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="svc-pay" checked><label class="form-check-label small" for="svc-pay">صرف نصيب الفني <b>نقداً الآن</b> من خزينتي (حتى لو دفع الزبون بالبطاقة)</label></div></div>
         <div class="small text-danger" id="svc-err"></div>
     </div>
     <div class="modal-footer"><button type="button" class="btn btn-brand" id="svc-add"><i class="bi bi-plus-lg"></i> إضافة للفاتورة</button></div>
@@ -291,10 +301,10 @@
     }
     function addService(d) {
         const el = document.getElementById('svctpl').content.firstElementChild.cloneNode(true);
-        for (const k of ['type', 'description', 'amount', 'employee_id']) el.querySelector(`[data-sname=${k}]`).value = d[k] ?? '';
+        for (const k of ['type', 'description', 'amount', 'employee_id', 'pay_share']) el.querySelector(`[data-sname=${k}]`).value = d[k] ?? '';
         el.dataset.svc = JSON.stringify(d);
         el.querySelector('.svc-desc').textContent = d.description || SVC_TYPES[d.type];
-        el.querySelector('.svc-meta').textContent = SVC_TYPES[d.type] + (d.employee_id ? ' · الفني: ' + (TECHS[d.employee_id] || '') : '');
+        el.querySelector('.svc-meta').textContent = SVC_TYPES[d.type] + (d.employee_id ? ' · الفني: ' + (TECHS[d.employee_id] || '') + (d.pay_share == 1 ? ' · نصيبه يُصرف نقداً' : ' · نصيبه مع المرتب') : '');
         el.querySelector('.svc-amount').textContent = fmt(toNum(d.amount));
         el.querySelector('.svc-remove').onclick = () => { el.remove(); renumber(); };
         svcBox.append(el); renumber(); flash(el);
@@ -302,12 +312,43 @@
     const svcData = () => [...svcBox.children].map(el => JSON.parse(el.dataset.svc));
     if (document.getElementById('svcModal')) {
         const typeOf = () => document.querySelector('[name=svc_type_pick]:checked');
+        let part = null; // قطعة الغيار المختارة من المخزون
+        const partPrice = () => part ? toNum(document.getElementById('svc-part-price').value) : 0;
         const syncSvc = () => {
-            const t = typeOf(), tech = document.getElementById('svc-tech');
-            document.getElementById('svc-tech-box').classList.toggle('d-none', t.dataset.tech !== '1');
+            const t = typeOf(), tech = document.getElementById('svc-tech'), hasTech = t.dataset.tech === '1';
+            document.getElementById('svc-tech-box').classList.toggle('d-none', !hasTech);
+            document.getElementById('svc-part-box').classList.toggle('d-none', t.value === 'software');
+            document.getElementById('svc-amount-label').textContent = t.value === 'installation' ? 'أجرة التركيب (د.ل)' : t.value === 'maintenance' ? 'أجرة الصيانة (د.ل)' : 'قيمة الخدمة (د.ل)';
             const rate = parseFloat(tech.selectedOptions[0]?.dataset.rate || 0), amt = toNum(document.getElementById('svc-amount').value);
-            document.getElementById('svc-share').textContent = t.dataset.tech === '1' && tech.value && amt ? `نصيب الفني ${rate}% ≈ ${fmt(amt * rate / 100)} د.ل (يُضاف لمستحقاته ويُصرف مع المرتب)` : '';
+            const pay = document.getElementById('svc-pay').checked;
+            document.getElementById('svc-share').innerHTML = hasTech && tech.value && amt
+                ? `نصيب الفني <b>${rate}%</b> من الأجرة فقط = <b class="num">${fmt(Math.round(amt * rate * 10) / 1000)}</b> د.ل` + (part ? ' <span class="text-muted">(قطعة الغيار لا تدخل في النسبة)</span>' : '') + (pay ? '' : ' — يُضاف لمستحقاته ويُصرف مع المرتب') : '';
+            document.getElementById('svc-total').innerHTML = part && amt ? `الزبون يدفع: القطعة <span class="num">${fmt(partPrice())}</span> + الأجرة <span class="num">${fmt(amt)}</span> = <span class="num text-brand">${fmt(partPrice() + amt)}</span> د.ل` : '';
         };
+        const partQ = document.getElementById('svc-part-q'), partRes = document.getElementById('svc-part-results');
+        let partTimer, partList = [];
+        const pickPart = it => {
+            part = it; partRes.classList.add('d-none'); partQ.value = ''; partQ.classList.add('d-none');
+            document.getElementById('svc-part-name').textContent = it.name;
+            document.getElementById('svc-part-stock').innerHTML = stockBadge(it.qty);
+            document.getElementById('svc-part-price').value = priceOf(it);
+            document.getElementById('svc-part-picked').classList.replace('d-none', 'd-flex');
+            if (!document.getElementById('svc-desc').value.trim()) document.getElementById('svc-desc').value = (typeOf().value === 'installation' ? 'تركيب ' : 'صيانة — ') + it.name;
+            syncSvc(); document.getElementById('svc-amount').focus();
+        };
+        const clearPart = () => { part = null; partQ.classList.remove('d-none'); document.getElementById('svc-part-picked').classList.replace('d-flex', 'd-none'); syncSvc(); };
+        document.getElementById('svc-part-clear').onclick = clearPart;
+        partQ.addEventListener('input', () => {
+            clearTimeout(partTimer);
+            partTimer = setTimeout(async () => {
+                const q = partQ.value.trim(); if (!q) { partRes.classList.add('d-none'); return; }
+                partList = await fetchItems({q});
+                partRes.innerHTML = partList.map((it, i) => `<button type="button" class="list-group-item list-group-item-action small" data-i="${i}"><b>${esc(it.name)}</b> <span class="num">${fmt(priceOf(it))}</span> ${stockBadge(it.qty)}</button>`).join('') || '<div class="list-group-item small text-muted">لا توجد نتائج</div>';
+                partRes.classList.remove('d-none');
+            }, 250);
+        });
+        partQ.addEventListener('keydown', async e => { if (e.key === 'Enter') { e.preventDefault(); const l = await fetchItems({q: partQ.value.trim()}); if (l.length === 1) pickPart(l[0]); } });
+        partRes.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) pickPart(partList[b.dataset.i]); });
         document.getElementById('svcModal').addEventListener('input', syncSvc);
         document.getElementById('svcModal').addEventListener('change', syncSvc);
         document.getElementById('svcModal').addEventListener('shown.bs.modal', () => { syncSvc(); document.getElementById('svc-desc').focus(); });
@@ -316,8 +357,10 @@
             if (!(amt > 0)) { err.textContent = 'أدخل قيمة الخدمة.'; return; }
             if (t.dataset.tech === '1' && !tech && Object.keys(TECHS).length) { err.textContent = 'اختر الفني.'; return; }
             err.textContent = '';
-            addService({type: t.value, description: document.getElementById('svc-desc').value.trim(), amount: amt, employee_id: t.dataset.tech === '1' ? tech : ''});
-            document.getElementById('svc-desc').value = ''; document.getElementById('svc-amount').value = '';
+            if (part && t.value !== 'software') addItem(part, {unit_price: partPrice()});
+            addService({type: t.value, description: document.getElementById('svc-desc').value.trim(), amount: amt, employee_id: t.dataset.tech === '1' ? tech : '',
+                pay_share: t.dataset.tech === '1' && tech && document.getElementById('svc-pay').checked ? 1 : 0});
+            document.getElementById('svc-desc').value = ''; document.getElementById('svc-amount').value = ''; clearPart();
             bootstrap.Modal.getInstance(document.getElementById('svcModal')).hide();
         };
     }

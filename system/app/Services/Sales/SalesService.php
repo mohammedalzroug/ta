@@ -116,7 +116,8 @@ class SalesService
                 throw new AccountingException('اختر الفني الذي نفّذ خدمة «'.($desc ?: SalesInvoiceService::TYPES[$type][0]).'».');
             }
             $services[] = ['type' => $type, 'description' => $desc ?: SalesInvoiceService::TYPES[$type][0], 'total' => $amount, 'tech' => $tech,
-                'rate' => $tech && SalesInvoiceService::TYPES[$type][2] ? (string) $tech->technician_rate : '0'];
+                'rate' => $tech && SalesInvoiceService::TYPES[$type][2] ? (string) $tech->technician_rate : '0',
+                'pay_share' => filter_var($sv['pay_share'] ?? false, FILTER_VALIDATE_BOOLEAN)];
         }
         if (! $lines && ! $services) {
             throw new AccountingException('أضف صنفاً أو خدمة واحدة على الأقل.');
@@ -269,7 +270,8 @@ class SalesService
             ]);
             foreach ($services as $sv) {
                 $inv->services()->create(['service_type' => $sv['type'], 'description' => $sv['description'], 'amount' => Money::fromMinor($sv['total']),
-                    'net_total' => Money::fromMinor($sv['net']), 'employee_id' => $sv['tech']?->id, 'share_rate' => $sv['rate'], 'share_amount' => Money::fromMinor($sv['share'])]);
+                    'net_total' => Money::fromMinor($sv['net']), 'employee_id' => $sv['tech']?->id, 'share_rate' => $sv['rate'], 'share_amount' => Money::fromMinor($sv['share']),
+                    'share_paid' => $sv['pay_share'] && $sv['share'] > 0]);
             }
 
             $cost = 0;
@@ -325,6 +327,11 @@ class SalesService
                 if ($sv['share'] > 0) {
                     $journal[] = ['account' => 'exp_technicians', 'debit' => Money::fromMinor($sv['share']), 'memo' => "نصيب {$sv['tech']->name} — {$sv['description']}"];
                     $journal[] = ['account_id' => $sv['tech']->payable_account_id, 'credit' => Money::fromMinor($sv['share']), 'memo' => "نصيب الفني — {$sv['description']}"];
+                    if ($sv['pay_share']) {
+                        // صُرف نقداً من خزينة الكاشير الآن (مهما كانت طريقة دفع الزبون) — يُفحص رصيد الخزينة
+                        $journal[] = ['account_id' => $sv['tech']->payable_account_id, 'debit' => Money::fromMinor($sv['share']), 'memo' => "صرف نصيب {$sv['tech']->name} نقداً"];
+                        $journal[] = ['account' => $this->cashAccount(null, $user), 'credit' => Money::fromMinor($sv['share']), 'memo' => "نصيب الفني {$sv['tech']->name} نقداً — {$sv['description']}"];
+                    }
                 }
             }
             if ($cost > 0) {

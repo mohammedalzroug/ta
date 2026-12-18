@@ -73,6 +73,7 @@
             </div>
             @can('sales.price_edit')<input class="form-control form-control-sm num mb-2" name="discount" placeholder="خصم (اختياري)" inputmode="decimal">@endcan
             <input class="form-control form-control-sm mb-2" name="notes" placeholder="ملاحظات" maxlength="300">
+            <div class="form-check small mb-2"><input class="form-check-input" type="checkbox" name="pay_share" value="1" id="paysh" checked><label class="form-check-label" for="paysh">صرف نصيب الفني <b>نقداً الآن</b> من خزينتي (نسبته من الأجرة فقط، وليس من القطع)</label></div>
             <div class="small text-muted mb-2">تُنشأ فاتورة مبيعات بالأجرة (مع نصيب الفني) والقطع. اترك الأجرة صفراً دون قطع للتسليم المجاني (ضمان).</div>
             <button class="btn btn-success w-100"><i class="bi bi-check2-circle"></i> تسليم وإصدار الفاتورة</button>
         </form>

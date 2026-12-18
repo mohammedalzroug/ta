@@ -117,6 +117,7 @@ class SalesController extends Controller
             'services.*.description' => 'nullable|string|max:200',
             'services.*.amount' => 'nullable|string|max:30',
             'services.*.employee_id' => 'nullable|integer',
+            'services.*.pay_share' => 'nullable|boolean',
             'lines.*.qty' => 'nullable',
             'lines.*.unit_price' => 'nullable|string|max:30',
             'lines.*.imei' => 'nullable|string|max:1000',

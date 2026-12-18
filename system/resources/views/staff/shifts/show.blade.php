@@ -40,7 +40,8 @@
         <table class="table table-sm mb-0">
             @foreach ($s['methods'] ?? [] as $m)@if ($m['n'] || $m['label'] === 'نقداً')<tr><td>{{ $m['label'] }} <span class="small text-muted">({{ $m['n'] }})</span></td><td class="num text-end">{{ amount($m['total']) }}</td></tr>@endif @endforeach
             @if (($s['receipts_n'] ?? 0) > 0)<tr><td>قبض من العملاء <span class="small text-muted">({{ $s['receipts_n'] }})</span></td><td class="num text-end">{{ amount($s['receipts_total']) }}</td></tr>@endif
-            <tr class="row-total"><td>حركة الخزينة من المبيعات (نقدي − مرتجع نقدي + قبض)</td><td class="num text-end">{{ amount($s['box_movement'] ?? 0) }}</td></tr>
+            @if (($s['tech_paid_n'] ?? 0) > 0)<tr><td>نصيب الفنيين المصروف نقداً <span class="small text-muted">({{ $s['tech_paid_n'] }})</span></td><td class="num text-end text-danger">− {{ amount($s['tech_paid']) }}</td></tr>@endif
+            <tr class="row-total"><td>حركة الخزينة من المبيعات (نقدي − مرتجع نقدي + قبض{{ ($s['tech_paid_n'] ?? 0) > 0 ? ' − نصيب الفنيين' : '' }})</td><td class="num text-end">{{ amount($s['box_movement'] ?? 0) }}</td></tr>
             @if (($s['usd_invoices'] ?? 0) > 0)<tr><td>مبيعات بالدولار ({{ $s['usd_invoices'] }})</td><td class="num text-end">{{ number_format((float) $s['usd_sales'], 2) }} $</td></tr>@endif
             @if (($s['usd_mixed_n'] ?? 0) > 0)<tr><td>دولار مقبوض في فواتير الدينار ({{ $s['usd_mixed_n'] }})</td><td class="num text-end">{{ number_format((float) $s['usd_mixed'], 2) }} $</td></tr>@endif
         </table></div>
@@ -54,7 +55,7 @@
     <div class="card mb-3"><div class="card-header bg-white fw-semibold"><i class="bi bi-tools"></i> الخدمات</div>
         <table class="table table-sm mb-0">
             @foreach ($s['services'] as $sv)<tr><td>{{ $sv['label'] }} <span class="small text-muted">({{ $sv['n'] }})</span></td><td class="num text-end">{{ amount($sv['total']) }}</td></tr>@endforeach
-            @foreach ($s['tech_shares'] ?? [] as $t)<tr class="small text-muted"><td>نصيب الفني {{ $t['name'] }} ({{ $t['n'] }})</td><td class="num text-end">{{ amount($t['total']) }}</td></tr>@endforeach
+            @foreach ($s['tech_shares'] ?? [] as $t)<tr class="small text-muted"><td>نصيب الفني {{ $t['name'] }} ({{ $t['n'] }})@if ((float) ($t['paid'] ?? 0) > 0) — صُرف نقداً <span class="num">{{ amount($t['paid']) }}</span>@endif</td><td class="num text-end">{{ amount($t['total']) }}</td></tr>@endforeach
         </table></div>
     @endif
     @if ($manager && $invoices->count())

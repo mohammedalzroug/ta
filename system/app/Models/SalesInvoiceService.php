@@ -17,9 +17,9 @@ class SalesInvoiceService extends Model
         'software' => ['برمجة / سوفتوير', 'rev_software', false],
     ];
 
-    protected $fillable = ['sales_invoice_id', 'service_type', 'description', 'amount', 'net_total', 'employee_id', 'share_rate', 'share_amount'];
+    protected $fillable = ['sales_invoice_id', 'service_type', 'description', 'amount', 'net_total', 'employee_id', 'share_rate', 'share_amount', 'share_paid'];
 
-    protected $casts = ['amount' => 'decimal:3', 'net_total' => 'decimal:3', 'share_rate' => 'decimal:2', 'share_amount' => 'decimal:3'];
+    protected $casts = ['amount' => 'decimal:3', 'net_total' => 'decimal:3', 'share_rate' => 'decimal:2', 'share_amount' => 'decimal:3', 'share_paid' => 'boolean'];
 
     public function invoice(): BelongsTo
     {

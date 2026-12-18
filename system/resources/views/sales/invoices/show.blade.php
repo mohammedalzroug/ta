@@ -51,7 +51,7 @@
     @endforeach
     @foreach ($inv->services as $sv)
         <tr><td><i class="bi bi-tools text-brand"></i> {{ $sv->description }} <span class="badge text-bg-light border">{{ $sv->typeLabel() }}</span>
-                @if ($sv->employee)<div class="small text-muted">الفني: {{ $sv->employee->name }}@if ((float) $sv->share_amount > 0) — نصيبه <span class="num">{{ amount($sv->share_amount) }}</span> ({{ (float) $sv->share_rate }}%)@endif</div>@endif</td>
+                @if ($sv->employee)<div class="small text-muted">الفني: {{ $sv->employee->name }}@if ((float) $sv->share_amount > 0) — نصيبه <span class="num">{{ amount($sv->share_amount) }}</span> ({{ (float) $sv->share_rate }}%){{ $sv->share_paid ? ' — صُرف نقداً من الخزينة' : ' — مع المرتب' }}@endif</div>@endif</td>
             <td class="num">1</td><td class="num">{{ amount($sv->amount, $d) }}</td><td class="num">{{ amount($sv->amount, $d) }}</td>
             @if ($showCost)<td class="num d-none d-md-table-cell">{{ amount($sv->share_amount) }}</td>
                 <td class="num d-none d-md-table-cell">{{ amount(\App\Support\Money::fromMinor(\App\Support\Money::toMinor($sv->net_total) - \App\Support\Money::toMinor($sv->share_amount))) }}</td>@endif</tr>

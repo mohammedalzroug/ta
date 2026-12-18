@@ -87,7 +87,7 @@ class MaintenanceController extends Controller
         $data = $request->validate([
             'amount' => 'nullable|numeric|min:0', 'discount' => 'nullable|numeric|min:0', 'warehouse_id' => 'nullable|integer',
             'payment_method' => 'required|in:cash,card,transfer,credit', 'account_id' => 'nullable|integer', 'reference' => 'nullable|string|max:60',
-            'notes' => 'nullable|string|max:300', 'technician_id' => 'nullable|integer',
+            'notes' => 'nullable|string|max:300', 'technician_id' => 'nullable|integer', 'pay_share' => 'nullable|boolean',
             'parts' => 'nullable|array', 'parts.*.code' => 'nullable|string|max:60', 'parts.*.qty' => 'nullable|integer|min:1', 'parts.*.unit_price' => 'nullable|numeric|min:0',
         ]);
         $service->deliver($job, $data, $request->user());

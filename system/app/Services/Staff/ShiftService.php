@@ -187,6 +187,7 @@ class ShiftService
             ->when($shift->journal_entry_id, fn ($q) => $q->where('id', '!=', $shift->journal_entry_id))->get(['id', 'number', 'description', 'total', 'source_type']);
         $cashRefund = (int) $returns->where('refund_account_id', $box->id)->sum(fn ($r) => Money::toMinor($r->total_base));
         $cashReceipts = (int) $receipts->where('account_id', $box->id)->sum(fn ($r) => Money::toMinor($r->received_base));
+        $techPaid = (int) $services->where('share_paid', true)->sum(fn ($s) => Money::toMinor($s->share_amount));
 
         return [
             'invoices' => $invoiceIds->count(),
@@ -201,9 +202,12 @@ class ShiftService
             'services' => $services->groupBy('service_type')->map(fn ($g, $t) => ['label' => SalesInvoiceService::TYPES[$t][0], 'n' => $g->count(),
                 'total' => Money::fromMinor((int) $g->sum(fn ($s) => Money::toMinor($s->net_total)))])->values()->all(),
             'tech_shares' => $services->where('share_amount', '>', 0)->groupBy('employee_id')->map(fn ($g) => ['name' => $g->first()->employee?->name,
-                'n' => $g->count(), 'total' => Money::fromMinor((int) $g->sum(fn ($s) => Money::toMinor($s->share_amount)))])->values()->all(),
+                'n' => $g->count(), 'total' => Money::fromMinor((int) $g->sum(fn ($s) => Money::toMinor($s->share_amount))),
+                'paid' => Money::fromMinor((int) $g->where('share_paid', true)->sum(fn ($s) => Money::toMinor($s->share_amount)))])->values()->all(),
             'items' => $items->map(fn ($r) => ['name' => $r->item?->name, 'qty' => (int) $r->qty, 'total' => Money::fromMinor(Money::toMinor($r->total))])->all(),
-            'box_movement' => Money::fromMinor($cashIn - $cashRefund + $cashReceipts),
+            'tech_paid' => Money::fromMinor($techPaid),
+            'tech_paid_n' => $services->where('share_paid', true)->count(),
+            'box_movement' => Money::fromMinor($cashIn - $cashRefund + $cashReceipts - $techPaid),
             'opening_cash' => $shift->opening_cash !== null ? Money::normalize($shift->opening_cash) : null,
             'expected_cash' => Money::fromMinor($expected),
             'usd_sales' => Money::fromMinor((int) SalesInvoice::whereIn('id', $invoiceIds)->where('currency_code', 'USD')->get()->sum(fn ($i) => Money::toMinor($i->total))),

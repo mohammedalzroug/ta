@@ -144,7 +144,8 @@ class MaintenanceService
                     'discount' => $data['discount'] ?? 0,
                     'notes' => "صيانة {$job->number} — {$job->device}".(! empty($data['notes']) ? ' — '.$data['notes'] : ''),
                     'lines' => $parts,
-                    'services' => $amount > 0 ? [['type' => 'maintenance', 'description' => "صيانة {$job->device} ({$job->number})", 'amount' => Money::fromMinor($amount), 'employee_id' => $tech?->id]] : [],
+                    'services' => $amount > 0 ? [['type' => 'maintenance', 'description' => "صيانة {$job->device} ({$job->number})", 'amount' => Money::fromMinor($amount), 'employee_id' => $tech?->id,
+                        'pay_share' => ! empty($data['pay_share'])]] : [],
                     'payments' => [['method' => $method, 'amount' => 'AUTO', 'account_id' => $data['account_id'] ?? null, 'reference' => $data['reference'] ?? null]],
                 ] , $user);
             }

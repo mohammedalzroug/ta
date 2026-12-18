@@ -125,6 +125,46 @@ class StaffTest extends TestCase
         $this->sell($this->admin, ['services' => [['type' => 'installation', 'amount' => '20']], 'payments' => [['method' => 'cash', 'amount' => '20', 'account_id' => $this->cash()->id]]]);
     }
 
+    /** تركيب شاشة: القطعة صنف من المخزون + أجرة التركيب خدمة. نصيب الفني من أجرة التركيب فقط، والزبون دفع بالبطاقة، والنصيب يُصرف نقداً من خزينة الكاشير */
+    public function test_technician_share_on_installation_only_paid_cash_from_cashier_box(): void
+    {
+        $tech = $this->employee(['name' => 'فني الشاشات', 'is_technician' => true, 'technician_rate' => 50]);
+        $box = app(\App\Services\Finance\CashBoxService::class)->boxFor($this->cashier);
+        // بيعة نقدية أولى تضع 50 في خزينة الكاشير
+        $this->sell($this->cashier, ['lines' => [['item_id' => $this->case->id, 'qty' => 1]], 'payments' => [['method' => 'cash', 'amount' => '50']]]);
+        $this->assertSame('50.000', $this->bal($box));
+
+        // القطعة 70 + التركيب 30 = 100 بالبطاقة
+        $inv = $this->sell($this->cashier, ['lines' => [['item_id' => $this->case->id, 'qty' => 1, 'unit_price' => '50']],
+            'services' => [['type' => 'installation', 'description' => 'تركيب شاشة', 'amount' => '30', 'employee_id' => $tech->id, 'pay_share' => '1']],
+            'payments' => [['method' => 'card', 'amount' => '80']]]);
+        $svc = $inv->services->first();
+        $this->assertSame('15.000', $svc->share_amount); // 50% من 30 وليس من 80
+        $this->assertTrue($svc->share_paid);
+        $this->assertSame('35.000', $this->bal($box)); // خرج 15 نقداً
+        $this->assertSame('0.000', $this->bal($tech->payableAccount)); // لا شيء مستحق له مع المرتب
+        $this->assertSame('15.000', $this->bal('exp_technicians'));
+        $shift = Shift::find($inv->shift_id);
+        $this->assertSame(35000, app(ShiftService::class)->expectedCash($shift));
+
+        // بدون الصرف النقدي: يبقى مستحقاً مع المرتب كما كان
+        $inv2 = $this->sell($this->cashier, ['services' => [['type' => 'installation', 'amount' => '20', 'employee_id' => $tech->id]],
+            'payments' => [['method' => 'card', 'amount' => '20']]]);
+        $this->assertFalse($inv2->services->first()->share_paid);
+        $this->assertSame('10.000', $this->bal($tech->payableAccount));
+        $this->assertSame('35.000', $this->bal($box));
+
+        // الخزينة لا تكفي لصرف النصيب
+        $cashier2 = User::create(['name' => 'كاشير 2', 'username' => 'c2', 'password' => 'x', 'role_id' => Role::where('key', 'cashier')->value('id'), 'branch_id' => $this->w1->branch_id]);
+        try {
+            $this->sell($cashier2, ['services' => [['type' => 'installation', 'amount' => '30', 'employee_id' => $tech->id, 'pay_share' => true]],
+                'payments' => [['method' => 'card', 'amount' => '30']]]);
+            $this->fail('expected box guard');
+        } catch (AccountingException $e) {
+            $this->assertStringContainsString('بأكثر من رصيده', $e->getMessage());
+        }
+    }
+
     public function test_shift_close_with_commission_and_shortage_on_employee(): void
     {
         $e = $this->employee(['user_id' => $this->cashier->id]);
