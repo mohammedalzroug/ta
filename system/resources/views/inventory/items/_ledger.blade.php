@@ -38,7 +38,7 @@
                 <td class="num fw-bold">{{ $r['balance_qty'] }}</td>
                 @if ($ledger['has_prices'])<td class="num">{{ $m->unit_price !== null ? amount($m->unit_price) : '' }}</td>@endif
                 @if ($showCost)
-                    <td class="num d-none d-md-table-cell">{{ amount($r['unit_cost']) }}</td>
+                    <td class="num d-none d-md-table-cell">{{ $r['unit_cost'] === null ? '—' : amount($r['unit_cost']) }}</td>
                     <td class="num d-none d-md-table-cell {{ str_starts_with($r['value'], '-') ? 'text-danger' : '' }}">{{ amount($r['value']) }}</td>
                     <td class="num">{{ amount($r['balance_value']) }}</td>
                 @endif

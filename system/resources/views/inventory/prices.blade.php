@@ -2,7 +2,9 @@
 @section('title', 'تحديث الأسعار بسعر الصرف')
 @section('content')
 <x-page-header title="تحديث أسعار البيع عند تغير سعر الدولار" />
-<div class="alert alert-light border small"><i class="bi bi-info-circle"></i> يتغير <b>سعر البيع</b> فقط بنسبة تغير الدولار. <b>التكلفة لا تتغير</b>: البضاعة الموجودة تبقى بتكلفة يوم شرائها (تكلفة تاريخية)، والفرق يظهر ربحاً عند البيع. اختر أقسام الهواتف الجديدة أو الأصناف المستوردة فقط، وتُستبعد الشواحن والكفرات والكماليات.</div>
+<div class="alert alert-light border small"><i class="bi bi-info-circle"></i> يتغير <b>سعر البيع</b> بنسبة تغير الدولار. اختر أقسام الهواتف (أو الأصناف المسعّرة بالدولار)، وتُستبعد الشواحن والكفرات والكماليات.
+    <div class="mt-1"><b>إعادة تقييم التكلفة (اختياري):</b> تُرفع تكلفة الكمية الموجودة بنفس النسبة لتساوي تكلفة شرائها اليوم، فلا يتآكل رأس المال.
+    الفرق يُقيَّد في حساب «فروقات إعادة تقييم المخزون»: <span class="text-success">ربح</span> عند ارتفاع الدولار و<span class="text-danger">خسارة</span> عند نزوله، وربح البيع بعدها يُحسب على التكلفة الجديدة.</div></div>
 <form method="GET" class="card p-3 mb-3">
     <div class="row g-2 align-items-end">
         <div class="col-12 col-lg-5"><label class="form-label">الأقسام</label>
@@ -20,7 +22,7 @@
     @foreach ($selected as $c)<input type="hidden" name="categories[]" value="{{ $c }}">@endforeach
     <div class="card mb-3"><div class="table-responsive">
     <table class="table table-sm align-middle mb-0">
-        <thead><tr><th style="width:36px"><input type="checkbox" class="form-check-input" id="all" checked></th><th>الصنف</th><th class="num">دولار السعر الحالي</th><th class="num">سعر البيع</th><th class="num">الجديد</th><th class="num">الجملة</th><th class="num">الجديد</th></tr></thead>
+        <thead><tr><th style="width:36px"><input type="checkbox" class="form-check-input" id="all" checked></th><th>الصنف</th><th class="num">دولار السعر الحالي</th><th class="num">سعر البيع</th><th class="num">الجديد</th><th class="num">الجملة</th><th class="num">الجديد</th><th class="num">الكمية</th><th class="num">تكلفة المخزون</th><th class="num">بعد إعادة التقييم</th></tr></thead>
         <tbody>
         @forelse ($rows as $r)
             @php $up = (float) $r['new_sale'] - (float) $r['sale']; @endphp
@@ -28,13 +30,24 @@
                 <td>{{ $r['item']->name }}<div class="small text-muted">{{ $r['item']->category->name }} · <span class="num">{{ $r['item']->code }}</span></div></td>
                 <td class="num">{{ number_format($r['base_rate'], 4) }}@unless ($r['item']->price_rate)<span class="text-muted small"> *</span>@endunless</td>
                 <td class="num">{{ amount($r['sale']) }}</td><td class="num fw-semibold {{ $up > 0 ? 'text-danger' : ($up < 0 ? 'text-success' : '') }}">{{ amount($r['new_sale']) }}</td>
-                <td class="num">{{ $r['wholesale'] !== null ? amount($r['wholesale']) : '—' }}</td><td class="num">{{ $r['new_wholesale'] !== null ? amount($r['new_wholesale']) : '—' }}</td></tr>
+                <td class="num">{{ $r['wholesale'] !== null ? amount($r['wholesale']) : '—' }}</td><td class="num">{{ $r['new_wholesale'] !== null ? amount($r['new_wholesale']) : '—' }}</td>
+                <td class="num">{{ $r['stock_qty'] ?: '—' }}</td><td class="num">{{ $r['stock_qty'] ? amount($r['stock_value']) : '—' }}</td>
+                <td class="num">{{ $r['stock_qty'] ? amount($r['new_stock_value']) : '—' }}</td></tr>
         @empty
-            <tr><td colspan="7" class="text-center text-muted py-4">لا توجد أصناف. اختر الأقسام، وأدخل «السعر السابق» للأصناف التي لم يُسجل لها سعر دولار.</td></tr>
+            <tr><td colspan="10" class="text-center text-muted py-4">لا توجد أصناف. اختر الأقسام، وأدخل «السعر السابق» للأصناف التي لم يُسجل لها سعر دولار.</td></tr>
         @endforelse
         </tbody>
     </table></div></div>
     @if ($rows->count())
+        @php $diff = $rows->filter(fn ($r) => abs((float) $r['new_sale'] - (float) $r['sale']) > 0.0001)->sum(fn ($r) => (float) $r['new_stock_value'] - (float) $r['stock_value']); @endphp
+        @if (auth()->user()->isAdmin() || auth()->user()->can('journal.create'))
+        <div class="card p-3 mb-3"><div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" name="revalue" value="1" id="revalue">
+            <label class="form-check-label" for="revalue"><b>إعادة تقييم تكلفة المخزون الموجود بسعر الدولار الجديد</b>
+                <span class="d-block small text-muted">فرق التكلفة التقريبي للأصناف المختارة:
+                    <b class="num {{ $diff >= 0 ? 'text-success' : 'text-danger' }}">{{ amount(abs($diff)) }}</b> د.ل {{ $diff >= 0 ? 'ربح' : 'خسارة' }} — يُرحَّل قيد بتاريخ اليوم: المخزون مقابل فروقات إعادة تقييم المخزون.</span></label>
+        </div></div>
+        @endif
         <button class="btn btn-brand"><i class="bi bi-check2-circle"></i> تطبيق على المختار</button>
         <div class="small text-muted mt-2">* سعر دولار افتراضي (الصنف لم يُسجل له سعر دولار بعد). يُسجّل سعر الدولار للصنف تلقائياً عند تحديد سعر البيع في فاتورة الشراء أو الاستيراد، وعند هذا التحديث.</div>
     @endif

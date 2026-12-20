@@ -20,6 +20,7 @@ class StockMovement extends Model
         'purchase_return' => 'مردود مشتريات',
         'sale' => 'مبيعات',
         'sales_return' => 'مرتجع مبيعات',
+        'revaluation' => 'إعادة تقييم (سعر الصرف)',
     ];
 
     protected $fillable = [

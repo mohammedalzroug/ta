@@ -30,11 +30,16 @@ class PriceUpdateController extends Controller
     {
         $data = $request->validate([
             'rate' => 'required|numeric|gt:0', 'fallback' => 'nullable|numeric|gt:0', 'step' => 'nullable|numeric|min:0',
-            'categories' => 'nullable|array', 'imported' => 'nullable|boolean', 'items' => 'required|array|min:1',
+            'categories' => 'nullable|array', 'imported' => 'nullable|boolean', 'items' => 'required|array|min:1', 'revalue' => 'nullable|boolean',
         ]);
-        $n = $service->apply($data['items'], array_map('intval', $data['categories'] ?? []), $request->boolean('imported'), (string) $data['rate'], $data['fallback'] ?? null,
-            isset($data['step']) ? (float) $data['step'] : null);
+        $r = $service->apply($data['items'], array_map('intval', $data['categories'] ?? []), $request->boolean('imported'), (string) $data['rate'], $data['fallback'] ?? null,
+            isset($data['step']) ? (float) $data['step'] : null, $request->boolean('revalue'), $request->user());
+        $msg = "تم تحديث أسعار {$r['items']} صنف بسعر الدولار {$data['rate']}.";
+        if ($request->boolean('revalue')) {
+            $msg .= $r['revaluation'] === 0 ? ' لا يوجد رصيد لإعادة تقييمه.'
+                : ' أُعيد تقييم تكلفة المخزون: '.($r['revaluation'] > 0 ? 'ربح ' : 'خسارة ').\App\Support\Money::fromMinor(abs($r['revaluation'])).' د.ل.';
+        }
 
-        return redirect()->route('prices.index')->with('success', "تم تحديث أسعار {$n} صنف بسعر الدولار {$data['rate']}.");
+        return redirect()->route('prices.index')->with('success', $msg);
     }
 }

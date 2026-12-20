@@ -72,6 +72,7 @@ class ChartOfAccountsSeeder extends Seeder
                     ['4204', 'فائض مخزون', 'rev_inventory_surplus', false],
                     ['4205', 'زيادة صندوق', 'rev_cash_over', false],
                     ['4206', 'جزاءات الموظفين', 'rev_penalties', false],
+                    ['4207', 'فروقات إعادة تقييم المخزون (سعر الصرف)', 'inv_revaluation', false],
                 ]],
                 ['4300', 'فروقات أسعار الصرف', 'fx_differences', false],
             ]],

@@ -7,12 +7,19 @@ use App\Models\AuditLog;
 use App\Models\Item;
 use App\Models\PurchaseInvoiceLine;
 use App\Models\Setting;
+use App\Models\StockBalance;
+use App\Models\StockMovement;
+use App\Models\User;
+use App\Models\Warehouse;
+use App\Services\Accounting\JournalService;
+use App\Support\Money;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
  * تحديث أسعار البيع عند تغير سعر الدولار: السعر الجديد = السعر الحالي × السعر الجديد ÷ سعر الدولار الذي بُني عليه.
- * التكلفة لا تتغير (تكلفة تاريخية بسعر يوم الشراء)؛ الذي يتغير سعر البيع فقط.
+ * اختيارياً: إعادة تقييم تكلفة الرصيد الموجود بنفس النسبة (تكلفة الاستبدال) حتى لا يتآكل رأس المال،
+ * والفرق إلى حساب «فروقات إعادة تقييم المخزون»: ربح عند ارتفاع الدولار وخسارة عند نزوله.
  * مخصص للهواتف الجديدة والمستوردة؛ الشواحن والكفرات والكماليات تُستبعد باختيار الأقسام.
  */
 class PriceUpdateService
@@ -41,24 +48,61 @@ class PriceUpdateService
             $factor = (float) $newRate / $base;
             $calc = fn ($p) => $p === null || (float) $p <= 0 ? null : number_format($this->round((float) $p * $factor, $step), 3, '.', '');
 
-            return ['item' => $i, 'base_rate' => $base, 'sale' => $i->sale_price, 'new_sale' => $calc($i->sale_price),
-                'wholesale' => $i->wholesale_price, 'new_wholesale' => $calc($i->wholesale_price)];
+            $stock = StockBalance::where('item_id', $i->id)->where('qty', '>', 0)->selectRaw('COALESCE(SUM(qty),0) q, COALESCE(SUM(avg_value),0) v')->first();
+            $value = Money::toMinor($stock->v ?? 0);
+
+            return ['item' => $i, 'base_rate' => $base, 'factor' => $factor, 'sale' => $i->sale_price, 'new_sale' => $calc($i->sale_price),
+                'wholesale' => $i->wholesale_price, 'new_wholesale' => $calc($i->wholesale_price),
+                'stock_qty' => (int) ($stock->q ?? 0), 'stock_value' => Money::fromMinor($value), 'new_stock_value' => Money::fromMinor((int) round($value * $factor))];
         })->filter()->values();
     }
 
     /** يطبق التحديث على الأصناف المختارة فقط */
-    public function apply(array $itemIds, array $categoryIds, bool $importedOnly, string $newRate, ?string $fallbackRate, ?float $step = null): int
+    /**
+     * @return array{items:int, revaluation:int} عدد الأصناف وصافي فرق إعادة التقييم بالدرهم (موجب = ربح)
+     */
+    public function apply(array $itemIds, array $categoryIds, bool $importedOnly, string $newRate, ?string $fallbackRate, ?float $step = null,
+        bool $revalueCost = false, ?User $user = null): array
     {
         $rows = $this->preview($categoryIds, $importedOnly, $newRate, $fallbackRate, $step)->whereIn('item.id', array_map('intval', $itemIds));
-        DB::transaction(function () use ($rows, $newRate) {
+        if ($revalueCost && ! ($user && ($user->isAdmin() || $user->can('journal.create')))) {
+            throw new AccountingException('إعادة تقييم تكلفة المخزون تحتاج صلاحية القيود (المدير أو المحاسب).');
+        }
+        $date = now()->toDateString();
+        $net = DB::transaction(function () use ($rows, $newRate, $revalueCost, $date) {
+            $byBranch = [];
             foreach ($rows as $r) {
                 $r['item']->update(['sale_price' => $r['new_sale'], 'wholesale_price' => $r['new_wholesale'] ?? $r['item']->wholesale_price, 'price_rate' => $newRate]);
+                if (! $revalueCost || abs($r['factor'] - 1) < 1e-9) {
+                    continue;
+                }
+                foreach (StockBalance::where('item_id', $r['item']->id)->where('qty', '>', 0)->pluck('warehouse_id') as $whId) {
+                    $wh = Warehouse::find($whId);
+                    $d = app(InventoryService::class)->revalue($r['item'], $wh, $r['factor'], $date, 'price_update', 0,
+                        ['document_number' => 'دولار '.rtrim(rtrim(number_format((float) $newRate, 4, '.', ''), '0'), '.')]);
+                    $byBranch[$wh->branch_id] = ($byBranch[$wh->branch_id] ?? 0) + InventoryService::official($d, $date);
+                }
             }
-        });
-        AuditLog::record('prices.update', 'تحديث أسعار '.$rows->count().' صنف بسعر الدولار '.$newRate, null,
-            ['rate' => $newRate, 'items' => $rows->map(fn ($r) => [$r['item']->code, $r['sale'], $r['new_sale']])->values()->all()]);
+            $lines = [];
+            foreach (array_filter($byBranch) as $branchId => $diff) {
+                $amt = Money::fromMinor(abs($diff));
+                $lines[] = ['account' => "inventory.branch.{$branchId}", $diff > 0 ? 'debit' : 'credit' => $amt, 'branch_id' => $branchId,
+                    'memo' => 'إعادة تقييم المخزون بسعر الدولار '.$newRate];
+                $lines[] = ['account' => 'inv_revaluation', $diff > 0 ? 'credit' : 'debit' => $amt, 'branch_id' => $branchId,
+                    'memo' => $diff > 0 ? 'ربح ارتفاع الدولار على المخزون' : 'خسارة نزول الدولار على المخزون'];
+            }
+            if ($lines) {
+                $entry = app(JournalService::class)->post(['entry_date' => $date, 'description' => 'إعادة تقييم تكلفة المخزون بسعر الدولار '.$newRate,
+                    'source_type' => 'price_update', 'lines' => $lines]);
+                StockMovement::where('source_type', 'price_update')->where('source_id', 0)->update(['source_id' => $entry->id]);
+            }
 
-        return $rows->count();
+            return array_sum($byBranch);
+        });
+        AuditLog::record('prices.update', 'تحديث أسعار '.$rows->count().' صنف بسعر الدولار '.$newRate.($revalueCost ? ' مع إعادة تقييم التكلفة '.Money::fromMinor($net) : ''), null,
+            ['rate' => $newRate, 'revaluation' => Money::fromMinor($net), 'items' => $rows->map(fn ($r) => [$r['item']->code, $r['sale'], $r['new_sale']])->values()->all()]);
+
+        return ['items' => $rows->count(), 'revaluation' => $net];
     }
 
     private function round(float $v, float $step): float

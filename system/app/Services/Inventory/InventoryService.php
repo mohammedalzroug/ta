@@ -110,6 +110,49 @@ class InventoryService
         return $movement;
     }
 
+    /**
+     * إعادة تقييم تكلفة الرصيد الموجود بنسبة (تغير سعر الدولار): الكمية لا تتغير، القيمة × النسبة.
+     * تُسجّل حركة بكمية صفر وفرق القيمة، وتُضرب طبقات FIFO المتبقية بنفس النسبة.
+     *
+     * @return array{avg:int, fifo:int} فرق القيمة (موجب = زيادة)
+     */
+    public function revalue(Item $item, Warehouse $wh, float $factor, string $date, string $sourceType, int $sourceId, array $meta = []): array
+    {
+        if ($factor <= 0) {
+            throw new AccountingException('نسبة إعادة التقييم غير صحيحة.');
+        }
+        $balance = $this->lockBalance($item, $wh);
+        if ($balance->qty <= 0) {
+            return ['avg' => 0, 'fifo' => 0];
+        }
+        $avgOld = Money::toMinor($balance->avg_value);
+        $avgDiff = (int) round($avgOld * $factor) - $avgOld;
+        $fifoDiff = 0;
+        $layers = StockLayer::where('item_id', $item->id)->where('warehouse_id', $wh->id)
+            ->where('qty_remaining', '>', 0)->orderBy('id')->lockForUpdate()->get();
+        foreach ($layers as $layer) {
+            $old = Money::toMinor($layer->remaining_value);
+            $new = (int) round($old * $factor);
+            $layer->remaining_value = Money::fromMinor($new);
+            $layer->save();
+            $fifoDiff += $new - $old;
+        }
+        if ($avgDiff === 0 && $fifoDiff === 0) {
+            return ['avg' => 0, 'fifo' => 0];
+        }
+        $balance->avg_value = Money::fromMinor($avgOld + $avgDiff);
+        $balance->fifo_value = Money::fromMinor(Money::toMinor($balance->fifo_value) + $fifoDiff);
+        $balance->save();
+
+        StockMovement::create([
+            'item_id' => $item->id, 'warehouse_id' => $wh->id, 'movement_date' => $date, 'type' => 'revaluation',
+            'qty' => 0, 'cost_avg' => Money::fromMinor($avgDiff), 'cost_fifo' => Money::fromMinor($fifoDiff),
+            'qty_after' => $balance->qty, 'source_type' => $sourceType, 'source_id' => $sourceId, 'created_by' => auth()->id(),
+        ] + $this->meta($meta));
+
+        return ['avg' => $avgDiff, 'fifo' => $fifoDiff];
+    }
+
     /** تكلفة الوحدة الحالية (بالمتوسط) أو آخر تكلفة شراء إن لم يكن هناك رصيد */
     public function currentUnitCost(Item $item, Warehouse $wh): string
     {

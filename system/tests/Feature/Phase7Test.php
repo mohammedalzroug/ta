@@ -236,13 +236,63 @@ class Phase7Test extends TestCase
         $this->assertCount(0, $svc->preview([$phones->id], true, '6', '5', 5)); // لم تُشترَ باستيراد
         // التقريب لأقرب 5: 1000 × 5.43 / 5 = 1086 → 1085
         $this->assertSame('1085.000', $svc->preview([$phones->id], false, '5.43', null, 5)->first()['new_sale']);
-        $n = $svc->apply([$p1->id], [$phones->id], false, '6', '5', 5);
-        $this->assertSame(1, $n);
+        $r = $svc->apply([$p1->id], [$phones->id], false, '6', '5', 5);
+        $this->assertSame(['items' => 1, 'revaluation' => 0], $r);
         $this->assertSame('1200.000', $p1->fresh()->sale_price);
         $this->assertSame('6.0000', $p1->fresh()->price_rate);
         $this->assertSame('500.000', $p2->fresh()->sale_price);
         $this->assertSame('50.000', $this->case->fresh()->sale_price);
         $this->get(route('prices.index', ['rate' => 6, 'categories' => [$phones->id], 'fallback' => 5]))->assertOk()->assertSee('H1');
+    }
+
+    public function test_revalue_stock_cost_when_dollar_rises_and_falls(): void
+    {
+        $phones = ItemCategory::create(['name' => 'هواتف']);
+        $ph = Item::create(['code' => 'H9', 'name' => 'هاتف', 'category_id' => $phones->id, 'sale_price' => 600, 'price_rate' => 10]);
+        // جهازان بتكلفة 500 والدولار 10
+        app(StockDocumentService::class)->postOpening(['doc_date' => now()->startOfMonth()->toDateString(), 'warehouse_id' => $this->w1->id,
+            'lines' => [['item_id' => $ph->id, 'qty' => 2, 'unit_cost' => '500']]]);
+        $inv = 'inventory.branch.'.$this->w1->branch_id;
+        $this->assertSame('1000.000', $this->bal($inv));
+        $svc = app(\App\Services\Inventory\PriceUpdateService::class);
+        // المعاينة تعرض أثر إعادة التقييم: 1000 × 11.5 / 10 = 1150
+        $row = $svc->preview([$phones->id], false, '11.5', null, 0)->first();
+        $this->assertSame(2, $row['stock_qty']);
+        $this->assertSame('1150.000', $row['new_stock_value']);
+        // الكاشير/المستخدم بدون صلاحية القيود لا يعيد التقييم
+        $cashier = User::create(['name' => 'ك', 'username' => 'c9', 'password' => 'x', 'role_id' => Role::where('key', 'cashier')->value('id'), 'branch_id' => $this->w1->branch_id]);
+        try {
+            $svc->apply([$ph->id], [$phones->id], false, '11.5', null, 0, true, $cashier);
+            $this->fail('expected exception');
+        } catch (AccountingException) {
+        }
+        // الدولار 11.5: السعر 690 والتكلفة 575 للوحدة، ربح إعادة تقييم 150
+        $r = $svc->apply([$ph->id], [$phones->id], false, '11.5', null, 0, true, $this->admin);
+        $this->assertSame(150000, $r['revaluation']);
+        $this->assertSame('690.000', $ph->fresh()->sale_price);
+        $this->assertSame('1150.000', $this->bal($inv));
+        $this->assertSame('150.000', $this->bal('inv_revaluation')); // رصيد دائن = ربح
+        $this->assertSame('575.000', app(\App\Services\Inventory\InventoryService::class)->currentUnitCost($ph, $this->w1));
+        // بيع جهاز بـ 690: تكلفته 575 (ليست 500)
+        app(SalesService::class)->post('pos', ['invoice_date' => now()->toDateString(), 'warehouse_id' => $this->w1->id,
+            'lines' => [['item_id' => $ph->id, 'qty' => 1]], 'payments' => [['method' => 'cash', 'amount' => '690', 'account_id' => $this->cash()->id]]], $this->admin);
+        $this->assertSame('575.000', $this->bal('cogs'));
+        // نزول الدولار إلى 10: الجهاز المتبقي يعود 500، خسارة 75
+        $r = $svc->apply([$ph->id], [$phones->id], false, '10', null, 0, true, $this->admin);
+        $this->assertSame(-75000, $r['revaluation']);
+        $this->assertSame('500.000', $this->bal($inv));
+        $this->assertSame('75.000', $this->bal('inv_revaluation')); // صافي: ربح 150 − خسارة 75
+        // دفتر الصنف وفحص السلامة
+        $this->assertSame(2, \App\Models\StockMovement::where('type', 'revaluation')->where('source_type', 'price_update')->where('source_id', '>', 0)->count());
+        $this->get(route('items.show', $ph))->assertOk();
+        $checker = app(\App\Services\Accounting\IntegrityChecker::class);
+        $checker->run();
+        $this->assertTrue($checker->passed(), collect($checker->run())->reject(fn ($x) => $x['ok'])->map(fn ($x) => $x['title'].': '.implode(' | ', $x['details']))->implode("\n"));
+        // الشاشة: خيار إعادة التقييم يظهر للمدير
+        $this->get(route('prices.index', ['rate' => 11, 'categories' => [$phones->id]]))->assertOk()->assertSee('إعادة تقييم تكلفة المخزون');
+        $this->post(route('prices.apply'), ['rate' => 11, 'step' => 0, 'categories' => [$phones->id], 'items' => [$ph->id], 'revalue' => 1])
+            ->assertRedirect()->assertSessionHas('success');
+        $this->assertSame('550.000', $this->bal($inv));
     }
 
     public function test_offline_sales_sync_is_idempotent_and_failures_are_kept(): void

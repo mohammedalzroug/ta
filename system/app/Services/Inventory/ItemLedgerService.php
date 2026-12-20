@@ -49,7 +49,9 @@ class ItemLedgerService
             $v = Money::toMinor($m->{$col});
             $qty += $m->qty;
             $value += $v;
-            if ($m->qty > 0) {
+            if ($m->qty === 0) {
+                $tot[$v >= 0 ? 'in_value' : 'out_value'] += abs($v); // إعادة تقييم: قيمة بدون كمية
+            } elseif ($m->qty > 0) {
                 $tot['in_qty'] += $m->qty;
                 $tot['in_value'] += $v;
             } else {
@@ -60,7 +62,7 @@ class ItemLedgerService
                 'm' => $m,
                 'in' => $m->qty > 0 ? $m->qty : null,
                 'out' => $m->qty < 0 ? -$m->qty : null,
-                'unit_cost' => Money::fromMinor((int) round(abs($v) / max(1, abs($m->qty)))),
+                'unit_cost' => $m->qty === 0 ? null : Money::fromMinor((int) round(abs($v) / max(1, abs($m->qty)))),
                 'value' => Money::fromMinor($v),
                 'balance_qty' => $qty,
                 'balance_value' => Money::fromMinor($value),
