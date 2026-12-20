@@ -272,6 +272,14 @@ class Phase7Test extends TestCase
         $this->assertSame('1100.000', app(\App\Services\Inventory\InventoryService::class)->currentUnitCost($ph, $this->w1));
         $this->assertSame('200.000', $this->bal('capital_reserve'));
         $this->assertSame('amount', \App\Models\Setting::get('price_mode')); // تُحفظ كافتراضية
+        // بدون إعادة تقييم التكلفة لا تتكرر الزيادة: 11 ← 12 تضيف 100 فقط (تكلفة الاستبدال 1100 ← 1200)
+        $k3 = Item::create(['code' => 'K3', 'name' => 'هاتف ل', 'category_id' => $phones->id, 'sale_price' => 1100, 'price_rate' => 10, 'cost_rate' => 10]);
+        app(StockDocumentService::class)->postOpening(['doc_date' => now()->startOfMonth()->toDateString(), 'warehouse_id' => $this->w1->id,
+            'lines' => [['item_id' => $k3->id, 'qty' => 1, 'unit_cost' => '1000']]]);
+        $svc->apply([$k3->id], [$phones->id], false, '11', null, 0, false, $this->admin, 'amount');
+        $this->assertSame('1200.000', $k3->fresh()->sale_price);
+        $svc->apply([$k3->id], [$phones->id], false, '12', null, 0, false, $this->admin, 'amount');
+        $this->assertSame('1300.000', $k3->fresh()->sale_price);
     }
 
     public function test_revalue_stock_cost_when_dollar_rises_and_falls(): void

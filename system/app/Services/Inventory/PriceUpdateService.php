@@ -60,10 +60,12 @@ class PriceUpdateService
             // تكلفة القطعة: متوسط الرصيد الحالي، وإلا آخر تكلفة شراء
             $unit = ($stock->q ?? 0) > 0 ? $value / 1000 / $stock->q : (float) $i->last_cost;
             $newUnit = $unit * $costFactor;
-            // ثبات مبلغ الربح: يُضاف للسعر فرق التكلفة فقط. بدون تكلفة معروفة يُستعمل ثبات النسبة.
+            // ثبات مبلغ الربح: يُضاف للسعر فرق تكلفة الاستبدال منذ سعر الدولار الذي بُني عليه السعر
+            // (وليس منذ سعر التكلفة، حتى لا تتكرر الزيادة إن لم تُعَد قيمة التكلفة سابقاً). بدون تكلفة معروفة: ثبات النسبة.
             $byAmount = $mode === 'amount' && $unit > 0;
+            $priceDelta = $unit * ((float) $newRate - $base) / $costBase;
             $calc = fn ($p) => $p === null || (float) $p <= 0 ? null : number_format($this->round(
-                $byAmount ? (float) $p + ($newUnit - $unit) : (float) $p * $factor, $step), 3, '.', '');
+                $byAmount ? (float) $p + $priceDelta : (float) $p * $factor, $step), 3, '.', '');
 
             return ['item' => $i, 'base_rate' => $base, 'cost_rate' => $costBase, 'factor' => $factor, 'cost_factor' => $costFactor, 'sale' => $i->sale_price, 'new_sale' => $calc($i->sale_price),
                 'wholesale' => $i->wholesale_price, 'new_wholesale' => $calc($i->wholesale_price),

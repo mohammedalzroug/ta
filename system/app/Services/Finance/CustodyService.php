@@ -87,7 +87,7 @@ class CustodyService
                 return [[['account_id' => $box->id, 'debit' => $v], ['account_id' => $custody->id, 'credit' => $v]], "رد باقي العهدة إلى {$box->name}"];
             })(),
             'expense' => (function () use ($data, $custody, $v) {
-                $exp = Account::where('is_group', false)->where('is_active', true)->where('type', 'expense')->find($data['account_id'] ?? 0)
+                $exp = $this->expenseAccounts()->firstWhere('id', (int) ($data['account_id'] ?? 0))
                     ?? throw new AccountingException('اختر حساب المصروف.');
 
                 return [[['account_id' => $exp->id, 'debit' => $v], ['account_id' => $custody->id, 'credit' => $v]], "مصروف من العهدة — {$exp->name}"];
@@ -104,6 +104,15 @@ class CustodyService
 
             return $entry;
         });
+    }
+
+    /** مصروفات نقدية يُصرف عليها من العهدة: الرواتب والنسب والإهلاك والعجز والتالف وتكلفة المبيعات لها شاشاتها */
+    public function expenseAccounts(): Collection
+    {
+        return Account::where('type', 'expense')->where('is_group', false)->where('is_active', true)
+            ->where(fn ($q) => $q->whereNull('system_key')->orWhereNotIn('system_key', ['cogs', 'exp_inventory_shortage', 'exp_inventory_damage', 'exp_inventory_fx_loss',
+                'exp_depreciation', 'purchase_return_diff', 'exp_salaries', 'exp_technicians', 'exp_commissions', 'exp_bonuses', 'exp_cash_short', 'exp_card_fees']))
+            ->orderByRaw("CASE WHEN system_key = 'exp_misc' THEN 0 ELSE 1 END")->orderBy('code')->get();
     }
 
     /** حركات حساب العهدة مع الرصيد بعد كل حركة */

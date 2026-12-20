@@ -35,11 +35,7 @@ class CustodyController extends Controller
     public function show(Request $request, Account $account, TreasuryService $treasury)
     {
         $account = $this->custody->assertCustody($account->id, $request->user());
-        $expenses = Account::where('type', 'expense')->where('is_group', false)->where('is_active', true)
-            // مصروفات نقدية فقط: الرواتب والنسب والإهلاك والعجز لها شاشاتها
-            ->where(fn ($q) => $q->whereNull('system_key')->orWhereNotIn('system_key', ['cogs', 'exp_inventory_shortage', 'exp_inventory_damage', 'exp_depreciation',
-                'purchase_return_diff', 'exp_salaries', 'exp_technicians', 'exp_commissions', 'exp_bonuses', 'exp_cash_short', 'exp_card_fees']))
-            ->orderByRaw("CASE WHEN system_key = 'exp_misc' THEN 0 ELSE 1 END")->orderBy('code')->get();
+        $expenses = $this->custody->expenseAccounts();
 
         return view('finance.custody.show', [
             'account' => $account,
