@@ -18,6 +18,9 @@ class SimulateShop extends Command
         {--every=1 : محاكاة يوم من كل N أيام (للتجربة السريعة)}
         {--new-year-days=10 : أيام العمل في السنة الجديدة بعد الإقفال}
         {--seed=2025 : بذرة الأرقام العشوائية}
+        {--years=1 : عدد السنوات المتتالية (كل سنة تُقفل ثم تبدأ التالية)}
+        {--big : الوضع الكبير: 10 موظفين (مدير، 7 مبيعات، 2 مشتريات)، ~100 فاتورة بيع و~10 فواتير شراء يومياً}
+        {--items=3000 : عدد الأصناف في الوضع الكبير (تُدخل بملف إكسل الرصيد الافتتاحي)}
         {--force : بدون سؤال التأكيد}';
 
     protected $description = 'محاكاة سنة كاملة لمحل هواتف (مبيعات، مشتريات، صيانة، ورديات، مرتبات، إقفال السنة) وقياس الأداء وفحص السلامة';
@@ -27,8 +30,9 @@ class SimulateShop extends Command
         if (! $this->option('force') && ! $this->confirm('سيتم مسح كل البيانات في قاعدة البيانات الحالية وإنشاء بيانات تجريبية. هل تريد المتابعة؟')) {
             return self::FAILURE;
         }
-        $year = (int) ($this->option('year') ?: now()->year - 1);
-        if ($year >= now()->year) {
+        $years = max(1, (int) $this->option('years'));
+        $year = (int) ($this->option('year') ?: now()->year - $years);
+        if ($year + $years - 1 >= now()->year) {
             $this->error('السنة المحاكاة يجب أن تكون منتهية (قبل السنة الحالية) حتى يمكن إقفالها.');
 
             return self::FAILURE;
@@ -38,10 +42,10 @@ class SimulateShop extends Command
         Artisan::call('db:seed', ['--class' => 'BaseSeeder', '--force' => true]);
         \DB::connection()->disableQueryLog();
 
-        $this->info("محاكاة السنة {$year} ...");
+        $this->info($years > 1 ? "محاكاة السنوات {$year} حتى ".($year + $years - 1).' ...' : "محاكاة السنة {$year} ...");
         $sim = new ShopSimulator((int) $this->option('seed'));
         $sim->log = fn ($s) => $this->line($s);
-        $r = $sim->run($year, (float) $this->option('scale'), (int) $this->option('every'), (int) $this->option('new-year-days'));
+        $r = $sim->run($year, (float) $this->option('scale'), (int) $this->option('every'), (int) $this->option('new-year-days'), $years, (bool) $this->option('big'), (int) $this->option('items'));
 
         $this->newLine();
         $this->info(sprintf('الزمن الكلي: %.1f ثانية', $r['seconds']));

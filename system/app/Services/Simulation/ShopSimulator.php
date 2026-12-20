@@ -106,34 +106,56 @@ class ShopSimulator
 
     private string $today = '';
 
+    /** عدد السنوات المحاكاة (كل سنة تُقفل ثم تبدأ التالية) */
+    private int $years = 1;
+
+    /** الوضع الكبير: 10 موظفين، آلاف الأصناف، ~100 فاتورة بيع و~10 فواتير شراء يومياً */
+    private bool $big = false;
+
+    private int $itemCount = 3000;
+
+    /** @var array<string, list<int>> أصناف كل قسم (لاختيار سريع مع آلاف الأصناف) */
+    private array $byCat = [];
+
+    private ?string $priceRate = null;
+
+    /** @var array<string, Account> عهدة كل موظف مشتريات */
+    private array $custody = [];
+
     public function __construct(private int $seed = 2025) {}
 
-    public function run(int $year, float $scale = 1.0, int $every = 1, int $newYearDays = 10): array
+    public function run(int $year, float $scale = 1.0, int $every = 1, int $newYearDays = 10, int $years = 1, bool $big = false, int $itemCount = 3000): array
     {
         mt_srand($this->seed);
         $this->year = $year;
+        $this->years = max(1, $years);
+        $this->big = $big;
+        $this->itemCount = max(100, $itemCount);
         $this->scale = max(0.05, $scale);
         $this->every = max(1, $every);
         $this->newYearDays = $newYearDays;
         $started = microtime(true);
         try {
             $this->setup();
-            $day = Carbon::create($year, 1, 1);
-            $end = Carbon::create($year, 12, 31);
-            $i = 0;
-            while ($day->lte($end)) {
-                if ($i % $this->every === 0 || $day->isLastOfMonth()) {
-                    $this->simulateDay($day->copy());
+            for ($y = $year; $y < $year + $this->years; $y++) {
+                $day = Carbon::create($y, 1, 1);
+                $end = Carbon::create($y, 12, 31);
+                $i = 0;
+                while ($day->lte($end)) {
+                    if ($i % $this->every === 0 || $day->isLastOfMonth()) {
+                        $this->simulateDay($day->copy());
+                    }
+                    if ($day->isLastOfMonth()) {
+                        $this->say(sprintf('  %s: %s فاتورة بيع، %s فاتورة شراء حتى الآن (%.0f ث)', $day->format('Y-m'), number_format($this->count('بيع نقطة البيع') + $this->count('بيع جملة')),
+                            number_format($this->count('شراء محلي')), microtime(true) - $started));
+                    }
+                    $day->addDay();
+                    $i++;
                 }
-                if ($day->isLastOfMonth()) {
-                    $this->say(sprintf('  %s: %s فاتورة بيع حتى الآن', $day->format('Y-m'), number_format($this->count('بيع نقطة البيع') + $this->count('بيع جملة'))));
-                }
-                $day->addDay();
-                $i++;
+                $this->closeYear($y);
             }
-            $this->closeYear();
             for ($k = 0; $k < $this->newYearDays; $k++) {
-                $this->simulateDay(Carbon::create($year + 1, 1, 1)->addDays($k));
+                $this->simulateDay(Carbon::create($year + $this->years, 1, 1)->addDays($k));
             }
         } finally {
             Carbon::setTestNow();
@@ -161,6 +183,22 @@ class ShopSimulator
         $role = fn ($key) => Role::where('key', $key)->value('id');
         $mk = fn ($username, $name, $roleKey, $branch, $pass = '123456') => User::updateOrCreate(['username' => $username],
             ['name' => $name, 'password' => $pass, 'role_id' => $role($roleKey), 'branch_id' => $branch?->id]);
+        if ($this->big) {
+            // 10 موظفين: مدير (يعمل محاسباً أيضاً)، 7 مبيعات، 2 مشتريات
+            $admin = $mk('admin', 'المدير', 'admin', null, 'admin123');
+            $this->u = [
+                'admin' => $admin, 'accountant' => $admin, 'tech1' => $admin,
+                'cashier1' => $mk('cashier1', 'كاشير الرئيسي 1', 'cashier', $main),
+                'cashier3' => $mk('cashier3', 'كاشير الرئيسي 2', 'cashier', $main),
+                'cashier4' => $mk('cashier4', 'كاشير الرئيسي 3', 'cashier', $main),
+                'cashier5' => $mk('cashier5', 'كاشير الرئيسي 4', 'cashier', $main),
+                'cashier2' => $mk('cashier2', 'كاشير الفرع الثاني 1', 'cashier', $second),
+                'cashier6' => $mk('cashier6', 'كاشير الفرع الثاني 2', 'cashier', $second),
+                'wholesale1' => $mk('wholesale1', 'بائع الجملة', 'wholesale', $main),
+                'purchaser1' => $mk('purchaser1', 'مشتريات الرئيسي', 'purchaser', $main),
+                'purchaser2' => $mk('purchaser2', 'مشتريات الفرع الثاني', 'purchaser', $second),
+            ];
+        } else {
         $this->u = [
             'admin' => $mk('admin', 'المدير', 'admin', null, 'admin123'),
             'accountant' => $mk('accountant', 'المحاسب', 'accountant', null),
@@ -171,24 +209,27 @@ class ShopSimulator
             'tech1' => $mk('tech1', 'فني الصيانة', 'technician', $main),
             'purchaser1' => $mk('purchaser1', 'مشتريات', 'purchaser', $main),
         ];
+        }
         Auth::login($this->u['admin']);
 
-        FiscalYear::firstOrCreate(['name' => (string) $y], ['start_date' => "{$y}-01-01", 'end_date' => "{$y}-12-31", 'status' => 'open', 'valuation_method' => 'average']);
-        FiscalYear::firstOrCreate(['name' => (string) ($y + 1)], ['start_date' => ($y + 1).'-01-01', 'end_date' => ($y + 1).'-12-31', 'status' => 'open', 'valuation_method' => 'average']);
+        for ($fy = $y; $fy <= $y + $this->years; $fy++) {
+            FiscalYear::firstOrCreate(['name' => (string) $fy], ['start_date' => "{$fy}-01-01", 'end_date' => "{$fy}-12-31", 'status' => 'open', 'valuation_method' => 'average']);
+        }
 
         // سعر صرف يومي: مسار عشوائي بين 6.9 و 7.9
         $r = 7.20;
         $rows = [];
         $d = Carbon::create($y, 1, 1);
-        $last = Carbon::create($y + 1, 1, 31);
+        $last = Carbon::create($y + $this->years, 1, 31);
         while ($d->lte($last)) {
-            $r = max(6.9, min(7.9, $r + (mt_rand(-100, 104) / 10000)));
+            // الوضع الكبير: الدولار يتحرك أوسع ويرتفع ببطء عبر السنوات (لاختبار تحديث الأسعار والاحتياطي)
+            $r = $this->big ? max(6.5, min(9.5, $r + (mt_rand(-100, 108) / 10000))) : max(6.9, min(7.9, $r + (mt_rand(-100, 104) / 10000)));
             $this->rates[$d->toDateString()] = number_format($r, 4, '.', '');
             $rows[] = ['currency_code' => 'USD', 'rate_date' => $d->toDateString(), 'rate' => number_format($r, 4, '.', ''), 'created_by' => $this->u['admin']->id,
                 'created_at' => now(), 'updated_at' => now()];
             $d->addDay();
         }
-        ExchangeRate::where('currency_code', 'USD')->whereBetween('rate_date', ["{$y}-01-01", ($y + 1).'-01-31'])->delete();
+        ExchangeRate::where('currency_code', 'USD')->whereDateBetween('rate_date', "{$y}-01-01", ($y + $this->years).'-01-31')->delete();
         foreach (array_chunk($rows, 200) as $chunk) {
             ExchangeRate::insert($chunk);
         }
@@ -199,16 +240,38 @@ class ShopSimulator
             $this->emp['cashier3'] = $e->create(['name' => 'سارة الكاشير', 'phone' => '0911230006', 'job_title' => 'كاشير', 'branch_id' => $main->id, 'user_id' => $this->u['cashier3']->id, 'base_salary' => 1400]);
             $this->emp['cashier2'] = $e->create(['name' => 'خالد الكاشير', 'phone' => '0921230002', 'job_title' => 'كاشير', 'branch_id' => $second->id, 'user_id' => $this->u['cashier2']->id, 'base_salary' => 1400]);
             $this->emp['wholesale1'] = $e->create(['name' => 'مراد بائع الجملة', 'phone' => '0911230003', 'job_title' => 'بائع جملة', 'branch_id' => $main->id, 'user_id' => $this->u['wholesale1']->id, 'base_salary' => 1800]);
-            $this->emp['tech'] = $e->create(['name' => 'أسامة الفني', 'phone' => '0911230004', 'job_title' => 'فني صيانة', 'branch_id' => $main->id, 'user_id' => $this->u['tech1']->id,
+            $this->emp['tech'] = $e->create(['name' => 'أسامة الفني', 'phone' => '0911230004', 'job_title' => 'فني صيانة', 'branch_id' => $main->id, 'user_id' => $this->big ? null : $this->u['tech1']->id,
                 'base_salary' => 1000, 'is_technician' => true, 'technician_rate' => 40]);
             $this->emp['soft'] = $e->create(['name' => 'يوسف فني البرمجة', 'phone' => '0911230005', 'job_title' => 'فني برمجة وتركيب', 'branch_id' => $main->id,
                 'base_salary' => 900, 'is_technician' => true, 'technician_rate' => 30]);
             $this->emp['store'] = $e->create(['name' => 'عمر أمين المخزن', 'phone' => '0911230007', 'job_title' => 'أمين مخزن', 'branch_id' => $main->id,
                 'user_id' => $this->u['purchaser1']->id, 'base_salary' => 1300]);
+            if ($this->big) {
+                foreach ([['cashier4', 'هشام الكاشير', $main, 1400], ['cashier5', 'منى الكاشير', $main, 1400], ['cashier6', 'طارق الكاشير', $second, 1350],
+                    ['purchaser2', 'نبيل المشتريات', $second, 1300]] as $n => [$key, $name, $b, $sal]) {
+                    $this->emp[$key] = $e->create(['name' => $name, 'phone' => '09112310'.str_pad((string) $n, 2, '0', STR_PAD_LEFT), 'job_title' => str_starts_with($key, 'cashier') ? 'كاشير' : 'مشتريات',
+                        'branch_id' => $b->id, 'user_id' => $this->u[$key]->id, 'base_salary' => $sal]);
+                }
+            }
         });
 
         $this->openingEntry();
-        $this->items();
+        $this->big ? $this->bigItems() : $this->items();
+        if ($this->big) {
+            $this->op('موردون محليون إضافيون', function () {
+                foreach (['شركة الأمل للهواتف', 'مؤسسة النور للإكسسوارات', 'مركز قطع الغيار الأصلية'] as $n) {
+                    $this->suppliers[$n] ??= Supplier::where('name', $n)->first();
+                }
+                foreach (['مخازن الشروق للإكسسوارات', 'شركة الوفاء للكفرات والحمايات', 'مؤسسة البيان للسماعات', 'مستودع الأندلس للشواحن والكوابل', 'وكالة النجم للهواتف'] as $n) {
+                    $this->suppliers[$n] = app(\App\Services\Purchasing\SupplierService::class)->create(['name' => $n, 'phone' => '0913'.mt_rand(100000, 999999), 'currency_code' => 'LYD', 'payment_days' => 30]);
+                }
+            });
+            $this->op('فتح عهد المشتريات', function () use ($main, $second) {
+                $c = app(\App\Services\Finance\CustodyService::class);
+                $this->custody['purchaser1'] = $c->open('نبيل وعمر — مشتريات الرئيسي', $main->id);
+                $this->custody['purchaser2'] = $c->open('مشتريات الفرع الثاني', $second->id);
+            });
+        }
         $this->op('شركات التوصيل وقاعدة العمولة', function () {
             $d = app(DeliveryService::class);
             $this->companies[] = $d->saveCompany(['name' => 'شركة التوصيل السريع', 'phone' => '0913334444', 'default_fee' => 15]);
@@ -339,9 +402,172 @@ class ShopSimulator
                 $docs->postOpening(['doc_date' => $this->today, 'warehouse_id' => $this->wh[$w]->id, 'notes' => 'جرد بداية السنة', 'lines' => $open[$w]]);
             }
         });
+        $this->indexItems();
+    }
+
+    private function indexItems(): void
+    {
+        $this->items = [];
+        $this->byCat = [];
         foreach (Item::with('category')->get() as $item) {
             $this->items[$item->id] = $item;
+            $this->byCat[$item->category->name][] = $item->id;
         }
+    }
+
+    /**
+     * الوضع الكبير: آلاف الأصناف تُدخل كما يفعل المحل فعلاً — ملف إكسل الرصيد الافتتاحي لكل مستودع
+     * (بالباركود والضمان، وIMEI لكل هاتف في الرئيسي)، عبر نفس خدمة شاشة الاستيراد.
+     */
+    private function bigItems(): void
+    {
+        $brands = [['سامسونج', ['Galaxy A05', 'Galaxy A15', 'Galaxy A25', 'Galaxy A35', 'Galaxy A55', 'Galaxy S23', 'Galaxy S24', 'Galaxy M14', 'Galaxy Z Flip5', 'Galaxy Note 20']],
+            ['شاومي', ['Redmi 13C', 'Redmi 12', 'Redmi Note 12', 'Redmi Note 13', 'Redmi Note 13 Pro', 'Poco X6', 'Poco M6', 'Xiaomi 13T', 'Xiaomi 14', 'Redmi A3']],
+            ['آيفون', ['11', '12', '13', '13 Pro', '14', '14 Pro', '15', '15 Plus', '15 Pro', '15 Pro Max']],
+            ['تكنو', ['Spark 10', 'Spark 20', 'Spark 20 Pro', 'Camon 20', 'Camon 30', 'Pova 5', 'Pop 8', 'Spark Go', 'Phantom V', 'Pova 6']],
+            ['إنفينكس', ['Hot 30', 'Hot 40', 'Hot 40 Pro', 'Note 30', 'Note 40', 'Smart 8', 'Zero 30', 'GT 20', 'Hot 40i', 'Smart 7']],
+            ['أوبو', ['A17', 'A38', 'A58', 'A78', 'A98', 'Reno 10', 'Reno 11', 'A18', 'A79', 'Find X5']],
+            ['ريلمي', ['C51', 'C53', 'C55', 'C67', 'Note 50', '11', '11 Pro', '12', 'GT 6', 'Narzo 60']],
+            ['هونر', ['X6a', 'X7b', 'X8b', 'X9b', '90', 'Magic 6', '200', 'X5 Plus', 'Play 8', 'X8a']],
+            ['فيفو', ['Y17s', 'Y27', 'Y36', 'Y100', 'V29', 'V30', 'Y03', 'Y28', 'T2', 'X100']],
+            ['نوكيا', ['C12', 'C22', 'C32', 'G22', 'G42', 'X30', '105', '110', '2660 Flip', 'C21']]];
+        $models = [];
+        foreach ($brands as [$b, $ms]) {
+            foreach ($ms as $m) {
+                $models[] = "{$b} {$m}";
+            }
+        }
+        $want = $this->itemCount;
+        $quota = ['هواتف' => 0.10, 'قطع غيار' => 0.13, 'كفرات' => 0.30, 'حمايات شاشة' => 0.17, 'شواحن' => 0.07, 'كوابل' => 0.07, 'سماعات' => 0.08, 'إكسسوارات' => 0.08];
+        $gen = [
+            'هواتف' => function () use ($models) {
+                foreach ($models as $k => $m) {
+                    foreach (['64GB', '128GB', '256GB'] as $j => $gb) {
+                        $cost = (str_contains($m, 'آيفون') ? 2600 : (str_contains($m, 'نوكيا') ? 120 : 420)) + ($k % 10) * (str_contains($m, 'آيفون') ? 320 : 140) + $j * 160;
+                        yield ["{$m} — {$gb}", $cost, 1.16, true];
+                    }
+                }
+            },
+            'قطع غيار' => function () use ($models) {
+                foreach (['شاشة', 'بطارية', 'منفذ شحن', 'زجاج خلفي', 'كاميرا خلفية', 'سماعة مكالمات'] as $j => $part) {
+                    foreach ($models as $k => $m) {
+                        yield ["{$part} {$m}", [140, 60, 12, 45, 90, 18][$j] * (str_contains($m, 'آيفون') ? 1.8 : 1) + $k % 7 * 5, 1.5, false];
+                    }
+                }
+            },
+            'كفرات' => function () use ($models) {
+                foreach (['سيليكون', 'شفاف', 'جلد محفظة', 'مضاد للصدمات', 'مغناطيسي', 'كربون'] as $j => $t) {
+                    foreach ($models as $k => $m) {
+                        foreach (['أسود', 'أزرق', 'وردي'] as $c => $color) {
+                            yield ["كفر {$t} {$m} {$color}", 3 + $j * 2 + $c * 0.5, 2.6, false];
+                        }
+                    }
+                }
+            },
+            'حمايات شاشة' => function () use ($models) {
+                foreach (['زجاج 9H', 'خصوصية', 'نانو مرن', 'زجاج كامل الحواف', 'مضاد للانعكاس', 'حماية كاميرا'] as $j => $t) {
+                    foreach ($models as $m) {
+                        yield ["حماية {$t} {$m}", 1.5 + $j * 1.2, 3.5, false];
+                    }
+                }
+            },
+            'شواحن' => function () {
+                foreach (['سامسونج', 'أنكر', 'باسيوس', 'شاومي', 'جرين', 'يوجرين', 'أوراكس', 'لينوفو'] as $k => $b) {
+                    foreach (['10W', '18W', '20W', '25W', '33W', '45W', '65W', 'سيارة مزدوج', 'لاسلكي 15W', 'شاحن ساعة', 'رأس فقط 20W', 'مع كابل Type-C', 'مع كابل لايتننغ', 'GaN 100W', 'مكتبي 4 منافذ', 'سفر متعدد', 'سيارة سريع 30W', 'مغناطيسي', 'متنقل 2 منفذ', 'أصلي', 'PD 30W', 'PD 35W', 'QC 3.0', 'سيارة 3 منافذ', 'بطيء 5W', '40W', '120W'] as $j => $t) {
+                        yield ["شاحن {$b} {$t}", 9 + $j * 3 + $k, 1.9, false];
+                    }
+                }
+            },
+            'كوابل' => function () {
+                foreach (['سامسونج', 'أنكر', 'باسيوس', 'شاومي', 'جرين', 'يوجرين', 'أوراكس', 'لينوفو'] as $k => $b) {
+                    foreach (['Type-C إلى Type-C', 'Type-C إلى USB', 'لايتننغ', 'Micro USB', '3 في 1'] as $j => $t) {
+                        foreach (['0.5م', '1م', '2م', '3م', 'مضفر 1م', 'مضفر 2م'] as $l => $len) {
+                            yield ["كابل {$b} {$t} {$len}", 3 + $j * 2 + $l + $k * 0.5, 2.2, false];
+                        }
+                    }
+                }
+            },
+            'سماعات' => function () {
+                foreach (['سامسونج', 'أنكر', 'باسيوس', 'شاومي', 'جي بي إل', 'سوني', 'لينوفو', 'كيو سي واي'] as $k => $b) {
+                    foreach (['بلوتوث لاسلكية', 'إيربودز', 'سلكية 3.5مم', 'سلكية Type-C', 'رأس كبيرة', 'رياضية', 'ألعاب', 'عازلة للضوضاء', 'مكبر صوت صغير', 'مكبر صوت كبير',
+                        'سماعة سيارة', 'لاسلكية برو', 'نكباند', 'أطفال', 'سلكية لايتننغ', 'بلوتوث بطارية كبيرة', 'سماعة أذن واحدة', 'مكبر مقاوم للماء', 'ميكروفون لاسلكي', 'إيربودز برو', 'جيمنج RGB', 'كلاسيك', 'مايك مدمج', 'ستيريو', 'مينى', 'برو ماكس', 'سبورت', 'لايت', 'نيو', 'إيكو'] as $j => $t) {
+                        yield ["سماعة {$b} {$t}", 6 + $j * 4 + $k * 2, 1.8, false];
+                    }
+                }
+            },
+            'إكسسوارات' => function () {
+                foreach (['باور بنك 5000mAh', 'باور بنك 10000mAh', 'باور بنك 20000mAh', 'حامل سيارة', 'حامل مكتبي', 'عصا سيلفي', 'ساعة ذكية', 'سوار ذكي', 'ذاكرة 32GB', 'ذاكرة 64GB',
+                    'ذاكرة 128GB', 'فلاشة 64GB', 'قلم لمس', 'حلقة إصبع', 'منظف شاشة', 'إضاءة تصوير', 'ترايبود', 'محول OTG', 'قارئ ذاكرة', 'حقيبة هاتف', 'مروحة هاتف', 'لاصق خلفي', 'شريحة نانو', 'وصلة HDMI', 'حامل دراجة'] as $j => $t) {
+                    foreach (['أسود', 'أبيض', 'أزرق', 'أحمر', 'ذهبي', 'فضي', 'وردي', 'أخضر', 'رمادي', 'بنفسجي', 'كحلي'] as $c => $color) {
+                        yield ["{$t} {$color}", 5 + $j * 4 + $c, 1.9, false];
+                    }
+                }
+            },
+        ];
+        $rows = ['main' => [], 'second' => []];
+        $n = 0;
+        $imei = 351000000000000;
+        foreach ($quota as $cat => $share) {
+            $limit = (int) round($want * $share);
+            $k = 0;
+            foreach ($gen[$cat]() as [$name, $cost, $markup, $phone]) {
+                if ($k++ >= $limit) {
+                    break;
+                }
+                $n++;
+                $cost = round($cost, 2);
+                $price = $phone ? round($cost * $markup / 5) * 5 : max(5, round($cost * $markup / 0.5) * 0.5);
+                $whole = $phone ? round($cost * 1.07 / 5) * 5 : round($price * 0.82, 1);
+                $barcode = '629'.str_pad((string) $n, 10, '0', STR_PAD_LEFT);
+                $war = $phone ? (str_contains($name, 'آيفون') ? 12 : 6) : ($cat === 'سماعات' || $cat === 'إكسسوارات' && str_contains($name, 'ساعة') ? 3 : '');
+                [$q1, $q2] = $phone ? [mt_rand(2, 6), mt_rand(0, 3)] : ($cat === 'قطع غيار' ? [mt_rand(1, 6), mt_rand(0, 2)] : [mt_rand(5, 40), mt_rand(0, 20)]);
+                $base = ['', $name, $cat, $barcode, 'قطعة'];
+                if ($phone) {
+                    for ($u = 0; $u < $q1; $u++) {
+                        $rows['main'][] = [...$base, 1, $cost, $price, $whole, (string) ($imei++), $war];
+                    }
+                } else {
+                    $rows['main'][] = [...$base, $q1, $cost, $price, $whole, '', $war];
+                }
+                if ($q2 > 0) {
+                    $rows['second'][] = [...$base, $q2, $cost, $price, $whole, '', ''];
+                }
+            }
+        }
+        $svc = app(\App\Services\Inventory\StockImportService::class);
+        $dir = storage_path('app/simulation');
+        @mkdir($dir, 0775, true);
+        foreach (['main', 'second'] as $w) {
+            $this->op('استيراد الرصيد الافتتاحي من إكسل', function () use ($rows, $w, $dir, $svc) {
+                $path = "{$dir}/opening-{$w}.xlsx";
+                $writer = new \OpenSpout\Writer\XLSX\Writer;
+                $writer->openToFile($path);
+                $writer->addRow(\OpenSpout\Common\Entity\Row::fromValues(array_values(\App\Services\Inventory\StockImportService::COLUMNS)));
+                foreach ($rows[$w] as $r) {
+                    $writer->addRow(\OpenSpout\Common\Entity\Row::fromValues($r));
+                }
+                $writer->close();
+                $parsed = $svc->parse($path, 'xlsx', true);
+                if ($parsed['errors'] > 0) {
+                    $bad = collect($parsed['rows'])->filter(fn ($r) => $r['errors'])->take(5)->map(fn ($r) => $r['row'].': '.implode('، ', $r['errors']))->implode(' | ');
+                    throw new AccountingException("أخطاء في ملف {$w}: {$parsed['errors']} — {$bad}");
+                }
+                $svc->import($parsed, ['doc_date' => $this->today, 'warehouse_id' => $this->wh[$w]->id, 'notes' => 'رصيد أول المدة من ملف إكسل'], $this->u['admin'], false);
+
+                return count($rows[$w]);
+            }, $w === 'main' ? 'المستودع الرئيسي' : 'الفرع الثاني');
+        }
+        // إعدادات بعد الاستيراد: قطع الغيار، وحد إعادة الطلب حسب نوع الصنف
+        DB::table('items')->whereIn('category_id', ItemCategory::where('name', 'قطع غيار')->select('id'))->update(['is_spare_part' => true, 'min_qty' => 2]);
+        DB::table('items')->whereIn('category_id', ItemCategory::where('name', 'هواتف')->select('id'))->update(['min_qty' => 2]);
+        DB::table('items')->where('min_qty', 0)->update(['min_qty' => 5]);
+        foreach (StockBalance::selectRaw('item_id, SUM(qty) q, SUM(avg_value) v')->groupBy('item_id')->get() as $b) {
+            if ($b->q > 0) {
+                DB::table('items')->where('id', $b->item_id)->whereNull('last_cost')->update(['last_cost' => round($b->v / $b->q, 3)]);
+            }
+        }
+        $this->indexItems();
+        $this->say(sprintf('  الأصناف: %s صنف في %s قسماً', number_format(count($this->items)), count($this->byCat)));
     }
 
     // ───────────────────────────── اليوم ─────────────────────────────
@@ -352,11 +578,14 @@ class ShopSimulator
         $this->loadStock();
         $friday = $day->isFriday();
         // عند محاكاة يوم من كل N أيام يمثّل اليوم مبيعات الأيام التي يغطيها (حتى تبقى السنة واقعية)
-        $f = ($friday ? 0.5 : 1.0) * ($day->year === $this->year ? $this->every : 1);
+        $f = ($friday ? 0.5 : 1.0) * ($day->year < $this->year + $this->years ? $this->every : 1);
 
         $this->morning();
         // نقطة البيع: كاشيران في الرئيسي وكاشير في الفرع الثاني
-        foreach ([['cashier1', 'main', 12], ['cashier3', 'main', 10], ['cashier2', 'second', 11]] as [$u, $w, $avg]) {
+        // الوضع الكبير: 6 كاشيرات ~16 فاتورة لكل منهم + الجملة ≈ 100 فاتورة بيع يومياً
+        $tills = $this->big ? [['cashier1', 'main', 17], ['cashier3', 'main', 17], ['cashier4', 'main', 16], ['cashier5', 'main', 15], ['cashier2', 'second', 15], ['cashier6', 'second', 14]]
+            : [['cashier1', 'main', 12], ['cashier3', 'main', 10], ['cashier2', 'second', 11]];
+        foreach ($tills as [$u, $w, $avg]) {
             $n = $this->poisson($avg * $this->scale * $f);
             for ($k = 0; $k < $n; $k++) {
                 $this->at($day->toDateString().sprintf(' %02d:%02d', 10 + intdiv($k * 10, max(1, $n)), mt_rand(0, 59)));
@@ -364,7 +593,7 @@ class ShopSimulator
             }
         }
         // الجملة
-        $n = $this->poisson(3 * $this->scale * $f);
+        $n = $this->poisson(($this->big ? 4 : 3) * $this->scale * $f);
         for ($k = 0; $k < $n; $k++) {
             $this->wholesaleSale();
         }
@@ -433,7 +662,7 @@ class ShopSimulator
             }
         } elseif ($roll <= 72) {
             foreach ($this->pick($w, ['هواتف'], 1) as $id) {
-                $lines[$id] = ['item_id' => $id, 'qty' => 1];
+                $lines[$id] = ['item_id' => $id, 'qty' => 1] + ($this->big ? ['imei' => '35'.mt_rand(1000000, 9999999).mt_rand(100000, 999999)] : []);
             }
             foreach ($this->pick($w, ['حمايات شاشة', 'كفرات'], mt_rand(0, 2)) as $id) {
                 $lines[$id] = ['item_id' => $id, 'qty' => 1];
@@ -591,8 +820,12 @@ class ShopSimulator
             }
         }
         // أسبوعياً: إعادة الطلب، تحويل للفرع الثاني، قبض من العملاء، تسوية البطاقات، إيداع الإيرادات، مصروفات نثرية
-        if ($this->once("reorder.{$week}")) {
+        // إعادة الطلب: أسبوعياً، وفي الوضع الكبير يومياً (~10 فواتير شراء في اليوم)
+        if ($this->once($this->big ? "reorder.{$this->today}" : "reorder.{$week}")) {
             $this->replenish();
+        }
+        if ($this->big) {
+            $this->bigBackOffice($day, $week, $m);
         }
         if ($this->once("receipts.{$week}")) {
             foreach ([...$this->wholesaleLyd, ...$this->retail] as $c) {
@@ -688,7 +921,10 @@ class ShopSimulator
         if (in_array($day->month, [3, 6, 9, 12], true)) {
             $this->stocktake();
         }
-        if ($day->month === 12 && $day->year === $this->year) {
+        if ($day->month === 12 && $day->year < $this->year + $this->years) {
+            if ($this->big) {
+                $this->bigYearEnd();
+            }
             $this->op('إعادة تقييم الدولار', fn () => app(ClosingService::class)->revalue($this->today, $this->rate(), $this->u['admin']));
         }
     }
@@ -732,6 +968,9 @@ class ShopSimulator
     {
         $this->loadStock();
         $byCat = ['هواتف' => 'شركة الأمل للهواتف', 'قطع غيار' => 'مركز قطع الغيار الأصلية'];
+        $bigSup = ['هواتف' => ['شركة الأمل للهواتف', 'وكالة النجم للهواتف'], 'قطع غيار' => ['مركز قطع الغيار الأصلية'], 'كفرات' => ['شركة الوفاء للكفرات والحمايات', 'مخازن الشروق للإكسسوارات'],
+            'حمايات شاشة' => ['شركة الوفاء للكفرات والحمايات'], 'شواحن' => ['مستودع الأندلس للشواحن والكوابل', 'مؤسسة النور للإكسسوارات'], 'كوابل' => ['مستودع الأندلس للشواحن والكوابل'],
+            'سماعات' => ['مؤسسة البيان للسماعات'], 'إكسسوارات' => ['مخازن الشروق للإكسسوارات', 'مؤسسة النور للإكسسوارات']];
         $buy = [];
         $transfer = [];
         foreach ($this->items as $id => $item) {
@@ -756,7 +995,8 @@ class ShopSimulator
                     }
                 }
                 if ($need > 0) {
-                    $buy[$w][$byCat[$item->category->name] ?? 'مؤسسة النور للإكسسوارات'][] = ['item_id' => $id, 'qty' => $need,
+                    $supName = $this->big ? $bigSup[$item->category->name][$id % count($bigSup[$item->category->name])] : ($byCat[$item->category->name] ?? 'مؤسسة النور للإكسسوارات');
+                    $buy[$w][$supName][] = ['item_id' => $id, 'qty' => $need,
                         'unit_price' => number_format((float) $item->last_cost * (1 + mt_rand(-3, 4) / 100), 2, '.', '')];
                 }
             }
@@ -767,6 +1007,13 @@ class ShopSimulator
         }
         foreach ($buy as $w => $bySupplier) {
             foreach ($bySupplier as $name => $lines) {
+                if ($this->big) {
+                    foreach (array_chunk($lines, 40) as $chunk) {
+                        $this->bigPurchase($w, $name, $chunk);
+                    }
+
+                    continue;
+                }
                 $cash = $name === 'مؤسسة النور للإكسسوارات' && mt_rand(1, 100) <= 25;
                 $data = ['invoice_date' => $this->today, 'warehouse_id' => $this->wh[$w]->id, 'lines' => $lines, 'supplier_ref' => 'R-'.mt_rand(1000, 9999)]
                     + ($cash ? ['payment_type' => 'cash', 'pay_account_id' => $this->acc('revenue_safe.branch.'.$this->wh[$w]->branch_id), 'notes' => 'شراء نقدي']
@@ -917,9 +1164,8 @@ class ShopSimulator
 
     // ───────────────────────────── إقفال السنة ─────────────────────────────
 
-    private function closeYear(): void
+    private function closeYear(int $y): void
     {
-        $y = $this->year;
         $this->at(($y + 1).'-01-01 08:00');
         $year = FiscalYear::where('name', (string) $y)->first();
         $this->say('  إقفال السنة المالية '.$y.' ...');
@@ -954,11 +1200,152 @@ class ShopSimulator
         });
     }
 
+    // ───────────────────────────── الوضع الكبير ─────────────────────────────
+
+    /** فاتورة شراء يُدخلها موظف المشتريات: آجل، أو من عهدته، أو نقداً/نصف نقد ونصف تحويل (يُدخلها المدير) */
+    private function bigPurchase(string $w, string $name, array $lines): void
+    {
+        $sup = $this->suppliers[$name] ?? null;
+        if (! $sup) {
+            return;
+        }
+        $wh = $this->wh[$w];
+        $buyer = $this->u[$w === 'main' ? 'purchaser1' : 'purchaser2'];
+        $total = 0;
+        foreach ($lines as $l) {
+            $total += Money::toMinor(Money::multiply((string) $l['qty'], $l['unit_price']));
+        }
+        $data = ['invoice_date' => $this->today, 'warehouse_id' => $wh->id, 'lines' => $lines, 'supplier_ref' => 'S-'.mt_rand(10000, 99999)];
+        $safe = $this->acc('revenue_safe.branch.'.$wh->branch_id);
+        $r = mt_rand(1, 100);
+        $user = $buyer;
+        $custody = $this->custody[$w === 'main' ? 'purchaser1' : 'purchaser2'] ?? null;
+        if ($r <= 25 && $custody && app(\App\Services\Finance\CustodyService::class)->balance($custody) >= $total) {
+            $data += ['payment_type' => 'cash', 'payments' => [['method' => 'custody', 'account_id' => $custody->id]]];
+            $detail = 'شراء من العهدة';
+        } elseif ($r <= 38 && app(TreasuryService::class)->balance(Account::find($safe))['base'] >= $total) {
+            $data += ['payment_type' => 'cash', 'pay_account_id' => $safe];
+            $user = $this->u['admin'];
+            $detail = 'شراء نقدي من الخزينة';
+        } elseif ($r <= 48 && $total >= 2000) {
+            $half = intdiv($total, 2000) * 1000;
+            $data += ['payment_type' => 'cash', 'payments' => [['method' => 'cash', 'account_id' => $safe, 'amount' => Money::fromMinor($half)],
+                ['method' => 'transfer', 'account_id' => $this->acc('110301'), 'amount' => Money::fromMinor($total - $half), 'reference' => 'تحويل '.mt_rand(1000, 9999)]]];
+            $user = $this->u['admin'];
+            $detail = 'نصف نقد ونصف تحويل';
+        } else {
+            $data += ['payment_type' => 'credit', 'supplier_id' => $sup->id];
+            $detail = 'شراء آجل';
+        }
+        if ($user === $this->u['admin'] && mt_rand(1, 100) <= 30) {
+            $data['costs'] = [['description' => 'نقل', 'amount' => mt_rand(20, 80), 'pay_account_id' => $safe]];
+        }
+        $this->op('شراء محلي', fn () => app(PurchaseService::class)->postLocal($data, $user), $detail);
+    }
+
+    /** العهد، مرتجعات الضمان، تحديث الأسعار بسعر الدولار */
+    private function bigBackOffice(Carbon $day, string $week, string $m): void
+    {
+        $c = app(\App\Services\Finance\CustodyService::class);
+        if ($this->once("custody.{$week}")) {
+            foreach ($this->custody as $acc) {
+                $bal = $c->balance($acc);
+                if ($bal < 15000000) {
+                    $this->op('عهدة: صرف', fn () => $c->move('issue', $acc, ['date' => $this->today, 'amount' => Money::fromMinor(30000000 - $bal), 'account_id' => $this->acc('110301'), 'notes' => 'تعزيز العهدة الأسبوعي'], $this->u['admin']));
+                }
+            }
+        }
+        if ($day->day >= 20 && $this->once("custody-exp.{$m}")) {
+            foreach ($this->custody as $acc) {
+                $this->op('عهدة: مصروف', fn () => $c->move('expense', $acc, ['date' => $this->today, 'amount' => mt_rand(40, 150), 'account_id' => $this->acc('exp_misc'), 'notes' => 'نقل بضاعة'], $this->u['admin']));
+            }
+        }
+        if ($this->once("warranty.{$week}")) {
+            $this->warrantyReturns();
+        }
+        if ($day->day >= 2 && $this->once("prices.{$m}")) {
+            $rate = $this->rate();
+            $this->priceRate ??= $this->rates[$this->year.'-01-01'];
+            if (abs((float) $rate / (float) $this->priceRate - 1) >= 0.02) {
+                $phones = ItemCategory::where('name', 'هواتف')->value('id');
+                $this->op('تحديث الأسعار بالدولار (ثبات مبلغ الربح + احتياطي)', function () use ($phones, $rate) {
+                    $svc = app(\App\Services\Inventory\PriceUpdateService::class);
+                    $ids = $svc->preview([$phones], false, $rate, $this->priceRate, 5, 'amount')->pluck('item.id')->all();
+                    $r = $svc->apply($ids, [$phones], false, $rate, $this->priceRate, 5, true, $this->u['admin'], 'amount');
+                    $this->priceRate = $rate;
+                    foreach (Item::whereIn('id', $ids)->get() as $it) {
+                        $this->items[$it->id]->sale_price = $it->sale_price;
+                    }
+
+                    return $r;
+                }, (float) $rate > (float) $this->priceRate ? 'ارتفاع الدولار' : 'نزول الدولار');
+            }
+        }
+    }
+
+    /** زبائن يرجعون هواتف تحت الضمان: البحث بالـ IMEI في قائمة الضمانات ثم مرتجع من الفاتورة */
+    private function warrantyReturns(): void
+    {
+        $list = \App\Models\Warranty::where('status', 'active')->whereNotNull('imei')->where('end_date', '>=', $this->today)
+            ->where('start_date', '<=', Carbon::parse($this->today)->subDays(10)->toDateString())->inRandomOrder()->limit(mt_rand(1, 4))->get();
+        foreach ($list as $w) {
+            $inv = SalesInvoice::with('lines')->find($w->sales_invoice_id);
+            $line = $inv?->lines->firstWhere('id', $w->sales_invoice_line_id);
+            if (! $line || $inv->payments()->where('method', 'delivery')->exists()) {
+                continue;
+            }
+            $found = \App\Models\Warranty::where('imei', $w->imei)->where('status', 'active')->exists();
+            $data = ['sales_invoice_id' => $inv->id, 'return_date' => $this->today, 'notes' => 'مرتجع ضمان — عطل مصنعي', 'lines' => [['invoice_line_id' => $line->id, 'qty' => 1, 'imei' => $w->imei]]];
+            $data += $inv->customer_id ? ['refund_type' => 'credit']
+                : ['refund_type' => 'cash', 'refund_account_id' => $inv->currency_code === 'USD' ? $this->acc('usd_safe') : $this->acc('revenue_safe.branch.'.$inv->branch_id)];
+            if ($found && $this->op('مرتجع ضمان', fn () => app(SalesReturnService::class)->post($data, $this->u['admin']), $inv->currency_code === 'USD' ? 'بالدولار' : 'بالدينار')) {
+                $this->qty[$inv->warehouse_id][$line->item_id] = ($this->qty[$inv->warehouse_id][$line->item_id] ?? 0) + 1;
+                // الجهاز المعطوب لا يبقى بضاعة صالحة: يُتلف (أو يُرجع للمورد)
+                $this->op('إتلاف بضاعة', fn () => app(StockDocumentService::class)->postDamage(['doc_date' => $this->today, 'warehouse_id' => $inv->warehouse_id, 'notes' => 'جهاز ضمان معطوب',
+                    'lines' => [['item_id' => $line->item_id, 'qty' => 1, 'notes' => 'عطل مصنعي — IMEI '.$w->imei]]]), 'جهاز ضمان معطوب');
+            }
+        }
+    }
+
+    /** نهاية السنة: إتلاف التالف، وجرد شامل بعجز وفائض، ورد باقي العهد */
+    private function bigYearEnd(): void
+    {
+        $this->loadStock();
+        $docs = app(StockDocumentService::class);
+        foreach ($this->wh as $w => $wh) {
+            $lines = [];
+            foreach ($this->pick($w, ['كفرات', 'حمايات شاشة', 'شواحن', 'كوابل', 'سماعات', 'إكسسوارات', 'قطع غيار'], 12) as $id) {
+                $lines[] = ['item_id' => $id, 'qty' => min($this->qty[$wh->id][$id], mt_rand(1, 3)), 'notes' => ['كسر أثناء النقل', 'تلف بالرطوبة', 'عيب مصنعي', 'منتهي'][mt_rand(0, 3)]];
+            }
+            if ($lines) {
+                $this->op('إتلاف بضاعة', fn () => $docs->postDamage(['doc_date' => $this->today, 'warehouse_id' => $wh->id, 'notes' => 'تالف نهاية السنة', 'lines' => $lines]), 'تالف نهاية السنة');
+            }
+            $this->loadStock();
+            $lines = [];
+            $short = 0;
+            $over = 0;
+            foreach ($this->pick($w, ['كفرات', 'حمايات شاشة', 'شواحن', 'كوابل', 'سماعات', 'إكسسوارات', 'قطع غيار', 'هواتف'], 60) as $id) {
+                $q = $this->qty[$wh->id][$id];
+                $d = $this->items[$id]->category->name === 'هواتف' ? (mt_rand(1, 100) <= 10 ? -1 : 0) : mt_rand(-3, 2);
+                $d < 0 ? $short++ : ($d > 0 ? $over++ : null);
+                $lines[] = ['item_id' => $id, 'counted_qty' => max(0, $q + $d)];
+            }
+            $this->op('جرد نهاية السنة (عجز وفائض)', fn () => $docs->postAdjustment(['doc_date' => $this->today, 'warehouse_id' => $wh->id, 'notes' => "جرد نهاية السنة: {$short} عجز، {$over} فائض", 'lines' => $lines]));
+        }
+        $c = app(\App\Services\Finance\CustodyService::class);
+        foreach ($this->custody as $acc) {
+            $bal = $c->balance($acc);
+            if ($bal > 0) {
+                $this->op('عهدة: رد الباقي', fn () => $c->move('refund', $acc, ['date' => $this->today, 'amount' => Money::fromMinor($bal), 'account_id' => $this->acc('110301'), 'notes' => 'تسوية العهدة نهاية السنة'], $this->u['admin']));
+            }
+        }
+    }
+
     // ───────────────────────────── القياس ─────────────────────────────
 
     private function measureReports(): array
     {
-        $y = $this->year;
+        $y = $this->year + $this->years - 1;
         $from = "{$y}-01-01";
         $to = "{$y}-12-31";
         $ledger = app(LedgerService::class);
@@ -975,6 +1362,10 @@ class ShopSimulator
         $time('الميزانية العمومية', fn () => null !== $st->balanceSheet($to));
         $time('أستاذ الصندوق الرئيسي (سنة)', fn () => count($ledger->ledger(Account::where('code', '110301')->first(), $from, $to)['rows'] ?? []));
         $time('دفتر أستاذ أكثر صنف حركة', fn () => count(app(ItemLedgerService::class)->build(Item::find($busiest), [$this->wh['main']->id, $this->wh['second']->id], $from, $to)['rows'] ?? []));
+        $f = ['from' => $from, 'to' => $to, 'branch_ids' => null, 'branch_id' => null, 'warehouse_ids' => [], 'category_id' => null, 'kind' => null, 'q' => null];
+        $time('تقرير الأرباح حسب الصنف (سنة)', fn () => app(\App\Services\Reports\SalesAnalysisService::class)->byItem($f)->count());
+        $time('تقرير الأرباح حسب القسم (سنة)', fn () => app(\App\Services\Reports\SalesAnalysisService::class)->byCategory(app(\App\Services\Reports\SalesAnalysisService::class)->byItem($f))->count());
+        $time('قائمة الضمانات السارية', fn () => \App\Models\Warranty::where('status', 'active')->where('end_date', '>=', $to)->count());
         $checker = app(IntegrityChecker::class);
         $time('فحص سلامة المنظومة', fn () => $checker->run());
         $out['__passed'] = $checker->passed();
@@ -1070,6 +1461,22 @@ class ShopSimulator
     private function pick(string $w, array $cats, int $n): array
     {
         $whId = $this->wh[$w]->id;
+        if ($this->big) {
+            // آلاف الأصناف: عينة عشوائية من أصناف الأقسام بدل المرور على الكل
+            $pool = [];
+            foreach ($cats as $c) {
+                array_push($pool, ...($this->byCat[$c] ?? []));
+            }
+            $ids = [];
+            for ($t = 0; $t < 40 && count($ids) < $n && $pool; $t++) {
+                $id = $pool[mt_rand(0, count($pool) - 1)];
+                if (($this->qty[$whId][$id] ?? 0) > 0 && ! in_array($id, $ids, true)) {
+                    $ids[] = $id;
+                }
+            }
+
+            return $ids;
+        }
         $ids = [];
         foreach ($this->items as $id => $item) {
             if (in_array($item->category->name, $cats, true) && ($this->qty[$whId][$id] ?? 0) > 0) {
