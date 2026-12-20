@@ -163,7 +163,8 @@ class ItemController extends Controller
     {
         $data = $request->validate([
             'code' => ['required', 'string', 'max:30', Rule::unique('items')->ignore($item)],
-            'name' => 'required|string|max:150',
+            // الاسم لا يتكرر: البحث والاستيراد من إكسل يتعرفان على الصنف باسمه
+            'name' => ['required', 'string', 'max:150', Rule::unique('items')->ignore($item)],
             'category_id' => 'required|exists:item_categories,id',
             'barcode' => ['nullable', 'string', 'max:64', Rule::unique('items')->ignore($item)],
             'unit' => 'required|string|max:20',
@@ -175,7 +176,7 @@ class ItemController extends Controller
             'extra_barcodes' => 'nullable|string|max:2000',
             'warranty_period' => 'nullable|integer|min:0|max:999',
             'warranty_unit' => 'nullable|in:day,month,year',
-        ]);
+        ], ['name.unique' => 'يوجد صنف آخر بنفس الاسم. ميّز الاسم (اللون، السعة...) أو استخدم الصنف الموجود.', 'code.unique' => 'كود الصنف مستخدم لصنف آخر.']);
         // الضمان اختياري: يُفعّل بالمفتاح ثم المدة
         $data['warranty_period'] = $request->boolean('has_warranty') && (int) ($data['warranty_period'] ?? 0) > 0 ? (int) $data['warranty_period'] : null;
         $data['warranty_unit'] = $data['warranty_unit'] ?? 'month';

@@ -155,6 +155,9 @@ class IntegrityChecker
                     $out[] = "{$n} من {$label} بدون قيد";
                 }
             }
+            if ($n = DB::table('stock_documents')->whereNull('journal_entry_id')->where('total_cost', '<>', 0)->where('type', '<>', 'transfer')->count()) {
+                $out[] = "{$n} مستند مخزون بقيمة بدون قيد";
+            }
             if ($n = DB::table('purchase_invoices')->whereNull('journal_entry_id')->where('status', '<>', 'cancelled')->where('kind', 'local')->count()) {
                 $out[] = "{$n} فاتورة شراء محلية بدون قيد";
             }
@@ -162,10 +165,11 @@ class IntegrityChecker
             return $out;
         });
 
-        $this->check('money', 'الصناديق والخزائن غير سالبة، وحسابات الدولار متسقة', function () {
+        $this->check('money', 'الصناديق والخزائن والعهد غير سالبة، وحسابات الدولار متسقة', function () {
             $out = [];
             $all = Account::query()->get(['id', 'parent_id']);
-            $ids = array_merge(Account::bySystemKey('cash_lyd')->descendantIds($all), Account::bySystemKey('usd_safes')->descendantIds($all));
+            $ids = array_merge(Account::bySystemKey('cash_lyd')->descendantIds($all), Account::bySystemKey('usd_safes')->descendantIds($all),
+                Account::where('system_key', 'custodies')->exists() ? Account::bySystemKey('custodies')->descendantIds($all) : []);
             $sums = $this->sums();
             foreach (Account::whereIn('id', $ids)->where('is_group', false)->get() as $a) {
                 [$fx, $base] = $sums[$a->id] ?? [0, 0];

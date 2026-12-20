@@ -34,6 +34,7 @@ class DataResetService
         'payroll_lines', 'payrolls', 'vouchers', 'attendances',
         'fx_revaluations', 'card_settlements', 'depreciation_runs', 'fixed_assets', 'bank_reconciliations',
         'delivery_orders', 'delivery_settlements', 'maintenance_job_logs', 'maintenance_jobs',
+        'warranties', 'purchase_request_lines', 'purchase_requests',
         'offline_sync_failures', 'number_sequences', 'audit_logs',
         'jobs', 'failed_jobs', 'job_batches', 'cache', 'cache_locks',
     ];
@@ -82,7 +83,7 @@ class DataResetService
                         $counts[$t] = DB::table($t)->delete();
                     }
                 }
-                DB::table('items')->update(['last_cost' => null]);
+                DB::table('items')->update(['last_cost' => null] + (Schema::hasColumn('items', 'cost_rate') ? ['cost_rate' => null] : []));
                 if (Schema::hasColumn('employees', 'advance_installment')) {
                     DB::table('employees')->update(['advance_installment' => 0, 'customer_installment' => 0]);
                 }

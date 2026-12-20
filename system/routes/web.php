@@ -306,7 +306,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/payroll', [PayrollController::class, 'store'])->name('payroll.store');
         Route::get('/payroll/{payroll}', [PayrollController::class, 'show'])->name('payroll.show');
         Route::put('/payroll/{payroll}', [PayrollController::class, 'update'])->name('payroll.update');
-        Route::middleware('can:assets.manage')->group(function () {
+        Route::post('/payroll/{payroll}/post', [PayrollController::class, 'post'])->name('payroll.post');
+        Route::delete('/payroll/{payroll}', [PayrollController::class, 'destroy'])->name('payroll.destroy');
+    });
+    Route::middleware('can:assets.manage')->group(function () {
         Route::get('/assets', [\App\Http\Controllers\FixedAssetController::class, 'index'])->name('assets.index');
         Route::get('/assets/new', [\App\Http\Controllers\FixedAssetController::class, 'create'])->name('assets.create');
         Route::post('/assets', [\App\Http\Controllers\FixedAssetController::class, 'store'])->name('assets.store');
@@ -328,9 +331,6 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
     Route::get('/card-settlements', [\App\Http\Controllers\CardSettlementController::class, 'index'])->name('card-settlements.index')->middleware('can:cards.settle');
     Route::post('/card-settlements', [\App\Http\Controllers\CardSettlementController::class, 'store'])->name('card-settlements.store')->middleware('can:cards.settle');
-    Route::post('/payroll/{payroll}/post', [PayrollController::class, 'post'])->name('payroll.post');
-        Route::delete('/payroll/{payroll}', [PayrollController::class, 'destroy'])->name('payroll.destroy');
-    });
 
     Route::get('/attendance', [\App\Http\Controllers\AttendanceController::class, 'index'])->name('attendance.index')->middleware('can:attendance.manage');
     Route::post('/attendance', [\App\Http\Controllers\AttendanceController::class, 'store'])->name('attendance.store')->middleware('can:attendance.manage');

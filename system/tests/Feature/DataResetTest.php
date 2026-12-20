@@ -83,4 +83,16 @@ class DataResetTest extends TestCase
         Setting::put('company_name', '');
         $this->assertSame('اسم الشركة', company_name());
     }
+
+    /** كل جدول جديد إما بيانات أساسية تبقى، أو حركات تُحذف عند التصفير — لا يُنسى جدول */
+    public function test_every_table_is_classified_for_reset(): void
+    {
+        $master = ['accounts', 'asset_categories', 'branches', 'commission_rules', 'currencies', 'customers', 'delivery_companies', 'employees',
+            'exchange_rates', 'fiscal_years', 'item_barcodes', 'item_categories', 'items', 'migrations', 'password_reset_tokens', 'permission_role',
+            'permissions', 'printers', 'roles', 'sessions', 'settings', 'suppliers', 'users', 'warehouses'];
+        $tables = collect(\Illuminate\Support\Facades\Schema::getTableListing())->map(fn ($t) => str_contains($t, '.') ? substr($t, strrpos($t, '.') + 1) : $t)
+            ->reject(fn ($t) => str_starts_with($t, 'sqlite_'));
+        $unknown = $tables->diff($master)->diff(\App\Services\System\DataResetService::TRANSACTION_TABLES)->values()->all();
+        $this->assertSame([], $unknown, 'جداول غير مصنفة في التصفير: '.implode(', ', $unknown));
+    }
 }
