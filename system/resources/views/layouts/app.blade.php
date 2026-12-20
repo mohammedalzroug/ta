@@ -177,6 +177,7 @@
                         ['rates.index', 'bi-currency-exchange', 'أسعار الصرف', 'rates.manage', 'rates.*'],
                         ['printers.index', 'bi-printer', 'الطابعات', 'settings.manage', 'printers.*'],
                         ['web-api.edit', 'bi-globe2', 'الربط مع الموقع الإلكتروني', 'settings.manage', 'web-api.*'],
+                        $u->isAdmin() ? ['backup.index', 'bi-cloud-arrow-down', 'النسخ الاحتياطي', 'settings.manage', 'backup.*'] : null,
                         $u->isAdmin() ? ['data-reset.edit', 'bi-eraser', 'تصفير البيانات لبدء العمل الرسمي', 'settings.manage', 'data-reset.*'] : null,
                     ]],
                     ['المستخدمون والصلاحيات', [
@@ -395,5 +396,22 @@ document.querySelectorAll('select[name="warehouse_id"]').forEach(sel => {
 });
 </script>
 @stack('scripts')
+<script>
+// منع الترحيل المزدوج: ضغطتان سريعتان على «حفظ/ترحيل» مع إنترنت بطيء لا تُنشئان مستندين
+(() => {
+    const release = f => { delete f.dataset.sending; f.querySelectorAll('[data-guard]').forEach(b => { b.classList.remove('disabled'); delete b.dataset.guard; }); };
+    document.addEventListener('submit', e => {
+        const f = e.target;
+        if (e.defaultPrevented || (f.method || '').toLowerCase() !== 'post' || f.target === '_blank' || f.hasAttribute('data-allow-resubmit')) return;
+        if (f.dataset.sending) { e.preventDefault(); return; }
+        f.dataset.sending = '1';
+        f.querySelectorAll('button[type=submit], button:not([type]), input[type=submit]').forEach(b => { if (!b.classList.contains('disabled')) { b.classList.add('disabled'); b.dataset.guard = '1'; } });
+        // ملف يُنزَّل (لا تنتقل الصفحة): يُعاد تفعيل النموذج بعد قليل
+        setTimeout(() => release(f), 8000);
+    });
+    // الرجوع للصفحة من ذاكرة المتصفح
+    addEventListener('pageshow', () => document.querySelectorAll('form[data-sending]').forEach(release));
+})();
+</script>
 </body>
 </html>

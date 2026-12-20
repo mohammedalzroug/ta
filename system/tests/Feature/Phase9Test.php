@@ -105,6 +105,9 @@ class Phase9Test extends TestCase
         $this->assertSame('400.000', $this->bal($c));
 
         // مصروف نقل 50 ثم رد الباقي 350
+        // مبلغ بحروف: رسالة واضحة وليس خطأ خادم
+        $this->post(route('custody.move', [$c, 'expense']), ['date' => now()->toDateString(), 'amount' => 'abc', 'account_id' => Account::bySystemKey('exp_misc')->id])
+            ->assertRedirect()->assertSessionHasErrors('amount');
         // لا يُصرف من العهدة على حسابات النظام (تكلفة المبيعات مثلاً)
         $this->post(route('custody.move', [$c, 'expense']), ['date' => now()->toDateString(), 'amount' => '10', 'account_id' => Account::bySystemKey('cogs')->id])->assertSessionHasErrors();
         $transport = Account::bySystemKey('exp_misc');

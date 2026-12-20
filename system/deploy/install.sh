@@ -80,6 +80,7 @@ setenv APP_ENV production
 setenv APP_DEBUG false
 setenv APP_URL "http://$DOMAIN"
 setenv LOG_LEVEL warning
+setenv LOG_STACK daily
 setenv DB_CONNECTION sqlite
 # أداء أفضل عند عمل عدة كاشيرات في نفس اللحظة
 setenv DB_JOURNAL_MODE wal
@@ -141,11 +142,10 @@ else
     warn "When the domain works, run:  bash $APP/deploy/https.sh $DOMAIN"
 fi
 
-# نسخة احتياطية يومية الساعة 3 فجراً، يُحتفظ بآخر 30 يوماً
+# نسخة احتياطية يومية الساعة 3 فجراً مع فحص السلامة: آخر 30 يوماً + نسخة شهرية لسنة
 mkdir -p /root/backups
-cat > /etc/cron.d/raseen-backup <<CRON
-0 3 * * * root sqlite3 $APP/database/database.sqlite ".backup /root/backups/raseen-\$(date +\%F).sqlite" && find /root/backups -name 'raseen-*.sqlite' -mtime +30 -delete
-CRON
+chmod +x "$APP/deploy/backup.sh"
+printf '0 3 * * * root APP=%s bash %s/deploy/backup.sh >/dev/null 2>&1\n' "$APP" "$APP" > /etc/cron.d/raseen-backup
 
 php artisan config:cache -q && php artisan route:cache -q && php artisan view:cache -q
 chown -R www-data:www-data storage bootstrap/cache database

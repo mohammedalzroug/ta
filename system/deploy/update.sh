@@ -17,11 +17,16 @@ rsync -a \
 cd "$APP"
 # إعدادات الأداء (للخوادم المثبتة قبل إضافتها)
 grep -q '^DB_JOURNAL_MODE=' .env || printf 'DB_JOURNAL_MODE=wal\nDB_SYNCHRONOUS=normal\nDB_BUSY_TIMEOUT=10000\n' >> .env
+# سجل أخطاء يومي يُحتفظ بآخر 14 يوماً (بدل ملف واحد يكبر بلا حد)
+if grep -q '^LOG_STACK=' .env; then sed -i 's/^LOG_STACK=.*/LOG_STACK=daily/' .env; else echo 'LOG_STACK=daily' >> .env; fi
 COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader --no-interaction -q
 php artisan migrate --force
 php artisan db:seed --class=Database\\Seeders\\BaseSeeder --force
 php artisan optimize:clear -q
 php artisan config:cache -q && php artisan route:cache -q && php artisan view:cache -q
 chown -R www-data:www-data storage bootstrap/cache database
+# النسخ الاحتياطي الليلي (مع فحص السلامة والضغط والتنظيف)
+chmod +x "$APP/deploy/backup.sh"
+printf '0 3 * * * root APP=%s bash %s/deploy/backup.sh >/dev/null 2>&1\n' "$APP" "$APP" > /etc/cron.d/raseen-backup
 php artisan up
 echo "Updated successfully."

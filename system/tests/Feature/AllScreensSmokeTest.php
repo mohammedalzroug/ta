@@ -24,12 +24,12 @@ class AllScreensSmokeTest extends TestCase
         'type' => ['stock-docs.create' => 'damage', 'vouchers.create' => 'payment'],
     ];
 
-    private function urls(): array
+    private function urls(string $method = 'GET'): array
     {
         $urls = [];
         foreach (Route::getRoutes() as $route) {
             $name = $route->getName();
-            if (! in_array('GET', $route->methods(), true) || ! $name || str_starts_with($route->uri(), 'api/')
+            if (! in_array($method, $route->methods(), true) || ! $name || str_starts_with($route->uri(), 'api/')
                 || str_starts_with($route->uri(), '_') || str_starts_with($route->uri(), 'up') || str_starts_with($route->uri(), 'storage')
                 || in_array($name, ['login', 'sales.offline-data', 'offline.data'], true) || str_contains($name, 'template')) {
                 continue;
@@ -120,6 +120,32 @@ class AllScreensSmokeTest extends TestCase
                 }
             }
         }
+        $this->assertSame([], $errors, implode("\n", $errors));
+    }
+
+    /** كل نموذج حفظ/ترحيل يُرسل فارغاً: رسالة تحقق (302/422) أو منع (403/404) — وليس خطأ خادم 500 */
+    public function test_every_form_submitted_empty_gives_a_message_not_a_server_error(): void
+    {
+        $this->seed(BaseSeeder::class);
+        $this->seed(DemoSeeder::class);
+        $errors = [];
+        $count = 0;
+        foreach (['POST', 'PUT', 'DELETE'] as $method) {
+            foreach ($this->urls($method) as $name => $url) {
+                if (in_array($name, ['logout', 'data-reset.store'], true)) {
+                    continue;
+                }
+                $count++;
+                $this->actingAs(User::where('username', 'smoke_admin')->first() ?? $this->user('admin'));
+                $res = $this->call($method, $url, [], [], [], ['HTTP_REFERER' => url('/')]);
+                $status = $res->baseResponse->getStatusCode();
+                if ($status >= 500) {
+                    $msg = $res->exception ? get_class($res->exception).': '.mb_substr($res->exception->getMessage(), 0, 160) : '';
+                    $errors[] = "{$method} {$name} → {$status} {$msg}";
+                }
+            }
+        }
+        $this->assertGreaterThan(80, $count);
         $this->assertSame([], $errors, implode("\n", $errors));
     }
 }

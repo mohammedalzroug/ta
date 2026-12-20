@@ -18,6 +18,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo(fn () => route('dashboard'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // رسائل القواعد المحاسبية ليست أعطالاً: لا تُكتب في سجل الأخطاء
+        $exceptions->dontReport(\App\Exceptions\AccountingException::class);
         // أخطاء القواعد المحاسبية تُعرض للمستخدم كرسالة في نفس الصفحة
         $exceptions->render(function (\App\Exceptions\AccountingException $e, \Illuminate\Http\Request $request) {
             if ($request->expectsJson()) {
@@ -25,5 +27,16 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             return back()->withInput()->withErrors(['accounting' => $e->getMessage()]);
+        });
+        // مبلغ مكتوب خطأً (حروف بدل أرقام): رسالة واضحة بدل صفحة خطأ في الخادم
+        $exceptions->render(function (\InvalidArgumentException $e, \Illuminate\Http\Request $request) {
+            if (! str_starts_with($e->getMessage(), 'مبلغ غير صالح')) {
+                return null;
+            }
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
+
+            return back()->withInput()->withErrors(['amount' => $e->getMessage().' — اكتب المبلغ بالأرقام.']);
         });
     })->create();

@@ -108,8 +108,22 @@
 يأخذ الملف نسخة احتياطية أولاً، ثم يحدّث المنظومة ويُبقي بياناتكم.
 
 ## النسخ الاحتياطية
-- تُحفظ تلقائياً كل يوم الساعة 3 فجراً في `/root/backups` (آخر 30 يوماً).
-- **مرة في الأسبوع:** افتح WinSCP وانسخ أحدث ملف من `/root/backups` إلى كمبيوتر المحل أو Google Drive.
+- تُحفظ تلقائياً كل يوم الساعة 3 فجراً، وتُفحص سلامة كل نسخة قبل حفظها، ومعها صور الأصناف:
+  - `/root/backups/daily`: آخر 30 يوماً.
+  - `/root/backups/monthly`: نسخة لكل شهر لمدة سنة.
+  - `/root/backups/before-update-*.sqlite`: آخر 10 نسخ قبل التحديث.
+- حالة آخر نسخة تظهر للمدير في المنظومة: **الإعدادات ← النسخ الاحتياطي**، مع تحذير إن فشلت أو توقفت.
+- **مرة في الأسبوع:** من نفس الشاشة اضغط «تنزيل» (بكلمة مرورك) واحفظ الملف على كمبيوتر المحل أو Google Drive.
+- تشغيل نسخة يدوياً على الخادم: `bash /var/www/raseen/deploy/backup.sh`
+- **استرجاع نسخة** (عند الضرورة فقط، ويُفضّل بمساعدة): ضع تاريخ النسخة مكان `2026-12-20` ثم:
+  ```
+  cd /var/www/raseen && php artisan down && systemctl stop php8.3-fpm
+  bash deploy/backup.sh   # نسخة من الوضع الحالي قبل الاسترجاع
+  tar -xzf /root/backups/daily/raseen-2026-12-20.tar.gz -C /tmp database.sqlite
+  rm -f database/database.sqlite-wal database/database.sqlite-shm
+  cp /tmp/database.sqlite database/database.sqlite && chown www-data:www-data database/database.sqlite
+  systemctl start php8.3-fpm && php artisan up
+  ```
 - فعّل أيضاً «Backups» من لوحة شركة الخادم (حوالي 20% إضافية من السعر). هذا نسخ للخادم كاملاً.
 
 ## أمان مهم
