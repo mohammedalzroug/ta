@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PurchasePayment extends Model
 {
-    public const METHODS = ['cash' => 'نقداً', 'card' => 'بطاقة', 'transfer' => 'تحويل مصرفي'];
+    public const METHODS = ['cash' => 'نقداً', 'card' => 'بطاقة', 'transfer' => 'تحويل مصرفي', 'custody' => 'من عهدة'];
 
     protected $fillable = ['purchase_invoice_id', 'method', 'account_id', 'amount', 'reference'];
 

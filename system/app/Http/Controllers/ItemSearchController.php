@@ -56,6 +56,7 @@ class ItemSearchController extends Controller
                 'barcode' => $i->barcode,
                 'unit' => $i->unit,
                 'track_imei' => $i->track_imei,
+                'warranty' => $i->warrantyLabel(),
                 'image' => $i->imageUrl(),
                 'qty' => $qty,
                 'unit_cost' => $showCost ? ($qty > 0 ? Money::fromMinor((int) round(Money::toMinor($b->avg_value) / $qty)) : ($i->last_cost ?? '0.000')) : null,

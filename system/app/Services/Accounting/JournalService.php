@@ -223,7 +223,7 @@ class JournalService
     private function isCashBox(?Account $account): bool
     {
         for ($a = $account, $i = 0; $a && $i < 10; $a = $a->parent_id ? Account::find($a->parent_id) : null, $i++) {
-            if (in_array($a->system_key, ['cash_lyd', 'usd_safes'], true)) {
+            if (in_array($a->system_key, ['cash_lyd', 'usd_safes', 'custodies'], true)) { // العهدة كالصندوق: لا يُصرف منها أكثر من رصيدها
                 return true;
             }
         }

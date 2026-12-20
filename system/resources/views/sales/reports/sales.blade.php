@@ -7,8 +7,7 @@
 @endphp
 <x-page-header title="تقرير المبيعات والأرباح"><button onclick="print()" class="btn btn-outline-secondary"><i class="bi bi-printer"></i></button></x-page-header>
 <form class="card p-2 mb-2 no-print"><div class="row g-2 align-items-end">
-    <div class="col-6 col-md-2"><label class="small text-muted">من</label><input type="date" class="form-control form-control-sm" name="from" value="{{ $from }}"></div>
-    <div class="col-6 col-md-2"><label class="small text-muted">إلى</label><input type="date" class="form-control form-control-sm" name="to" value="{{ $to }}"></div>
+    @include('reports._period')
     @if ($branches->count() > 1)<div class="col-6 col-md-2"><label class="small text-muted">الفرع</label><select class="form-select form-select-sm" name="branch_id"><option value="">الكل</option>@foreach ($branches as $b)<option value="{{ $b->id }}" @selected(request('branch_id') == $b->id)>{{ $b->name }}</option>@endforeach</select></div>@endif
     <div class="col-6 col-md-2"><label class="small text-muted">النوع</label><select class="form-select form-select-sm" name="kind"><option value="">الكل</option>@foreach (\App\Models\SalesInvoice::KINDS as $k => [$l])<option value="{{ $k }}" @selected(request('kind') === $k)>{{ $l }}</option>@endforeach</select></div>
     <div class="col-8 col-md-2"><label class="small text-muted">البائع</label><select class="form-select form-select-sm" name="seller_id"><option value="">الكل</option>@foreach ($sellers as $s)<option value="{{ $s->id }}" @selected(request('seller_id') == $s->id)>{{ $s->name }}</option>@endforeach</select></div>

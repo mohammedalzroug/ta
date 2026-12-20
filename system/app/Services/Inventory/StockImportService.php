@@ -38,6 +38,7 @@ class StockImportService
         'sale_price' => 'سعر البيع',
         'wholesale_price' => 'سعر الجملة',
         'imei' => 'IMEI (اختياري)',
+        'warranty' => 'الضمان بالأشهر (اختياري)',
     ];
 
     public function __construct(private StockDocumentService $documents) {}
@@ -58,11 +59,12 @@ class StockImportService
         if ($withItems) {
             foreach (Item::with('category')->where('is_active', true)->orderBy('category_id')->orderBy('name')->get() as $i) {
                 $w->addRow(Row::fromValues([$i->code, $i->name, $i->category->name, $i->barcode, $i->unit, null, $i->last_cost !== null ? (float) $i->last_cost : null,
-                    (float) $i->sale_price, $i->wholesale_price !== null ? (float) $i->wholesale_price : null, null]));
+                    (float) $i->sale_price, $i->wholesale_price !== null ? (float) $i->wholesale_price : null, null,
+                    $i->hasWarranty() && $i->warranty_unit === 'month' ? $i->warranty_period : null]));
             }
         } else {
-            $w->addRow(Row::fromValues(['', 'مثال: سامسونج A15 — 128GB أسود', 'هواتف ذكية', '8806095300001', 'قطعة', 5, 940, 1150, 1080, '']));
-            $w->addRow(Row::fromValues(['', 'مثال: شاحن سريع 25W', 'شواحن وكوابل', '', 'قطعة', 30, 22.5, 45, 35, '']));
+            $w->addRow(Row::fromValues(['', 'مثال: سامسونج A15 — 128GB أسود', 'هواتف ذكية', '8806095300001', 'قطعة', 5, 940, 1150, 1080, '', 12]));
+            $w->addRow(Row::fromValues(['', 'مثال: شاحن سريع 25W', 'شواحن وكوابل', '', 'قطعة', 30, 22.5, 45, 35, '', '']));
         }
         $help = $w->addNewSheetAndMakeItCurrent();
         $help->setName('تعليمات');
@@ -71,6 +73,9 @@ class StockImportService
         foreach ([
             'سطر لكل صنف. الأعمدة المطلوبة: اسم الصنف (أو الكود/الباركود لصنف موجود)، الكمية، تكلفة الوحدة بالدينار.',
             'الصنف يُبحث عنه بالكود ثم الباركود ثم الاسم. غير الموجود يُنشأ صنفاً جديداً بقسمه وأسعاره إذا اخترت ذلك في الشاشة.',
+            'الباركود: اكتبه لكل صنف لتتعرف عليه المنظومة عند المسح في البيع دون إدخاله يدوياً. الصنف الموجود بلا باركود يُضاف له باركود الملف تلقائياً، وإن كان له باركود آخر يُضاف كباركود إضافي.',
+            'اجعل عمود الباركود بتنسيق «نص» في الإكسل حتى لا تضيع الأصفار في بدايته أو يتحول لرقم علمي (E+12).',
+            'الضمان بالأشهر (اختياري): للهواتف مثلاً 12. يُحفظ في بطاقة الصنف ويظهر في فاتورة البيع وقائمة الضمانات.',
             'القسم غير الموجود يُنشأ تلقائياً. الوحدة الافتراضية: قطعة.',
             'الكمية رقم صحيح أكبر من صفر. الأسطر بكمية فارغة أو صفر تُتجاهل.',
             'تكلفة الوحدة: التكلفة الفعلية من المنظومة السابقة (وليس سعر البيع). هي أساس تقييم المخزون وتكلفة المبيعات.',
@@ -134,6 +139,7 @@ class StockImportService
             foreach (array_keys(self::COLUMNS) as $k) {
                 $r[$k] = $get($k);
             }
+            $r['barcode'] = $this->barcode($map, $cells);
             if (implode('', array_intersect_key($r, self::COLUMNS)) === '') {
                 continue; // سطر فارغ
             }
@@ -158,6 +164,12 @@ class StockImportService
                 ?? ($r['barcode'] !== '' ? ($byBarcode[$r['barcode']] ?? null) : null)
                 ?? ($r['name'] !== '' ? ($byName[$this->clean($r['name'])] ?? null) : null);
             $status = $id ? 'existing' : 'new';
+            if ($id && $r['barcode'] !== '' && isset($byBarcode[$r['barcode']]) && (int) $byBarcode[$r['barcode']] !== (int) $id) {
+                $errors[] = 'الباركود '.$r['barcode'].' مسجل لصنف آخر: '.$items[$byBarcode[$r['barcode']]]->name;
+            }
+            if ($r['warranty'] !== '' && (($wv = $this->number($r['warranty'])) === null || $wv < 0 || $wv > 120 || floor($wv) != $wv)) {
+                $errors[] = 'الضمان عدد أشهر صحيح (0 إلى 120)';
+            }
             if (! $id) {
                 if (! $createItems) {
                     $errors[] = 'الصنف غير موجود في المنظومة';
@@ -210,6 +222,13 @@ class StockImportService
             $lines = [];
             foreach ($parsed['rows'] as $r) {
                 $item = $r['item_id'] ? Item::find($r['item_id']) : ($created[$r['new_key']] ??= $this->createItem($r));
+                if ($r['item_id']) {
+                    $this->attachBarcode($item, $r['barcode']);
+                }
+                if ($r['warranty'] !== '') {
+                    $months = (int) $this->number($r['warranty']);
+                    $item->update(['warranty_period' => $months ?: null, 'warranty_unit' => 'month']);
+                }
                 if ($r['item_id'] && $updatePrices && $r['sale_price'] !== '') {
                     $item->update(array_filter(['sale_price' => $this->number($r['sale_price']), 'wholesale_price' => $r['wholesale_price'] !== '' ? $this->number($r['wholesale_price']) : null], fn ($v) => $v !== null));
                 }
@@ -231,6 +250,33 @@ class StockImportService
 
             return $doc;
         });
+    }
+
+    /** باركود الملف لصنف موجود: الرئيسي إن كان فارغاً، وإلا باركود إضافي */
+    private function attachBarcode(Item $item, string $code): void
+    {
+        if ($code === '' || mb_strlen($code) > 64 || in_array($code, $item->allBarcodes(), true)) {
+            return;
+        }
+        if (Item::where('barcode', $code)->exists() || ItemBarcode::where('barcode', $code)->exists()) {
+            return;
+        }
+        $item->barcode ? $item->barcodes()->create(['barcode' => $code]) : $item->update(['barcode' => $code]);
+        $item->unsetRelation('barcodes');
+    }
+
+    /** الباركود كنص: الأرقام الطويلة في الإكسل قد تُقرأ كعدد عشري (8.8E+12) */
+    private function barcode(array $map, array $cells): string
+    {
+        if (! isset($map['barcode'])) {
+            return '';
+        }
+        $v = $cells[$map['barcode']] ?? '';
+        if (is_float($v) || is_int($v)) {
+            return $v == floor($v) ? number_format($v, 0, '.', '') : rtrim(rtrim(sprintf('%.6F', $v), '0'), '.');
+        }
+
+        return trim((string) $v);
     }
 
     private function createItem(array $r): Item

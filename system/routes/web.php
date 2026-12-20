@@ -192,6 +192,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/sales-returns/lookup', [SalesReturnController::class, 'lookup'])->name('sales-returns.lookup');
         Route::post('/sales-returns', [SalesReturnController::class, 'store'])->name('sales-returns.store');
     });
+    Route::get('/warranties', [\App\Http\Controllers\WarrantyController::class, 'index'])->name('warranties.index')->middleware('can:warranties.view');
     Route::get('/sales-returns', [SalesReturnController::class, 'index'])->name('sales-returns.index')->middleware('can:sales.view');
     Route::get('/sales-returns/{return}', [SalesReturnController::class, 'show'])->name('sales-returns.show')->middleware('can:sales.view');
 
@@ -205,6 +206,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::middleware('can:reports.sales')->group(function () {
         Route::get('/reports/customer-aging', [SalesReportController::class, 'aging'])->name('reports.customer-aging');
         Route::get('/reports/sales', [SalesReportController::class, 'sales'])->name('reports.sales');
+        Route::get('/reports/profit', [\App\Http\Controllers\ProfitReportController::class, 'profit'])->name('reports.profit');
+        Route::get('/reports/item-sales', [\App\Http\Controllers\ProfitReportController::class, 'itemSales'])->name('reports.item-sales');
     });
 
     Route::get('/supplier-payments', [SupplierPaymentController::class, 'index'])->name('supplier-payments.index')->middleware('can:suppliers.view');
@@ -286,6 +289,12 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/shifts/{shift}/adjust', [ShiftController::class, 'adjust'])->name('shifts.adjust')->middleware('can:shifts.manage');
     Route::post('/shifts/{shift}/submit', [ShiftController::class, 'submit'])->name('shifts.submit');
     // المرحلة 6: الخزينة والمصروفات، المرتبات، الإقفال، القوائم المالية والتحليلات
+    Route::middleware('can:custody.manage')->group(function () {
+        Route::get('/custody', [\App\Http\Controllers\CustodyController::class, 'index'])->name('custody.index');
+        Route::post('/custody', [\App\Http\Controllers\CustodyController::class, 'store'])->name('custody.store');
+        Route::get('/custody/{account}', [\App\Http\Controllers\CustodyController::class, 'show'])->name('custody.show');
+        Route::post('/custody/{account}/{type}', [\App\Http\Controllers\CustodyController::class, 'move'])->name('custody.move');
+    });
     Route::get('/vouchers', [VoucherController::class, 'index'])->name('vouchers.index')->middleware('can:vouchers.view');
     Route::get('/vouchers/new/{type}', [VoucherController::class, 'create'])->name('vouchers.create');
     Route::post('/vouchers/new/{type}', [VoucherController::class, 'store'])->name('vouchers.store');

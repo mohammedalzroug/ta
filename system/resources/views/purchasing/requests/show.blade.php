@@ -21,7 +21,7 @@
     @foreach ($pr->lines as $k => $l)
         <tr>
             <td class="num">{{ $k + 1 }}</td>
-            <td>{{ $l->name }}@if ($l->item)<div class="small text-muted num">{{ $l->item->code }}</div>@else <span class="badge text-bg-warning">صنف جديد</span>@endif</td>
+            <td>@if ($l->item)<span data-item-quick="{{ $l->item_id }}" role="button">{{ $l->name }}</span>@else{{ $l->name }}@endif @if ($l->item)<div class="small text-muted num">{{ $l->item->code }}</div>@else <span class="badge text-bg-warning">صنف جديد</span>@endif</td>
             <td class="num">{{ $l->current_qty ?? '—' }}</td>
             <td class="num fw-semibold">{{ $l->qty }}</td>
             @if ($showCost)<td class="num">{{ $l->unit_cost !== null ? amount($l->unit_cost) : '—' }}</td>@endif

@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 
 class StockDocumentController extends Controller
 {
-    private const PERMS = ['opening' => 'stock.opening', 'adjustment' => 'stock.adjust', 'transfer' => 'stock.transfer'];
+    private const PERMS = ['opening' => 'stock.opening', 'adjustment' => 'stock.adjust', 'transfer' => 'stock.transfer', 'damage' => 'stock.adjust'];
 
     public function index(Request $request)
     {
@@ -35,7 +35,7 @@ class StockDocumentController extends Controller
             // للجرد: الأصناف فقط، والكمية الفعلية تُعدّ من جديد
             $old = collect($copy['lines'])->map(fn ($l) => $type === 'adjustment'
                 ? ['item_id' => $l['item_id']]
-                : ($type === 'opening' ? $l : array_diff_key($l, ['unit_cost' => 1])));
+                : ($type === 'opening' ? $l : array_diff_key($l, ['unit_cost' => 1, 'imei' => $type === 'damage' ? 1 : 0])));
         }
         $oldItems = Item::whereIn('id', $old->pluck('item_id')->filter())->get()->keyBy('id');
 
@@ -89,6 +89,7 @@ class StockDocumentController extends Controller
             'opening' => $service->postOpening($data),
             'adjustment' => $service->postAdjustment($data),
             'transfer' => $service->postTransfer($data),
+            'damage' => $service->postDamage($data),
         };
 
         return redirect()->route('stock-docs.show', $doc)->with('success', "تم ترحيل {$doc->typeLabel()} رقم {$doc->number}.");

@@ -149,7 +149,8 @@
         const q = el.querySelector('.qty');
         if (data.available != null) {
             q.dataset.max = data.available;
-            el.querySelector('.avail').textContent = `· مباع ${data.sold} · متاح للإرجاع ${data.available}`;
+            el.querySelector('.avail').innerHTML = esc(`· مباع ${data.sold} · متاح للإرجاع ${data.available}`)
+                + (data.warranty_until ? ` <span class="badge ${data.warranty_valid ? 'text-bg-success' : 'text-bg-danger'} fw-normal"><i class="bi bi-shield-${data.warranty_valid ? 'check' : 'x'}"></i> ${data.warranty_valid ? 'تحت الضمان' : 'انتهى الضمان'} حتى ${esc(data.warranty_until)}</span>` : '');
             if (data.available <= 0) { q.disabled = true; q.placeholder = '0'; }
         } else if (it.qty != null) el.querySelector('.avail').innerHTML = stockBadge(it.qty);
         q.value = data.qty ?? (data.invoice_line_id ? '' : 1);

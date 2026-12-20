@@ -41,8 +41,7 @@ class SalesReportController extends Controller
     public function sales(Request $request)
     {
         $user = $request->user();
-        $from = $request->query('from') ?: now()->startOfMonth()->toDateString();
-        $to = $request->query('to') ?: now()->toDateString();
+        [$from, $to, $preset] = \App\Support\Period::resolve($request);
         $ids = $user->allowedBranchIds();
         $branch = $request->query('branch_id');
         $scope = fn ($q, string $table) => $q->when($ids, fn ($w) => $w->whereIn("{$table}.branch_id", $ids))
@@ -50,11 +49,11 @@ class SalesReportController extends Controller
 
         // الملخصات بالتجميع في قاعدة البيانات، وقائمة الفواتير على صفحات (سنة كاملة = عشرات آلاف الفواتير)
         $base = fn () => $scope(SalesInvoice::query(), 'sales_invoices')
-            ->whereBetween('invoice_date', [$from, $to])
+            ->whereDateBetween('invoice_date', $from, $to)
             ->when($request->query('kind'), fn ($q, $v) => $q->where('kind', $v))
             ->when($request->query('seller_id'), fn ($q, $v) => $q->where('seller_id', $v));
         $invoices = $base()->with(['customer', 'seller', 'branch', 'payments'])->orderBy('invoice_date')->orderBy('id')->paginate(per_page(200))->withQueryString();
-        $returns = $scope(SalesReturn::with(['customer', 'invoice']), 'sales_returns')->whereBetween('return_date', [$from, $to])
+        $returns = $scope(SalesReturn::with(['customer', 'invoice']), 'sales_returns')->whereDateBetween('return_date', $from, $to)
             ->when($request->query('kind'), fn ($q, $v) => $q->whereHas('invoice', fn ($w) => $w->where('kind', $v)))
             ->when($request->query('seller_id'), fn ($q, $v) => $q->whereHas('invoice', fn ($w) => $w->where('seller_id', $v)))
             ->orderBy('return_date')->get();
@@ -85,7 +84,7 @@ class SalesReportController extends Controller
 
         return view('sales.reports.sales', [
             'invoices' => $invoices, 'returns' => $returns, 'summary' => $summary, 'bySeller' => $bySeller, 'byMethod' => $byMethod, 'byItem' => $byItem,
-            'from' => $from, 'to' => $to, 'branches' => Branch::when($ids, fn ($q) => $q->whereIn('id', $ids))->orderBy('id')->get(),
+            'from' => $from, 'to' => $to, 'preset' => $preset, 'branches' => Branch::when($ids, fn ($q) => $q->whereIn('id', $ids))->orderBy('id')->get(),
             'sellers' => User::whereIn('id', SalesInvoice::query()->distinct()->pluck('seller_id'))->orderBy('name')->get(),
         ]);
     }

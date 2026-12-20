@@ -3,7 +3,8 @@
 @section('content')
 <x-page-header title="مستندات المخزون">
     @can('stock.transfer')<a href="{{ route('stock-docs.create', 'transfer') }}" class="btn btn-brand"><i class="bi bi-arrow-left-right"></i> نقل</a>@endcan
-    @can('stock.adjust')<a href="{{ route('stock-docs.create', 'adjustment') }}" class="btn btn-outline-secondary"><i class="bi bi-clipboard-check"></i> جرد</a>@endcan
+    @can('stock.adjust')<a href="{{ route('stock-docs.create', 'adjustment') }}" class="btn btn-outline-secondary"><i class="bi bi-clipboard-check"></i> جرد</a>
+        <a href="{{ route('stock-docs.create', 'damage') }}" class="btn btn-outline-danger"><i class="bi bi-trash3"></i> إتلاف</a>@endcan
 </x-page-header>
 <form class="card p-2 mb-2">
     <div class="row g-2">

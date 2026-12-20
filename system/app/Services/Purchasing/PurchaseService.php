@@ -112,7 +112,10 @@ class PurchaseService
         $banks = $this->treasury->bankAccountIds();
         $out = [];
         foreach ($rows as $r) {
-            $account = $this->treasury->assertMoneyAccount($r['account_id'] ?? null, $user, 'LYD');
+            // من عهدة: تُسوّى العهدة بقيمة البضاعة (ولا يُصرف منها أكثر من رصيدها)
+            $account = ($r['method'] ?? null) === 'custody'
+                ? app(\App\Services\Finance\CustodyService::class)->assertCustody($r['account_id'] ?? null, $user)
+                : $this->treasury->assertMoneyAccount($r['account_id'] ?? null, $user, 'LYD');
             $method = ($r['method'] ?? null) ?: (in_array($account->id, $banks, true) ? 'transfer' : 'cash');
             if (! isset(PurchasePayment::METHODS[$method])) {
                 throw new AccountingException('طريقة دفع غير معروفة.');

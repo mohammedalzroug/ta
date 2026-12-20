@@ -282,11 +282,12 @@ class SalesService
                 ]);
                 $lineCost = InventoryService::official($costs, $date);
                 $cost += $lineCost;
-                $inv->lines()->create([
+                $line = $inv->lines()->create([
                     'item_id' => $l['item']->id, 'qty' => $l['qty'], 'unit_price' => Money::fromMinor($l['unit']),
                     'line_total' => Money::fromMinor($l['total']), 'net_total' => Money::fromMinor($l['net']), 'line_base' => Money::fromMinor($l['base']),
                     'unit_cost' => Money::fromMinor((int) round($lineCost / $l['qty'])), 'cost_total' => Money::fromMinor($lineCost), 'imei' => $l['imei'],
                 ]);
+                app(WarrantyService::class)->register($inv, $line, $l['item']);
             }
             foreach ($payments as $p) {
                 $inv->payments()->create(['method' => $p['method'], 'account_id' => $p['account']?->id ?? ($p['method'] === 'credit' ? $customer->account_id : null), 'reference' => $p['reference'],

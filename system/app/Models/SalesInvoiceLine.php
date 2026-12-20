@@ -9,11 +9,12 @@ class SalesInvoiceLine extends Model
 {
     public $timestamps = false;
 
-    protected $fillable = ['sales_invoice_id', 'item_id', 'qty', 'unit_price', 'line_total', 'net_total', 'line_base', 'unit_cost', 'cost_total', 'imei'];
+    protected $fillable = ['sales_invoice_id', 'item_id', 'qty', 'unit_price', 'line_total', 'net_total', 'line_base', 'unit_cost', 'cost_total', 'imei', 'warranty_until'];
 
     protected $casts = [
         'qty' => 'integer', 'unit_price' => 'decimal:3', 'line_total' => 'decimal:3', 'net_total' => 'decimal:3',
         'line_base' => 'decimal:3', 'unit_cost' => 'decimal:3', 'cost_total' => 'decimal:3',
+        'warranty_until' => 'date',
     ];
 
     public function item(): BelongsTo

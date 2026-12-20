@@ -21,7 +21,7 @@
     @foreach ($p['rows'] as $r)
         <tr class="{{ $r['errors'] ? 'table-danger' : '' }}">
             <td class="num">{{ $r['row'] }}</td>
-            <td>{{ $r['item_name'] }} <span class="small text-muted num">{{ $r['item_code'] }}</span>@if ($r['barcode'])<div class="small text-muted num">{{ $r['barcode'] }}</div>@endif
+            <td>{{ $r['item_name'] }} <span class="small text-muted num">{{ $r['item_code'] }}</span>@if ($r['barcode'])<div class="small text-muted num"><i class="bi bi-upc"></i> {{ $r['barcode'] }}</div>@endif @if ($r['warranty'] ?? '')<div class="small text-success"><i class="bi bi-shield-check"></i> ضمان {{ $r['warranty'] }} شهر</div>@endif
                 @foreach ($r['errors'] as $e)<div class="small text-danger">{{ $e }}</div>@endforeach</td>
             <td>{!! $r['status'] === 'new' ? '<span class="badge text-bg-info">جديد</span>' : '<span class="badge text-bg-light">موجود</span>' !!}</td>
             <td class="small">{{ $r['category'] }}</td>

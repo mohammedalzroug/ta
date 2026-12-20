@@ -10,7 +10,7 @@ class Item extends Model
 {
     protected $fillable = [
         'code', 'name', 'category_id', 'barcode', 'unit', 'sale_price', 'wholesale_price', 'min_qty',
-        'is_spare_part', 'track_imei', 'image', 'last_cost', 'is_active', 'description', 'price_rate', 'cost_rate', 'web_visible',
+        'is_spare_part', 'track_imei', 'image', 'last_cost', 'is_active', 'description', 'price_rate', 'cost_rate', 'web_visible', 'warranty_period', 'warranty_unit',
     ];
 
     protected $casts = [
@@ -22,7 +22,40 @@ class Item extends Model
         'track_imei' => 'boolean',
         'is_active' => 'boolean',
         'web_visible' => 'boolean',
+        'warranty_period' => 'integer',
     ];
+
+    public const WARRANTY_UNITS = ['day' => ['يوم', 'أيام'], 'month' => ['شهر', 'أشهر'], 'year' => ['سنة', 'سنوات']];
+
+    public function hasWarranty(): bool
+    {
+        return (int) $this->warranty_period > 0;
+    }
+
+    /** «12 شهر»، «7 أيام» */
+    public function warrantyLabel(): ?string
+    {
+        if (! $this->hasWarranty()) {
+            return null;
+        }
+        $n = (int) $this->warranty_period;
+        [$one, $many] = self::WARRANTY_UNITS[$this->warranty_unit] ?? self::WARRANTY_UNITS['month'];
+
+        return $n.' '.($n >= 3 && $n <= 10 ? $many : $one);
+    }
+
+    /** آخر يوم في الضمان لصنف بيع في التاريخ المعطى */
+    public function warrantyEnd(\DateTimeInterface|string $sold): \Illuminate\Support\Carbon
+    {
+        $d = \Illuminate\Support\Carbon::parse($sold)->startOfDay();
+        $n = (int) $this->warranty_period;
+
+        return match ($this->warranty_unit) {
+            'day' => $d->addDays($n),
+            'year' => $d->addYearsNoOverflow($n),
+            default => $d->addMonthsNoOverflow($n),
+        };
+    }
 
     protected $attributes = ['web_visible' => true, 'is_active' => true, 'unit' => 'قطعة', 'min_qty' => 0];
 

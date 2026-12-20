@@ -37,9 +37,9 @@ class BaseSeeder extends Seeder
                 'suppliers.view', 'suppliers.manage', 'purchases.view', 'purchases.local', 'purchases.import', 'purchases.return', 'purchases.cancel', 'purchases.request',
                 'supplier_payments.create', 'currency.exchange', 'reports.purchases',
                 'customers.view', 'customers.manage', 'sales.view', 'sales.review_shift', 'sales.pos', 'sales.wholesale', 'sales.price_edit', 'sales.usd',
-                'sales.credit_override', 'sales.return', 'customer_receipts.create', 'reports.sales',
+                'sales.credit_override', 'sales.return', 'warranties.view', 'customer_receipts.create', 'reports.sales',
                 'sales.services', 'shifts.close', 'shifts.manage', 'employees.view', 'employees.manage', 'reports.staff',
-                'vouchers.view', 'vouchers.payment', 'vouchers.receipt', 'vouchers.transfer', 'reports.expenses',
+                'vouchers.view', 'vouchers.payment', 'vouchers.receipt', 'vouchers.transfer', 'custody.manage', 'reports.expenses',
                 'payroll.advances', 'payroll.manage', 'payroll.pay', 'attendance.manage', 'reports.payroll', 'fx.revalue', 'reports.financial', 'reports.analytics',
                 'items.prices', 'cards.settle', 'bank.reconcile', 'assets.manage', 'assets.depreciate',
                 'maintenance.view', 'maintenance.receive', 'maintenance.work', 'delivery.manage', 'delivery.settle',
@@ -49,10 +49,10 @@ class BaseSeeder extends Seeder
                 'suppliers.view', 'suppliers.manage', 'purchases.view', 'purchases.local', 'purchases.import', 'purchases.return', 'purchases.request', 'reports.purchases',
             ]],
             // موظف المبيعات: نقطة البيع والعملاء وديونهم، وتصفح فواتير فرعه للمراجعة (قراءة فقط)
-            'cashier' => ['كاشير', ['customers.view', 'customers.manage', 'sales.browse', 'sales.pos', 'sales.usd', 'sales.services', 'shifts.close', 'maintenance.view', 'maintenance.receive', 'delivery.manage']],
-            'wholesale' => ['بائع جملة', ['customers.view', 'customers.manage', 'sales.browse', 'sales.pos', 'sales.wholesale', 'sales.price_edit', 'sales.usd', 'shifts.close', 'delivery.manage']],
+            'cashier' => ['كاشير', ['customers.view', 'customers.manage', 'warranties.view', 'sales.browse', 'sales.pos', 'sales.usd', 'sales.services', 'shifts.close', 'maintenance.view', 'maintenance.receive', 'delivery.manage']],
+            'wholesale' => ['بائع جملة', ['customers.view', 'customers.manage', 'warranties.view', 'sales.browse', 'sales.pos', 'sales.wholesale', 'sales.price_edit', 'sales.usd', 'shifts.close', 'delivery.manage']],
             // الفني يبيع خدماته من نقطة البيع ويقفل ورديته
-            'technician' => ['فني صيانة', ['customers.view', 'sales.pos', 'sales.services', 'shifts.close', 'maintenance.view', 'maintenance.receive', 'maintenance.work']],
+            'technician' => ['فني صيانة', ['customers.view', 'warranties.view', 'sales.pos', 'sales.services', 'shifts.close', 'maintenance.view', 'maintenance.receive', 'maintenance.work']],
         ];
         foreach ($roles as $key => [$name, $perms]) {
             $role = Role::updateOrCreate(['key' => $key], ['name' => $name, 'is_system' => true]);

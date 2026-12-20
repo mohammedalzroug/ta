@@ -12,6 +12,7 @@ class StockDocument extends Model
         'opening' => ['أرصدة افتتاحية للمخزون', 'OB'],
         'adjustment' => ['تسوية مخزون (جرد)', 'ADJ'],
         'transfer' => ['نقل بضاعة بين المستودعات', 'TR'],
+        'damage' => ['إتلاف مخزون (بضاعة تالفة)', 'DMG'],
     ];
 
     protected $fillable = [

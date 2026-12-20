@@ -63,6 +63,7 @@
                         $u->can('sales.view') ? null : ($u->can('sales.browse') ? ['sales.index', 'bi-receipt-cutoff', 'تصفح فواتير المبيعات', 'sales.browse', 'sales.index|sales.show']
                             : ['sales.index', 'bi-receipt-cutoff', 'فواتيري اليوم', 'sales.review_shift', 'sales.index|sales.show']),
                         ['sales-returns.index', 'bi-arrow-return-right', 'مرتجعات المبيعات', 'sales.view', 'sales-returns.*'],
+                        ['warranties.index', 'bi-shield-check', 'قائمة الضمانات', 'warranties.view', 'warranties.*'],
                         ['shifts.current', 'bi-door-closed', 'ورديتي وتسليمها', 'shifts.close', 'shifts.current'],
                         ['offline.index', 'bi-wifi-off', 'مبيعات دون إنترنت للمراجعة', 'shifts.manage', 'offline.*'],
                     ]],
@@ -99,6 +100,7 @@
                         ['categories.index', 'bi-tags', 'أقسام الأصناف', 'items.manage', 'categories.*'],
                         ['stock-docs.create', 'bi-arrow-left-right', 'نقل بضاعة', 'stock.transfer', 'stock-docs.create:transfer', ['type' => 'transfer']],
                         ['stock-docs.create', 'bi-clipboard-check', 'تسوية جرد', 'stock.adjust', 'stock-docs.create:adjustment', ['type' => 'adjustment']],
+                        ['stock-docs.create', 'bi-trash3', 'إتلاف بضاعة (تالف)', 'stock.adjust', 'stock-docs.create:damage', ['type' => 'damage']],
                         ['stock-docs.index', 'bi-files', 'مستندات المخزون', 'inventory.view', 'stock-docs.index|stock-docs.show'],
                     ]],
                     ['الرصيد الافتتاحي', [
@@ -121,6 +123,7 @@
                         ['vouchers.create', 'bi-box-arrow-in-down', 'سند قبض', 'vouchers.receipt', 'vouchers.create:receipt', ['type' => 'receipt']],
                         ['vouchers.create', 'bi-arrow-left-right', 'تحويل بين الصناديق والمصارف', 'vouchers.transfer', 'vouchers.create:transfer', ['type' => 'transfer']],
                         ['vouchers.index', 'bi-journal-check', 'السندات', 'vouchers.view', 'vouchers.index|vouchers.show'],
+                        ['custody.index', 'bi-person-badge', 'العُهد النقدية', 'custody.manage', 'custody.*'],
                         ['bank-recs.index', 'bi-bank2', 'مطابقة المصرف', 'bank.reconcile', 'bank-recs.*'],
                     ]],
                     ['القيود والحسابات', [
@@ -145,6 +148,8 @@
                     ['التقارير', [
                         ['reports.analytics', 'bi-graph-up', 'التحليلات', 'reports.analytics', 'reports.analytics'],
                         ['reports.sales', 'bi-graph-up-arrow', 'المبيعات والأرباح', 'reports.sales', 'reports.sales'],
+                        $u->can('inventory.costs') ? ['reports.profit', 'bi-cash-coin', 'الأرباح (أصناف وأقسام)', 'reports.sales', 'reports.profit'] : null,
+                        ['reports.item-sales', 'bi-bar-chart-line', 'مبيعات الأصناف', 'reports.sales', 'reports.item-sales'],
                         ['reports.customer-aging', 'bi-hourglass-split', 'أعمار ديون العملاء', 'reports.sales', 'reports.customer-aging'],
                         ['reports.purchases', 'bi-bar-chart', 'المشتريات', 'reports.purchases', 'reports.purchases'],
                         ['reports.supplier-aging', 'bi-hourglass-bottom', 'أعمار ديون الموردين', 'reports.purchases', 'reports.supplier-aging'],
@@ -297,11 +302,12 @@ window.stockBadge = qty => {
         e.preventDefault();
         load(el.dataset.itemQuick);
     });
+    // data-item-menu: الزر الأيمن فقط (الضغط العادي يبقى رابطاً عادياً)
     document.addEventListener('contextmenu', e => {
-        const el = e.target.closest('[data-item-quick]');
+        const el = e.target.closest('[data-item-quick],[data-item-menu]');
         if (!el) return hide();
         e.preventDefault();
-        menuItem = el.dataset.itemQuick;
+        menuItem = el.dataset.itemQuick || el.dataset.itemMenu;
         document.getElementById('itemMenuTitle').textContent = (el.dataset.itemName || el.textContent).trim().slice(0, 40);
         menu.classList.add('show');
         const w = menu.offsetWidth, h = menu.offsetHeight;

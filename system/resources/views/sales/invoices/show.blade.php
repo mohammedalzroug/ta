@@ -44,7 +44,8 @@
     <tbody>
     @foreach ($inv->lines as $l)
         <tr><td>@can('inventory.view')<a href="{{ route('items.show', $l->item) }}" data-item-quick="{{ $l->item_id }}">{{ $l->item->name }}</a>@else{{ $l->item->name }}@endcan <span class="small text-muted">{{ $l->item->code }}</span>
-                @if ($l->imei)<div class="small text-muted num">IMEI: {{ $l->imei }}</div>@endif</td>
+                @if ($l->imei)<div class="small text-muted num">IMEI: {{ $l->imei }}</div>@endif
+                @if ($l->warranty_until)<div class="small text-success"><i class="bi bi-shield-check"></i> ضمان حتى <span class="num">{{ $l->warranty_until->format('Y-m-d') }}</span></div>@endif</td>
             <td class="num">{{ $l->qty }}</td><td class="num">{{ amount($l->unit_price, $d) }}</td><td class="num">{{ amount($l->line_total, $d) }}</td>
             @if ($showCost)<td class="num d-none d-md-table-cell d-print-none">{{ amount($l->cost_total) }}</td>
                 <td class="num d-none d-md-table-cell d-print-none">{{ amount(\App\Support\Money::fromMinor(\App\Support\Money::toMinor($l->line_base) - \App\Support\Money::toMinor($l->cost_total))) }}</td>@endif</tr>

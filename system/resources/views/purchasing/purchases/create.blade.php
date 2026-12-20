@@ -107,6 +107,8 @@
         <div class="col-6"><label class="form-label">سعر البيع</label><input class="form-control num" id="ni-sale" inputmode="decimal"></div>
         <div class="col-6"><label class="form-label">سعر الجملة</label><input class="form-control num" id="ni-whole" inputmode="decimal"></div>
         <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="ni-imei"><label class="form-check-label" for="ni-imei">هاتف بـ IMEI (رقم تسلسلي لكل جهاز)</label></div></div>
+        <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="ni-war" onchange="document.getElementById('ni-wbox').classList.toggle('d-none', !this.checked)"><label class="form-check-label" for="ni-war"><i class="bi bi-shield-check"></i> عليه ضمان (اختياري)</label></div>
+            <div class="d-flex gap-2 mt-1 d-none" id="ni-wbox"><input class="form-control form-control-sm num" id="ni-wper" value="12" inputmode="numeric" style="max-width:90px"><select class="form-select form-select-sm" id="ni-wunit" style="max-width:110px">@foreach (\App\Models\Item::WARRANTY_UNITS as $k => [$one])<option value="{{ $k }}" @selected($k === 'month')>{{ $one }}</option>@endforeach</select></div></div>
         <div class="col-12 small text-muted">الكود يُولّد تلقائياً. تكلفة الشراء تُكتب في سطر الفاتورة. يمكن إكمال بقية البيانات والصورة لاحقاً من شاشة الأصناف.</div>
         <div class="col-12 small text-danger" id="ni-err"></div>
     </div></div>
@@ -156,13 +158,14 @@
     const ACCS = @json($moneyAccounts->map(fn ($a) => ['id' => $a->id, 'name' => $a->name])->values());
     const BANKS = new Set(@json($bankIds));
     const OLDPAYS = @json(array_values(old('payments', [])));
-    const METHODS = {cash: 'نقداً', card: 'بطاقة', transfer: 'تحويل مصرفي'};
+    const CUSTODIES = @json($custodies ?? []);
+    const METHODS = Object.assign({cash: 'نقداً', card: 'بطاقة', transfer: 'تحويل مصرفي'}, CUSTODIES.length ? {custody: 'من عهدة'} : {});
     const pays = document.getElementById('pays');
     let invTotal = 0;
     function accOptions(method, sel) {
-        const list = ACCS.filter(a => (method === 'cash') !== BANKS.has(a.id));
+        const list = method === 'custody' ? CUSTODIES : ACCS.filter(a => (method === 'cash') !== BANKS.has(a.id));
         return list.map(a => `<option value="${a.id}" ${a.id == sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('')
-            || '<option value="">— لا يوجد ' + (method === 'cash' ? 'صندوق' : 'حساب مصرفي') + ' —</option>';
+            || '<option value="">— لا يوجد ' + (method === 'cash' ? 'صندوق' : method === 'custody' ? 'حساب عهدة' : 'حساب مصرفي') + ' —</option>';
     }
     function addPay(p = {}) {
         if (!pays) return;
@@ -177,7 +180,7 @@
             <div class="col-2 col-md-1"><button type="button" class="btn btn-sm btn-outline-danger w-100 pdel" title="حذف"><i class="bi bi-x-lg"></i></button></div>`;
         pays.appendChild(el);
         const pm = el.querySelector('.pm');
-        const syncRef = () => el.querySelector('.pref').classList.toggle('invisible', pm.value === 'cash');
+        const syncRef = () => el.querySelector('.pref').classList.toggle('invisible', pm.value === 'cash' || pm.value === 'custody');
         pm.addEventListener('change', () => { el.querySelector('.pa').innerHTML = accOptions(pm.value); syncRef(); });
         el.querySelector('.pamt').addEventListener('input', () => { el.querySelector('.pamt').dataset.auto = ''; update(); });
         el.querySelector('.pdel').addEventListener('click', () => { el.remove(); payRenumber(); update(); });
@@ -328,6 +331,7 @@
         const t = search.value.trim(), isCode = /^[0-9]{6,}$/.test(t);
         ['ni-name', 'ni-barcode', 'ni-sale', 'ni-whole', 'ni-catname'].forEach(id => document.getElementById(id).value = '');
         document.getElementById('ni-imei').checked = false; document.getElementById('ni-err').textContent = '';
+        document.getElementById('ni-war').checked = false; document.getElementById('ni-wbox').classList.add('d-none');
         document.getElementById(isCode ? 'ni-barcode' : 'ni-name').value = t;
         search.value = ''; show([]);
         bootstrap.Modal.getOrCreateInstance(document.getElementById('newItem')).show();
@@ -342,7 +346,8 @@
             const r = await fetch(@json(route('items.quick-store')), {method: 'POST', headers: {Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('[name=_token]').value},
                 body: JSON.stringify({name: document.getElementById('ni-name').value, category_id: cat && cat !== 'new' ? cat : null, category_name: cat === 'new' ? document.getElementById('ni-catname').value : null,
                     barcode: document.getElementById('ni-barcode').value, unit: document.getElementById('ni-unit').value, sale_price: toNum(document.getElementById('ni-sale').value) || null,
-                    wholesale_price: toNum(document.getElementById('ni-whole').value) || null, track_imei: document.getElementById('ni-imei').checked})});
+                    wholesale_price: toNum(document.getElementById('ni-whole').value) || null, track_imei: document.getElementById('ni-imei').checked,
+                    warranty_period: document.getElementById('ni-war').checked ? parseInt(document.getElementById('ni-wper').value) || 0 : null, warranty_unit: document.getElementById('ni-wunit').value})});
             const d = await r.json();
             if (!r.ok) { err.textContent = d.errors ? Object.values(d.errors).flat().join(' ') : (d.message || 'تعذر الحفظ'); return; }
             const catSel = document.getElementById('ni-cat');

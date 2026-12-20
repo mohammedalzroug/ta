@@ -38,12 +38,12 @@ class PurchaseReportController extends Controller
         $from = $request->query('from') ?: now()->startOfMonth()->toDateString();
         $to = $request->query('to') ?: now()->toDateString();
         $invoices = PurchaseInvoice::with(['supplier', 'branch'])->allowedFor($request->user())
-            ->whereBetween('invoice_date', [$from, $to])->where('status', '!=', 'cancelled')
+            ->whereDateBetween('invoice_date', $from, $to)->where('status', '!=', 'cancelled')
             ->when($request->query('kind'), fn ($q, $v) => $q->where('kind', $v))
             ->when($request->query('supplier_id'), fn ($q, $v) => $q->where('supplier_id', $v))
             ->orderBy('invoice_date')->orderBy('id')->get();
         $returns = PurchaseReturn::with(['supplier', 'invoice'])->allowedFor($request->user())
-            ->whereBetween('return_date', [$from, $to])
+            ->whereDateBetween('return_date', $from, $to)
             ->when($request->query('kind'), fn ($q, $v) => $q->whereHas('invoice', fn ($w) => $w->where('kind', $v)))
             ->when($request->query('supplier_id'), fn ($q, $v) => $q->where('supplier_id', $v))
             ->orderBy('return_date')->orderBy('id')->get();

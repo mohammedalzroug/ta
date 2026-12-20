@@ -168,6 +168,9 @@ class SalesReturnService
                     'sales_invoice_line_id' => $l['invLine']?->id, 'item_id' => $l['item']->id, 'qty' => $l['qty'], 'unit_price' => Money::fromMinor($l['unit']),
                     'line_total' => Money::fromMinor($l['total']), 'line_base' => Money::fromMinor($l['base']), 'cost' => Money::fromMinor($l['cost']), 'imei' => $l['imei'],
                 ]);
+                if ($l['invLine']) {
+                    app(WarrantyService::class)->release($l['invLine'], $l['qty'], $l['imei'], $ret);
+                }
                 $this->inventory->receive($l['item'], $wh, $l['qty'], $date, 'sales_return', 'sales_return', $ret->id, $l['cost'], null, [
                     'document_number' => $ret->number, 'party_type' => $customer ? 'customer' : null, 'party_id' => $customer?->id,
                     'party_name' => $ret->partyName(), 'unit_price' => Money::fromMinor((int) round($l['base'] / $l['qty'])),

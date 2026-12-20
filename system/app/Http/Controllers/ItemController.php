@@ -58,6 +58,8 @@ class ItemController extends Controller
             'sale_price' => 'nullable|numeric|min:0',
             'wholesale_price' => 'nullable|numeric|min:0',
             'track_imei' => 'nullable|boolean',
+            'warranty_period' => 'nullable|integer|min:0|max:999',
+            'warranty_unit' => 'nullable|in:day,month,year',
         ], ['barcode.unique' => 'الباركود مستخدم لصنف آخر.']);
         if (empty($data['category_id']) && trim((string) ($data['category_name'] ?? '')) === '') {
             throw \Illuminate\Validation\ValidationException::withMessages(['category_id' => 'اختر القسم أو اكتب قسماً جديداً.']);
@@ -73,6 +75,7 @@ class ItemController extends Controller
                 'barcode' => trim((string) ($data['barcode'] ?? '')) ?: null, 'unit' => trim((string) ($data['unit'] ?? '')) ?: 'قطعة',
                 'sale_price' => $data['sale_price'] ?? 0, 'wholesale_price' => $data['wholesale_price'] ?? null,
                 'track_imei' => (bool) ($data['track_imei'] ?? false), 'is_active' => true, 'min_qty' => 0,
+                'warranty_period' => ((int) ($data['warranty_period'] ?? 0)) ?: null, 'warranty_unit' => $data['warranty_unit'] ?? 'month',
             ]);
         });
         AuditLog::record('item.create', "إضافة الصنف {$item->code} {$item->name} من فاتورة مشتريات", $item);
@@ -170,7 +173,12 @@ class ItemController extends Controller
             'description' => 'nullable|string|max:255',
             'image' => 'nullable|image|max:4096',
             'extra_barcodes' => 'nullable|string|max:2000',
+            'warranty_period' => 'nullable|integer|min:0|max:999',
+            'warranty_unit' => 'nullable|in:day,month,year',
         ]);
+        // الضمان اختياري: يُفعّل بالمفتاح ثم المدة
+        $data['warranty_period'] = $request->boolean('has_warranty') && (int) ($data['warranty_period'] ?? 0) > 0 ? (int) $data['warranty_period'] : null;
+        $data['warranty_unit'] = $data['warranty_unit'] ?? 'month';
         $data['barcode'] = trim((string) ($data['barcode'] ?? '')) ?: null;
         // باركودات إضافية: سطر لكل باركود، لا تتكرر مع أي صنف آخر
         $extra = collect(preg_split('/[\r\n,]+/', (string) ($data['extra_barcodes'] ?? '')))->map(fn ($b) => trim($b))->filter()

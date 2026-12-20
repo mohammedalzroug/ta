@@ -7,6 +7,8 @@
 </x-page-header>
 @if ($type === 'adjustment')
     <div class="alert alert-info small py-2">اكتب <b>الكمية الفعلية</b> التي عددتها. الفائض يُقيَّد إيراداً أخرى، والعجز مصروفاً، بتكلفة الصنف. يمكنك مسح الباركود لكل قطعة: كل مسح يزيد العدد واحداً.</div>
+@elseif ($type === 'damage')
+    <div class="alert alert-warning small py-2"><i class="bi bi-trash3"></i> للبضاعة <b>التالفة أو المكسورة أو المنتهية</b>: تُخرج الكمية من المستودع <b>بسعر التكلفة</b>. القيد: مدين «تالف المخزون» (مصروف) / دائن المخزون. اكتب سبب التلف لكل صنف.</div>
 @elseif ($type === 'transfer')
     <div class="alert alert-info small py-2">تُنقل البضاعة <b>بسعر التكلفة</b>. بين فرعين يُنشأ قيد من مخزون فرع إلى آخر، وداخل نفس الفرع تتحرك الكميات فقط.</div>
 @else
@@ -86,6 +88,7 @@
                 @if ($type === 'opening')
                     <div class="col-6"><label class="small text-muted">تكلفة الوحدة (د.ل)</label><input class="form-control num cost" data-name="unit_cost" inputmode="decimal"></div>
                 @endif
+                @if ($type === 'damage')<div class="col-6"><label class="small text-muted">سبب التلف</label><input class="form-control" data-name="notes" maxlength="255" placeholder="كسر، عطل مصنعي..."></div>@endif
                 <div class="col-12 imei-box d-none"><input class="form-control form-control-sm num" data-name="imei" placeholder="IMEI (اختياري، افصل بفاصلة لأكثر من جهاز)"></div>
             @endif
         </div>
@@ -151,7 +154,7 @@
             } else {
                 const q = parseInt(el.querySelector('.qty').value) || 0;
                 if (q <= 0) bad = true;
-                const over = TYPE === 'transfer' && q > avail;
+                const over = (TYPE === 'transfer' || TYPE === 'damage') && q > avail;
                 el.querySelector('.qty').classList.toggle('is-invalid', over || q <= 0);
                 if (over) bad = true;
                 total += q * (TYPE === 'opening' ? toNum(el.querySelector('.cost').value) : cost);
@@ -160,7 +163,7 @@
         const s = document.getElementById('sumbox');
         if (CAN_COST) s.innerHTML = TYPE === 'adjustment'
             ? `فائض: <b class="num text-success">${fmt(sur)}</b> — عجز: <b class="num text-danger">${fmt(sho)}</b> <span class="text-muted">(تقديري)</span>`
-            : `القيمة: <b class="num">${fmt(total)}</b>${TYPE === 'transfer' ? ' <span class="text-muted">(تقديرية)</span>' : ''}`;
+            : `القيمة: <b class="num">${fmt(total)}</b>${TYPE !== 'opening' ? ' <span class="text-muted">(تقديرية)</span>' : ''}`;
         document.getElementById('submit').disabled = bad || !box.children.length;
     }
     async function fetchItems(params) {

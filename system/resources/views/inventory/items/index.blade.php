@@ -22,7 +22,7 @@
                     <div class="rounded bg-light border d-flex align-items-center justify-content-center text-muted" style="width:48px;height:48px"><i class="bi bi-box"></i></div>
                 @endif
                 <div class="flex-grow-1 min-w-0">
-                    <div class="fw-semibold text-truncate">{{ $i->name }}</div>
+                    <div class="fw-semibold text-truncate" data-item-menu="{{ $i->id }}">{{ $i->name }}</div>
                     <div class="small text-muted">{{ $i->code }} · {{ $i->category->name }} @if ($i->barcode)· <span class="num">{{ $i->barcode }}</span>@endif
                         @if ($i->is_spare_part)<span class="badge text-bg-light border">قطعة غيار</span>@endif</div>
                 </div>

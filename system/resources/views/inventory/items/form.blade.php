@@ -36,6 +36,15 @@
         <div class="col-12">
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_spare_part" value="1" id="sp" @checked(old('is_spare_part', $item->is_spare_part))><label class="form-check-label" for="sp">قطعة غيار (تظهر في فواتير الصيانة)</label></div>
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="track_imei" value="1" id="im" @checked(old('track_imei', $item->track_imei))><label class="form-check-label" for="im">إظهار حقل IMEI في الفواتير (اختياري — ليس شرطاً للبيع)</label></div>
+            <div class="border rounded p-2 my-2">
+                @php $hasW = old('has_warranty', $item->hasWarranty()); @endphp
+                <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" name="has_warranty" value="1" id="hw" @checked($hasW) onchange="document.getElementById('wbox').classList.toggle('d-none', !this.checked)"><label class="form-check-label" for="hw"><i class="bi bi-shield-check"></i> عليه ضمان (اختياري — غالباً للهواتف)</label></div>
+                <div class="row g-2 mt-1 {{ $hasW ? '' : 'd-none' }}" id="wbox">
+                    <div class="col-6 col-md-3"><label class="form-label small">مدة الضمان</label><input class="form-control num" name="warranty_period" inputmode="numeric" value="{{ old('warranty_period', $item->warranty_period ?: 12) }}"></div>
+                    <div class="col-6 col-md-3"><label class="form-label small">الوحدة</label><select class="form-select" name="warranty_unit">@foreach (\App\Models\Item::WARRANTY_UNITS as $k => [$one])<option value="{{ $k }}" @selected(old('warranty_unit', $item->warranty_unit ?? 'month') === $k)>{{ $one }}</option>@endforeach</select></div>
+                    <div class="col-12 form-text">يبدأ الضمان من تاريخ فاتورة البيع، ويظهر في الفاتورة وفي «قائمة الضمانات» للتحقق عند رجوع الزبون.</div>
+                </div>
+            </div>
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_active" value="1" id="act" @checked(old('is_active', $item->is_active))><label class="form-check-label" for="act">نشط</label></div>
             <input type="hidden" name="web_visible" value="0">
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="web_visible" value="1" id="webv" @checked(old('web_visible', $item->web_visible ?? true))><label class="form-check-label" for="webv">يظهر في الموقع الإلكتروني (عند تفعيل الربط)</label></div>

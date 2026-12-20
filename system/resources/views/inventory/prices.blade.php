@@ -27,7 +27,7 @@
         @forelse ($rows as $r)
             @php $up = (float) $r['new_sale'] - (float) $r['sale']; @endphp
             <tr><td><input type="checkbox" class="form-check-input it" name="items[]" value="{{ $r['item']->id }}" @checked(abs($up) > 0.0001)></td>
-                <td>{{ $r['item']->name }}<div class="small text-muted">{{ $r['item']->category->name }} · <span class="num">{{ $r['item']->code }}</span></div></td>
+                <td><span data-item-quick="{{ $r['item']->id }}" role="button">{{ $r['item']->name }}</span><div class="small text-muted">{{ $r['item']->category->name }} · <span class="num">{{ $r['item']->code }}</span></div></td>
                 <td class="num">{{ number_format($r['base_rate'], 4) }}@unless ($r['item']->price_rate)<span class="text-muted small"> *</span>@endunless</td>
                 <td class="num">{{ amount($r['sale']) }}</td><td class="num fw-semibold {{ $up > 0 ? 'text-danger' : ($up < 0 ? 'text-success' : '') }}">{{ amount($r['new_sale']) }}</td>
                 <td class="num">{{ $r['wholesale'] !== null ? amount($r['wholesale']) : '—' }}</td><td class="num">{{ $r['new_wholesale'] !== null ? amount($r['new_wholesale']) : '—' }}</td>

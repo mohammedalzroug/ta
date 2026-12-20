@@ -105,6 +105,31 @@ class StockDocumentService
         });
     }
 
+    /** إتلاف: بضاعة تالفة/مكسورة تُخرج من المخزون بتكلفتها — مدين مصروف التالف / دائن المخزون */
+    public function postDamage(array $data): StockDocument
+    {
+        return $this->run('damage', $data, function (StockDocument $doc, Warehouse $wh, array $lines) {
+            $date = $doc->doc_date->toDateString();
+            $total = 0;
+            foreach ($lines as $l) {
+                $qty = $this->positiveQty($l);
+                $costs = $this->inventory->issue($l['item'], $wh, $qty, $date, 'damage', 'stock_document', $doc->id, $this->meta($doc));
+                $value = InventoryService::official($costs, $date);
+                $doc->lines()->create([
+                    'item_id' => $l['item']->id, 'qty' => -$qty, 'unit_cost' => Money::fromMinor((int) round($value / $qty)),
+                    'total_cost' => Money::fromMinor($value), 'imei' => $l['imei'] ?? null, 'notes' => $l['notes'] ?? null,
+                ]);
+                $total += $value;
+            }
+            $doc->update(['total_cost' => Money::fromMinor($total), 'shortage_cost' => Money::fromMinor($total)]);
+
+            return $total > 0 ? [
+                ['account' => 'exp_inventory_damage', 'debit' => Money::fromMinor($total), 'memo' => 'بضاعة تالفة'],
+                ['account' => "inventory.branch.{$wh->branch_id}", 'credit' => Money::fromMinor($total)],
+            ] : [];
+        });
+    }
+
     /** lines: item_id, qty — تُنقل بتكلفتها من المستودع المرسل */
     public function postTransfer(array $data): StockDocument
     {

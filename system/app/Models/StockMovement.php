@@ -13,6 +13,7 @@ class StockMovement extends Model
         'opening' => 'رصيد افتتاحي',
         'adjustment_in' => 'تسوية — فائض',
         'adjustment_out' => 'تسوية — عجز',
+        'damage' => 'إتلاف (تالف)',
         'transfer_in' => 'نقل — وارد',
         'transfer_out' => 'نقل — صادر',
         'purchase' => 'مشتريات',

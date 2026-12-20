@@ -47,6 +47,8 @@ class PurchaseController extends Controller
             'suppliers' => Supplier::active()->where('currency_code', $kind === 'import' ? 'USD' : 'LYD')->orderBy('name')->get(),
             'moneyAccounts' => $treasury->moneyAccounts($user, 'LYD'),
             'bankIds' => $treasury->bankAccountIds(),
+            'custodies' => app(\App\Services\Finance\CustodyService::class)->accounts($user)
+                ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name.' (الرصيد '.amount(\App\Support\Money::fromMinor($treasury->balance($a)['base'])).')'])->values(),
             'rate' => ExchangeRate::rateFor('USD', now()->toDateString()),
             'copy' => $copy,
             'categories' => $user->can('items.manage') ? \App\Models\ItemCategory::where('is_active', true)->orderBy('sort')->get() : collect(),
@@ -64,7 +66,7 @@ class PurchaseController extends Controller
             'supplier_id' => 'nullable|integer',
             'pay_account_id' => 'nullable|integer',
             'payments' => 'nullable|array|max:6',
-            'payments.*.method' => 'nullable|in:cash,card,transfer',
+            'payments.*.method' => 'nullable|in:cash,card,transfer,custody',
             'payments.*.account_id' => 'nullable|integer',
             'payments.*.amount' => 'nullable|string|max:30',
             'payments.*.reference' => 'nullable|string|max:100',

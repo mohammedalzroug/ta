@@ -21,6 +21,7 @@
                     <div class="mt-1">
                         @if ($item->is_spare_part)<span class="badge text-bg-light border">قطعة غيار</span>@endif
                         @if ($item->track_imei)<span class="badge text-bg-light border">IMEI</span>@endif
+                        @if ($item->hasWarranty())<span class="badge text-bg-success"><i class="bi bi-shield-check"></i> ضمان {{ $item->warrantyLabel() }}</span>@endif
                         @unless ($item->is_active)<span class="badge text-bg-secondary">موقوف</span>@endunless
                     </div>
                 </div>

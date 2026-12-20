@@ -3,7 +3,7 @@
 @section('content')
 @php $showCost = auth()->user()->can('inventory.costs'); $adj = $doc->type === 'adjustment'; @endphp
 <x-page-header :title="$doc->typeLabel().' — '.$doc->number">
-    @php $copyTargets = collect(['transfer' => 'stock.transfer', 'adjustment' => 'stock.adjust', 'opening' => 'stock.opening'])->filter(fn ($p) => auth()->user()->can($p)); @endphp
+    @php $copyTargets = collect(['transfer' => 'stock.transfer', 'adjustment' => 'stock.adjust', 'damage' => 'stock.adjust', 'opening' => 'stock.opening'])->filter(fn ($p) => auth()->user()->can($p)); @endphp
     @if ($copyTargets->isNotEmpty() || auth()->user()->canAny(['purchases.local', 'purchases.import']))
         <div class="dropdown">
             <button class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-copy"></i> نسخ إلى</button>
@@ -54,7 +54,7 @@
                 <td class="num">{{ $l->system_qty }}</td><td class="num">{{ $l->counted_qty }}</td>
                 <td class="num fw-semibold {{ $l->qty > 0 ? 'text-success' : ($l->qty < 0 ? 'text-danger' : 'text-muted') }}">{{ $l->qty > 0 ? '+'.$l->qty : $l->qty }}</td>
             @else
-                <td class="num">{{ $l->qty }}</td>
+                <td class="num">{{ abs($l->qty) }}</td>
             @endif
             @if ($showCost)<td class="num">{{ amount($l->unit_cost, 3, true) }}</td><td class="num">{{ amount($l->total_cost, 3, true) }}</td>@endif
         </tr>
@@ -64,7 +64,7 @@
             <tr class="row-total"><td colspan="4">الفائض (إيرادات أخرى)</td><td></td><td class="num text-success">{{ amount($doc->surplus_cost) }}</td></tr>
             <tr class="row-total"><td colspan="4">العجز (مصروف)</td><td></td><td class="num text-danger">{{ amount($doc->shortage_cost) }}</td></tr>
         @else
-            <tr class="row-total"><td colspan="3">الإجمالي</td><td class="num">{{ amount($doc->total_cost) }}</td></tr>
+            <tr class="row-total"><td colspan="3">{{ $doc->type === 'damage' ? 'قيمة التالف (مصروف)' : 'الإجمالي' }}</td><td class="num">{{ amount($doc->total_cost) }}</td></tr>
         @endif
     @endif
     </tbody>

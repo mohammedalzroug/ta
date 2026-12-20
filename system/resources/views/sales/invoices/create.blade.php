@@ -369,12 +369,12 @@
         if (same && !data.force) { const q = same.querySelector('.qty'); q.value = (parseInt(q.value) || 0) + 1; update(); flash(same); return; }
         const el = tpl.content.firstElementChild.cloneNode(true);
         el.querySelector('[data-name=item_id]').value = it.id;
-        el.dataset.item = JSON.stringify({id: it.id, name: it.name, code: it.code, sale_price: it.sale_price, wholesale_price: it.wholesale_price, track_imei: it.track_imei, image: it.image});
+        el.dataset.item = JSON.stringify({id: it.id, name: it.name, code: it.code, sale_price: it.sale_price, wholesale_price: it.wholesale_price, track_imei: it.track_imei, image: it.image, warranty: it.warranty});
         el.querySelector('.item-name').textContent = it.name;
         el.querySelector('.item-name').dataset.itemQuick = it.id;
         el.querySelector('.item-code').textContent = it.code;
         el.dataset.stock = it.qty ?? '';
-        el.querySelector('.avail').innerHTML = stockBadge(it.qty);
+        el.querySelector('.avail').innerHTML = stockBadge(it.qty) + (it.warranty ? ` <span class="badge text-bg-success fw-normal"><i class="bi bi-shield-check"></i> ضمان ${esc(it.warranty)}</span>` : '');
         el.querySelector('.qty').value = data.qty || 1;
         const p = el.querySelector('.price');
         p.value = data.unit_price != null && data.unit_price !== '' ? toNum(data.unit_price) : (cur() === 'USD' ? usdPrice(it) : priceOf(it));

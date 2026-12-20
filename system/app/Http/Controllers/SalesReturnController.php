@@ -132,6 +132,7 @@ class SalesReturnController extends Controller
             'lines' => $inv->lines->map(fn ($l) => [
                 'invoice_line_id' => $l->id, 'item_id' => $l->item_id, 'name' => $l->item->name, 'code' => $l->item->code, 'track_imei' => $l->item->track_imei,
                 'sold' => $l->qty, 'available' => $l->qty - ($returned[$l->id] ?? 0), 'unit_price' => $l->netUnit(), 'imei' => $l->imei,
+                'warranty_until' => $l->warranty_until?->toDateString(), 'warranty_valid' => $l->warranty_until ? $l->warranty_until->toDateString() >= now()->toDateString() : null,
             ])->values(),
         ];
     }

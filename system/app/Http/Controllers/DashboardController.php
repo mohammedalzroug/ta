@@ -76,8 +76,8 @@ class DashboardController extends Controller
         $cards = [];
         $range = ['from' => $from, 'to' => $to];
         if ($user->can('sales.view')) {
-            $sales = SalesInvoice::where('status', '!=', 'cancelled')->whereBetween('invoice_date', [$from, $to])->when(true, $scope);
-            $returns = SalesReturn::whereBetween('return_date', [$from, $to])->when(true, $scope);
+            $sales = SalesInvoice::where('status', '!=', 'cancelled')->whereDateBetween('invoice_date', $from, $to)->when(true, $scope);
+            $returns = SalesReturn::whereDateBetween('return_date', $from, $to)->when(true, $scope);
             $cards[] = ['key' => 'sales', 'label' => 'المبيعات', 'icon' => 'bi-bag-check', 'color' => 'green', 'value' => (clone $sales)->sum('total_base'),
                 'sub' => (clone $sales)->count().' فاتورة', 'url' => route('sales.index', $period === 'today' ? ['date' => $today] : [])];
             $cards[] = ['key' => 'sales_returns', 'label' => 'مرتجع المبيعات', 'icon' => 'bi-arrow-return-right', 'color' => 'orange', 'value' => (clone $returns)->sum('total_base'),
@@ -89,8 +89,8 @@ class DashboardController extends Controller
             }
         }
         if ($user->can('purchases.view')) {
-            $purch = PurchaseInvoice::where('status', '!=', 'cancelled')->whereBetween('invoice_date', [$from, $to])->when(true, $scope);
-            $pret = PurchaseReturn::whereBetween('return_date', [$from, $to])->when(true, $scope);
+            $purch = PurchaseInvoice::where('status', '!=', 'cancelled')->whereDateBetween('invoice_date', $from, $to)->when(true, $scope);
+            $pret = PurchaseReturn::whereDateBetween('return_date', $from, $to)->when(true, $scope);
             $cards[] = ['key' => 'purchases', 'label' => 'المشتريات', 'icon' => 'bi-cart-check', 'color' => 'blue', 'value' => (clone $purch)->sum('subtotal_base'),
                 'sub' => (clone $purch)->count().' فاتورة', 'url' => route('purchases.index')];
             $cards[] = ['key' => 'purchase_returns', 'label' => 'مردود المشتريات', 'icon' => 'bi-box-arrow-left', 'color' => 'purple', 'value' => (clone $pret)->sum('total_base'),

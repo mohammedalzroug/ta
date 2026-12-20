@@ -16,6 +16,10 @@ class JournalEntry extends Model
         'stock_opening' => 'أرصدة افتتاحية للمخزون',
         'stock_adjustment' => 'تسوية مخزون',
         'stock_transfer' => 'نقل بضاعة',
+        'stock_damage' => 'إتلاف مخزون',
+        'custody_issue' => 'صرف عهدة',
+        'custody_expense' => 'مصروف من عهدة',
+        'custody_refund' => 'رد باقي عهدة',
         'purchase' => 'فاتورة مشتريات محلية',
         'purchase_import' => 'فاتورة استيراد',
         'purchase_cost' => 'تكلفة شحن',
@@ -40,6 +44,7 @@ class JournalEntry extends Model
 
         return match (true) {
             str_starts_with($this->source_type, 'stock_') => route('stock-docs.show', $this->source_id),
+            str_starts_with($this->source_type, 'custody_') => route('custody.show', $this->source_id),
             in_array($this->source_type, ['purchase', 'purchase_import', 'purchase_receive'], true) => route('purchases.show', $this->source_id),
             $this->source_type === 'purchase_cost' => ($inv = PurchaseCost::find($this->source_id)?->purchase_invoice_id) ? route('purchases.show', $inv) : null,
             $this->source_type === 'supplier_payment' => route('supplier-payments.show', $this->source_id),

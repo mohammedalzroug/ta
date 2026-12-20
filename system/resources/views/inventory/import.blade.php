@@ -12,7 +12,7 @@
             <a href="{{ route('stock-import.template') }}" class="btn btn-outline-success"><i class="bi bi-file-earmark-excel"></i> قالب فارغ</a>
             <a href="{{ route('stock-import.template', ['items' => 1]) }}" class="btn btn-outline-success"><i class="bi bi-file-earmark-spreadsheet"></i> قالب بأصنافي الحالية</a>
         </div>
-        <div class="form-text">الأعمدة: كود الصنف، اسم الصنف، القسم، الباركود، الوحدة، <b>الكمية</b>، <b>تكلفة الوحدة</b>، سعر البيع، سعر الجملة، IMEI. يمكن نسخها من تقرير المنظومة السابقة ولصقها في القالب.</div>
+        <div class="form-text">الأعمدة: كود الصنف، اسم الصنف، القسم، الباركود، الوحدة، <b>الكمية</b>، <b>تكلفة الوحدة</b>، سعر البيع، سعر الجملة، IMEI، الضمان بالأشهر. <b>الباركود</b> يربط الصنف تلقائياً فلا تحتاج إدخاله يدوياً لكل صنف (اجعل العمود بتنسيق نص). يمكن نسخها من تقرير المنظومة السابقة ولصقها في القالب.</div>
     </div>
     <div class="card p-3">
         <div class="fw-bold mb-2"><span class="badge text-bg-primary rounded-pill">2</span> ارفع الملف وراجع قبل الترحيل</div>

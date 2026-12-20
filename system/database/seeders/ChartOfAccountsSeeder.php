@@ -34,6 +34,7 @@ class ChartOfAccountsSeeder extends Seeder
                     ['1112', 'شركة خدمات الدفع (صافي البطاقات)', 'card_processor', false],
                     ['1113', 'ذمم شركات التوصيل', 'delivery_companies', true],
                     ['1114', 'جاري الفروع (حساب وسيط)', 'inter_branch', false, ['allow_manual' => false]],
+                    ['1115', 'العُهد النقدية', 'custodies', true],
                 ]],
                 ['12', 'الأصول الثابتة', 'fixed_assets', true, [], [
                     ['1201', 'الأثاث والديكور', 'fa_furniture', false],
@@ -95,6 +96,7 @@ class ChartOfAccountsSeeder extends Seeder
                     ['5212', 'مكافآت الموظفين', 'exp_bonuses', false],
                     ['5213', 'فروقات مردودات المشتريات', 'purchase_return_diff', false],
                     ['5214', 'عمولات شركات التوصيل', 'exp_delivery', false],
+                    ['5215', 'تالف المخزون', 'exp_inventory_damage', false],
                 ]],
             ]],
         ];

@@ -32,6 +32,7 @@
         <tr><td colspan="2">{{ $l->item->name }}</td></tr>
         <tr><td class="num">{{ $l->qty }} × {{ amount($l->unit_price, $inv->isUsd() ? 2 : 3) }}</td><td class="r num">{{ amount($l->line_total, $inv->isUsd() ? 2 : 3) }}</td></tr>
         @if ($l->imei)<tr><td colspan="2" class="num" style="font-size:10px">IMEI: {{ $l->imei }}</td></tr>@endif
+        @if ($l->warranty_until)<tr><td colspan="2" style="font-size:10px">ضمان {{ $l->item->warrantyLabel() ?? '' }} — حتى <span class="num">{{ $l->warranty_until->format('Y-m-d') }}</span></td></tr>@endif
     @endforeach
     @foreach ($inv->services as $sv)
         <tr><td>{{ $sv->description }} ({{ $sv->typeLabel() }})</td><td class="r num">{{ amount($sv->amount, 3) }}</td></tr>

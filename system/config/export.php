@@ -14,6 +14,6 @@ return [
         'currency.show', 'delivery.settlements.show', 'maintenance.show',
         'items.index', 'customers.index', 'suppliers.index', 'employees.index',
         'sales.index', 'purchases.index', 'vouchers.index',
-        'fixed-assets.index', 'bank-recs.show', 'integrity.index',
+        'assets.index', 'bank-recs.show', 'integrity.index', 'warranties.index', 'custody.*',
     ],
 ];

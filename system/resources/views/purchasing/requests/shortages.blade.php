@@ -31,7 +31,7 @@
         <tr>
             <td class="no-print"><input type="checkbox" class="form-check-input pick" name="lines[{{ $n }}][pick]" value="1" @checked($r['suggested'] > 0 && $r['reason'])>
                 <input type="hidden" name="lines[{{ $n }}][item_id]" value="{{ $i->id }}"></td>
-            <td>{{ $i->name }}<div class="small text-muted">{{ $i->category?->name }} · <span class="num">{{ $i->code }}</span>@if ($i->min_qty) · الحد الأدنى <span class="num">{{ $i->min_qty }}</span>@endif</div></td>
+            <td><span data-item-quick="{{ $i->id }}" role="button">{{ $i->name }}</span><div class="small text-muted">{{ $i->category?->name }} · <span class="num">{{ $i->code }}</span>@if ($i->min_qty) · الحد الأدنى <span class="num">{{ $i->min_qty }}</span>@endif</div></td>
             <td class="num fw-semibold {{ $r['qty'] <= 0 ? 'text-danger' : '' }}">{{ $r['qty'] }}</td>
             <td class="num">{{ $r['sold'] }}<div class="small text-muted">{{ number_format($r['daily'], 1) }}/يوم</div></td>
             <td class="num">{{ $r['days_left'] === null ? '—' : number_format($r['days_left'], 0) }}</td>

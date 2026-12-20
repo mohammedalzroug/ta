@@ -49,7 +49,7 @@
         @foreach ($rows as $r)
             <tr>
                 <td class="num small d-none d-md-table-cell">{{ $r['item']->code }}</td>
-                <td><a class="text-reset text-decoration-none" href="{{ route('items.show', $r['item']) }}">{{ $r['item']->name }}</a>
+                <td><a class="text-reset text-decoration-none" href="{{ route('items.show', $r['item']) }}" data-item-menu="{{ $r['item']->id }}">{{ $r['item']->name }}</a>
                     <span class="d-md-none small text-muted num">{{ $r['item']->code }}</span>
                     @if ($r['low'])<span class="badge text-bg-warning">تحت حد الطلب ({{ $r['item']->min_qty }})</span>@endif</td>
                 <td class="num fw-semibold {{ $r['qty'] <= 0 ? 'text-danger' : '' }}">{{ $r['qty'] }}</td>
