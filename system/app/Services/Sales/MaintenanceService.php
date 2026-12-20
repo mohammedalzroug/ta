@@ -38,20 +38,21 @@ class MaintenanceService
             throw new AccountingException('أدخل نوع الجهاز ووصف العطل.');
         }
         $tech = $this->technician($data['technician_id'] ?? null);
+        $type = isset(MaintenanceJob::TYPES[$data['job_type'] ?? '']) ? $data['job_type'] : 'maintenance';
         $branchId = $user->branch_id ?: \App\Models\Branch::orderBy('id')->value('id');
 
-        return DB::transaction(function () use ($data, $user, $customer, $name, $phone, $tech, $branchId) {
+        return DB::transaction(function () use ($data, $user, $customer, $name, $phone, $tech, $branchId, $type) {
             $job = MaintenanceJob::create([
                 'number' => sprintf('MJ-%s-%05d', now()->format('Y'), NumberSequence::next('maintenance.'.now()->format('Y'))),
-                'branch_id' => $branchId, 'customer_id' => $customer?->id,
+                'job_type' => $type, 'branch_id' => $branchId, 'customer_id' => $customer?->id,
                 'customer_name' => $customer ? null : $name, 'customer_phone' => $customer ? null : $phone,
                 'device' => trim($data['device']), 'imei' => trim((string) ($data['imei'] ?? '')) ?: null, 'problem' => trim($data['problem']),
                 'accessories' => $data['accessories'] ?? null, 'condition' => $data['condition'] ?? null, 'passcode' => $data['passcode'] ?? null,
                 'estimate' => isset($data['estimate']) && $data['estimate'] !== '' ? Money::normalize($data['estimate']) : null,
                 'promised_date' => $data['promised_date'] ?? null, 'technician_id' => $tech?->id, 'status' => 'received', 'created_by' => $user->id,
             ]);
-            $job->logs()->create(['status' => 'received', 'note' => 'استلام الجهاز'.($tech ? " — الفني {$tech->name}" : ''), 'user_id' => $user->id, 'created_at' => now()]);
-            AuditLog::record('maintenance.receive', "استلام جهاز صيانة {$job->number}", $job);
+            $job->logs()->create(['status' => 'received', 'note' => 'استلام الجهاز — '.$job->typeLabel().($tech ? " — الفني {$tech->name}" : ''), 'user_id' => $user->id, 'created_at' => now()]);
+            AuditLog::record('maintenance.receive', "استلام جهاز {$job->typeLabel()} {$job->number}", $job);
 
             return $job;
         });
@@ -142,9 +143,9 @@ class MaintenanceService
                     'invoice_date' => now()->toDateString(), 'warehouse_id' => $wh?->id,
                     'customer_id' => $job->customer_id, 'customer_name' => $job->customer_name, 'customer_phone' => $job->customer_phone,
                     'discount' => $data['discount'] ?? 0,
-                    'notes' => "صيانة {$job->number} — {$job->device}".(! empty($data['notes']) ? ' — '.$data['notes'] : ''),
+                    'notes' => "{$job->typeLabel()} {$job->number} — {$job->device}".(! empty($data['notes']) ? ' — '.$data['notes'] : ''),
                     'lines' => $parts,
-                    'services' => $amount > 0 ? [['type' => 'maintenance', 'description' => "صيانة {$job->device} ({$job->number})", 'amount' => Money::fromMinor($amount), 'employee_id' => $tech?->id,
+                    'services' => $amount > 0 ? [['type' => MaintenanceJob::TYPES[$job->job_type][2] ?? 'maintenance', 'description' => "{$job->typeLabel()} {$job->device} ({$job->number})", 'amount' => Money::fromMinor($amount), 'employee_id' => $tech?->id,
                         'pay_share' => ! empty($data['pay_share'])]] : [],
                     'payments' => [['method' => $method, 'amount' => 'AUTO', 'account_id' => $data['account_id'] ?? null, 'reference' => $data['reference'] ?? null]],
                 ] , $user);

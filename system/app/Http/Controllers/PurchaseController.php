@@ -82,8 +82,14 @@ class PurchaseController extends Controller
             'costs.*.description' => 'nullable|string|max:150',
             'costs.*.amount' => 'nullable|string|max:30',
             'costs.*.pay_account_id' => 'nullable|integer',
+            'purchase_request_id' => 'nullable|integer',
         ]);
         $inv = $kind === 'import' ? $service->createImport($data, $request->user()) : $service->postLocal($data, $request->user());
+        // فاتورة منشأة من طلب شراء: يُغلق الطلب ويُربط بها
+        if (! empty($data['purchase_request_id']) && $request->user()->can('purchases.request')
+            && ($pr = \App\Models\PurchaseRequest::allowedFor($request->user())->find($data['purchase_request_id'])) && $pr->isOpen()) {
+            $pr->update(['status' => 'received', 'purchase_invoice_id' => $inv->id]);
+        }
 
         return redirect()->route('purchases.show', $inv)->with('success', $kind === 'import'
             ? "تم تسجيل فاتورة الاستيراد {$inv->number} — البضاعة في الطريق حتى الاستلام."

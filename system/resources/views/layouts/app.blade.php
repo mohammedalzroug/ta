@@ -68,8 +68,8 @@
                     ]],
                     ['التوصيل والصيانة', [
                         ['delivery.index', 'bi-truck', 'طلبات التوصيل', 'delivery.manage', 'delivery.index|delivery.show|delivery-companies.*'],
-                        ['maintenance.create', 'bi-phone', 'استلام جهاز صيانة', 'maintenance.receive', 'maintenance.create'],
-                        ['maintenance.index', 'bi-tools', 'أجهزة الصيانة', 'maintenance.view', 'maintenance.index|maintenance.show|maintenance.deliver'],
+                        ['maintenance.create', 'bi-phone', 'استلام جهاز صيانة / سوفت وير', 'maintenance.receive', 'maintenance.create'],
+                        ['maintenance.index', 'bi-tools', 'أجهزة الصيانة والسوفت وير', 'maintenance.view', 'maintenance.index|maintenance.show|maintenance.deliver'],
                     ]],
                     ['العملاء', [
                         ['customers.index', 'bi-people', 'العملاء', 'customers.view', 'customers.*'],
@@ -82,6 +82,10 @@
                         ['purchases.create', 'bi-airplane', 'فاتورة استيراد', 'purchases.import', 'purchases.create:import', ['kind' => 'import']],
                         ['purchases.index', 'bi-receipt', 'فواتير المشتريات', 'purchases.view', 'purchases.index|purchases.show|purchases.receive'],
                         ['purchase-returns.index', 'bi-arrow-return-left', 'مردودات المشتريات', 'purchases.view', 'purchase-returns.*'],
+                    ]],
+                    ['النواقص والطلبات', [
+                        ['shortages.index', 'bi-exclamation-triangle', 'نواقص المحل', 'purchases.request', 'shortages.*'],
+                        ['purchase-requests.index', 'bi-clipboard-check', 'طلبات الشراء', 'purchases.request', 'purchase-requests.*'],
                     ]],
                     ['الموردون والعملة', [
                         ['suppliers.index', 'bi-person-vcard', 'الموردون', 'suppliers.view', 'suppliers.*'],

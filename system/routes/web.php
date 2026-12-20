@@ -150,6 +150,16 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/purchase-returns', [PurchaseReturnController::class, 'store'])->name('purchase-returns.store');
     });
     Route::post('/purchases/{purchase}/cancel', [PurchaseReturnController::class, 'cancel'])->name('purchases.cancel')->middleware('can:purchases.cancel');
+    Route::middleware('can:purchases.request')->group(function () {
+        Route::get('/shortages', [\App\Http\Controllers\PurchaseRequestController::class, 'shortages'])->name('shortages.index');
+        Route::get('/purchase-requests', [\App\Http\Controllers\PurchaseRequestController::class, 'index'])->name('purchase-requests.index');
+        Route::get('/purchase-requests/new', [\App\Http\Controllers\PurchaseRequestController::class, 'create'])->name('purchase-requests.create');
+        Route::post('/purchase-requests', [\App\Http\Controllers\PurchaseRequestController::class, 'store'])->name('purchase-requests.store');
+        Route::get('/purchase-requests/{pr}', [\App\Http\Controllers\PurchaseRequestController::class, 'show'])->name('purchase-requests.show');
+        Route::get('/purchase-requests/{pr}/edit', [\App\Http\Controllers\PurchaseRequestController::class, 'edit'])->name('purchase-requests.edit');
+        Route::put('/purchase-requests/{pr}', [\App\Http\Controllers\PurchaseRequestController::class, 'update'])->name('purchase-requests.update');
+        Route::post('/purchase-requests/{pr}/status', [\App\Http\Controllers\PurchaseRequestController::class, 'status'])->name('purchase-requests.status');
+    });
     Route::get('/purchase-returns', [PurchaseReturnController::class, 'index'])->name('purchase-returns.index')->middleware('can:purchases.view');
     Route::get('/purchase-returns/{return}', [PurchaseReturnController::class, 'show'])->name('purchase-returns.show')->middleware('can:purchases.view');
 

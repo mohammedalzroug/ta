@@ -6,6 +6,7 @@ return [
         'reports.*',
         'accounts.index',
         'journal.index', 'journal.show',
+        'shortages.index', 'purchase-requests.index', 'purchase-requests.show',
         'sales.show', 'sales-returns.show', 'customer-receipts.show',
         'purchases.show', 'purchase-returns.show', 'supplier-payments.show',
         'customers.show', 'suppliers.show',

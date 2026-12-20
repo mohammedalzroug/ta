@@ -24,6 +24,7 @@ class DocumentCopier
             'stock' => $this->fromStockDocument((int) $id, $user),
             'purchase' => $this->fromPurchase((int) $id, $user),
             'sale' => $this->fromSale((int) $id, $user),
+            'request' => $this->fromRequest((int) $id, $user),
             default => null,
         };
     }
@@ -98,6 +99,31 @@ class DocumentCopier
             'lines' => $inv->lines->map(fn ($l) => [
                 'item_id' => $l->item_id, 'qty' => $l->qty, 'unit_price' => $l->unit_price, 'unit_cost' => $l->unit_cost, 'imei' => $l->imei,
             ])->all(),
+        ];
+    }
+
+    /** طلب شراء ← فاتورة شراء: الأصناف المعرّفة تُنسخ بكميتها وآخر سعر شراء، والجديدة تُعرض للإضافة */
+    private function fromRequest(int $id, User $user): ?array
+    {
+        $req = \App\Models\PurchaseRequest::with('lines')->allowedFor($user)->find($id);
+        if (! $req) {
+            return null;
+        }
+        abort_unless($user->can('purchases.request'), 403);
+        $wh = \App\Models\Warehouse::allowedFor($user)->where('branch_id', $req->branch_id)->where('is_default', true)->value('id');
+
+        return [
+            'source_label' => 'طلب الشراء '.$req->number,
+            'warehouse_id' => $wh,
+            'to_warehouse_id' => null,
+            'notes' => 'من طلب الشراء '.$req->number,
+            'currency' => 'LYD',
+            'supplier_id' => $req->supplier_id,
+            'purchase_request_id' => $req->isOpen() ? $req->id : null,
+            'new_items' => $req->lines->whereNull('item_id')->map(fn ($l) => ['name' => $l->name, 'qty' => $l->qty])->values()->all(),
+            'lines' => $req->lines->whereNotNull('item_id')->map(fn ($l) => [
+                'item_id' => $l->item_id, 'qty' => $l->qty, 'unit_price' => $l->unit_cost, 'sale_price' => $l->sale_price,
+            ])->values()->all(),
         ];
     }
 }

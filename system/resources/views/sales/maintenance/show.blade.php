@@ -2,7 +2,7 @@
 @section('title', 'جهاز '.$job->number)
 @section('content')
 @php $u = auth()->user(); @endphp
-<x-page-header :title="'جهاز صيانة '.$job->number">
+<x-page-header :title="'جهاز '.$job->typeLabel().' '.$job->number">
     <a href="{{ route('maintenance.index') }}" class="btn btn-light"><i class="bi bi-list"></i> الأجهزة</a>
     <a href="{{ route('maintenance.receipt', $job) }}" target="_blank" class="btn btn-outline-secondary" id="rcpt"><i class="bi bi-printer"></i> إيصال الاستلام</a>
 </x-page-header>
@@ -14,6 +14,7 @@
         <div class="col-12"><span class="badge text-bg-{{ $job->statusColor() }} fs-6">{{ $job->statusLabel() }}</span>
             @if ($job->invoice) — الفاتورة <a href="{{ route('sales.show', $job->invoice) }}" class="num">{{ $job->invoice->number }}</a> <b class="num">{{ money($job->invoice->total) }}</b>@endif</div>
         <div class="col-6"><span class="text-muted">الزبون:</span> <b>{{ $job->partyName() }}</b> <span class="num">{{ $job->partyPhone() }}</span></div>
+        <div class="col-6"><span class="text-muted">النوع:</span> <span class="badge {{ $job->job_type === 'software' ? 'text-bg-info' : 'text-bg-secondary' }}"><i class="bi {{ $job->typeIcon() }}"></i> {{ $job->typeLabel() }}</span></div>
         <div class="col-6"><span class="text-muted">الجهاز:</span> <b>{{ $job->device }}</b> @if ($job->imei)<span class="num text-muted">{{ $job->imei }}</span>@endif</div>
         <div class="col-12"><span class="text-muted">العطل:</span> {{ $job->problem }}</div>
         @if ($job->accessories)<div class="col-6"><span class="text-muted">المرفقات:</span> {{ $job->accessories }}</div>@endif
@@ -53,10 +54,10 @@
     <div class="card p-3 mb-3 border-success border-opacity-25">
         <div class="fw-semibold mb-2"><i class="bi bi-box-arrow-up"></i> تسليم الجهاز للزبون</div>
         <form method="POST" action="{{ route('maintenance.deliver', $job) }}" id="delform">@csrf
-            <label class="form-label small">أجرة الصيانة (د.ل)</label>
+            <label class="form-label small">أجرة {{ $job->typeLabel() }} (د.ل)</label>
             <input class="form-control form-control-lg num mb-2" name="amount" value="{{ old('amount', $job->estimate !== null ? (float) $job->estimate : '') }}" inputmode="decimal">
             @unless ($job->technician_id)
-            <select class="form-select form-select-sm mb-2" name="technician_id"><option value="">— الفني الذي أصلح الجهاز —</option>@foreach ($technicians as $t)<option value="{{ $t->id }}">{{ $t->name }}</option>@endforeach</select>
+            <select class="form-select form-select-sm mb-2" name="technician_id"><option value="">— الفني الذي نفّذ العمل —</option>@foreach ($technicians as $t)<option value="{{ $t->id }}">{{ $t->name }}</option>@endforeach</select>
             @endunless
             <div class="small fw-semibold">قطع غيار من المخزون (اختياري)</div>
             <div id="parts">

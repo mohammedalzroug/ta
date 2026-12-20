@@ -19,10 +19,16 @@ class MaintenanceJob extends Model
         'cancelled' => ['ملغى', 'light'],
     ];
 
+    /** نوع العمل => [الاسم، الأيقونة، نوع الخدمة في فاتورة البيع] */
+    public const TYPES = [
+        'maintenance' => ['صيانة', 'bi-tools', 'maintenance'],
+        'software' => ['سوفت وير', 'bi-cpu', 'software'],
+    ];
+
     /** الحالات التي يحددها الفني أثناء العمل */
     public const WORK_STATUSES = ['received', 'in_progress', 'waiting_parts', 'ready'];
 
-    protected $fillable = ['number', 'branch_id', 'customer_id', 'customer_name', 'customer_phone', 'device', 'imei', 'problem', 'accessories',
+    protected $fillable = ['number', 'job_type', 'branch_id', 'customer_id', 'customer_name', 'customer_phone', 'device', 'imei', 'problem', 'accessories',
         'condition', 'passcode', 'estimate', 'promised_date', 'technician_id', 'diagnosis', 'status', 'sales_invoice_id', 'ready_at', 'delivered_at', 'created_by'];
 
     protected $casts = ['estimate' => 'decimal:3', 'promised_date' => 'date', 'ready_at' => 'datetime', 'delivered_at' => 'datetime'];
@@ -55,6 +61,16 @@ class MaintenanceJob extends Model
     public function logs(): HasMany
     {
         return $this->hasMany(MaintenanceJobLog::class)->orderByDesc('id');
+    }
+
+    public function typeLabel(): string
+    {
+        return self::TYPES[$this->job_type][0] ?? 'صيانة';
+    }
+
+    public function typeIcon(): string
+    {
+        return self::TYPES[$this->job_type][1] ?? 'bi-tools';
     }
 
     public function statusLabel(): string

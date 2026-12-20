@@ -249,6 +249,33 @@ class Phase8Test extends TestCase
         $svc->update($job, ['status' => 'in_progress'], $this->admin);
     }
 
+    public function test_software_job_in_same_section_with_filter_and_software_revenue(): void
+    {
+        $tech = app(EmployeeService::class)->create(['name' => 'فني برمجة', 'base_salary' => 900, 'is_technician' => true, 'technician_rate' => 50]);
+        $svc = app(MaintenanceService::class);
+        $sw = $svc->receive(['job_type' => 'software', 'customer_name' => 'زبون', 'customer_phone' => '0920000000', 'device' => 'A15', 'problem' => 'تفليش',
+            'technician_id' => $tech->id], $this->cashier);
+        $mt = $svc->receive(['customer_name' => 'زبون', 'customer_phone' => '0920000001', 'device' => 'A55', 'problem' => 'شاشة'], $this->cashier);
+        $this->assertSame('software', $sw->job_type);
+        $this->assertSame('maintenance', $mt->job_type);
+        $this->actingAs($this->admin);
+        $this->get(route('maintenance.index', ['type' => 'software']))->assertOk()->assertSee($sw->number)->assertDontSee($mt->number);
+        $this->get(route('maintenance.index', ['type' => 'maintenance']))->assertOk()->assertSee($mt->number)->assertDontSee($sw->number);
+        $this->get(route('maintenance.index'))->assertOk()->assertSee($sw->number)->assertSee($mt->number);
+        $this->get(route('maintenance.create', ['type' => 'software']))->assertOk()->assertSee('سوفت وير');
+        $this->post(route('maintenance.store'), ['job_type' => 'software', 'customer_name' => 'ز', 'customer_phone' => '0911', 'device' => 'iPhone', 'problem' => 'نقل بيانات'])
+            ->assertRedirect();
+        $this->assertSame('software', \App\Models\MaintenanceJob::latest('id')->value('job_type'));
+        // التسليم: الإيراد في إيرادات السوفت وير ونسبة الفني 50%
+        $job = $svc->deliver($sw->fresh(), ['amount' => '40', 'payment_method' => 'cash'], $this->cashier);
+        $line = $job->invoice->services->first();
+        $this->assertSame('software', $line->service_type);
+        $this->assertSame('20.000', $line->share_amount);
+        $this->assertSame('40.000', $this->bal('rev_software'));
+        $this->get(route('maintenance.show', $job))->assertOk()->assertSee('جهاز سوفت وير');
+        $this->get(route('maintenance.receipt', $job))->assertOk()->assertSee('سوفت وير');
+    }
+
     public function test_unassigned_job_goes_to_the_technician_who_works_on_it(): void
     {
         $techUser = \App\Models\User::create(['name' => 'فني', 'username' => 'tt', 'password' => 'x123456', 'role_id' => \App\Models\Role::where('key', 'technician')->value('id'), 'branch_id' => $this->cashier->branch_id]);

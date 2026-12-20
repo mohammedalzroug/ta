@@ -34,7 +34,7 @@ class BaseSeeder extends Seeder
                 'journal.view', 'journal.create', 'journal.reverse', 'reports.ledger', 'reports.trial_balance',
                 'inventory.view', 'inventory.costs', 'items.manage', 'warehouses.manage', 'stock.opening', 'stock.adjust',
                 'stock.transfer', 'reports.stock',
-                'suppliers.view', 'suppliers.manage', 'purchases.view', 'purchases.local', 'purchases.import', 'purchases.return', 'purchases.cancel',
+                'suppliers.view', 'suppliers.manage', 'purchases.view', 'purchases.local', 'purchases.import', 'purchases.return', 'purchases.cancel', 'purchases.request',
                 'supplier_payments.create', 'currency.exchange', 'reports.purchases',
                 'customers.view', 'customers.manage', 'sales.view', 'sales.review_shift', 'sales.pos', 'sales.wholesale', 'sales.price_edit', 'sales.usd',
                 'sales.credit_override', 'sales.return', 'customer_receipts.create', 'reports.sales',
@@ -46,7 +46,7 @@ class BaseSeeder extends Seeder
             ]],
             'purchaser' => ['مسؤول مشتريات', [
                 'inventory.view', 'inventory.costs', 'reports.stock', 'items.manage',
-                'suppliers.view', 'suppliers.manage', 'purchases.view', 'purchases.local', 'purchases.import', 'purchases.return', 'reports.purchases',
+                'suppliers.view', 'suppliers.manage', 'purchases.view', 'purchases.local', 'purchases.import', 'purchases.return', 'purchases.request', 'reports.purchases',
             ]],
             // موظف المبيعات: نقطة البيع والعملاء وديونهم، وتصفح فواتير فرعه للمراجعة (قراءة فقط)
             'cashier' => ['كاشير', ['customers.view', 'customers.manage', 'sales.browse', 'sales.pos', 'sales.usd', 'sales.services', 'shifts.close', 'maintenance.view', 'maintenance.receive', 'delivery.manage']],

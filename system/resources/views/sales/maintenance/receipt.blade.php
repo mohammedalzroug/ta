@@ -25,7 +25,7 @@
 <h1>{{ $company }}</h1>
 <div class="c">{{ $job->branch?->name }} @if ($phone)· <span class="num">{{ $phone }}</span>@endif</div>
 <hr>
-<div class="c b">إيصال استلام جهاز للصيانة</div>
+<div class="c b">إيصال استلام جهاز — {{ $job->typeLabel() }}</div>
 <div class="c big b num">{{ $job->number }}</div>
 <hr>
 <table>

@@ -14,10 +14,12 @@
     <div class="alert alert-info small py-2">فاتورة بالدينار تدخل المخزون فوراً. <b>نقداً</b>: تُدفع من الصندوق أو المصرف. <b>آجل</b>: على حساب المورد مع تاريخ الاستحقاق. تكاليف الشحن (اختيارية) تُوزَّع على القطع حسب الكمية.</div>
 @endif
 @if ($copy)
-    <div class="alert alert-secondary small py-2"><i class="bi bi-copy"></i> منسوخ من {{ $copy['source_label'] }} — راجع الأصناف والكميات والأسعار قبل الحفظ.</div>
+    <div class="alert alert-secondary small py-2"><i class="bi bi-copy"></i> منسوخ من {{ $copy['source_label'] }} — راجع الأصناف والكميات والأسعار قبل الحفظ.
+        @if (! empty($copy['new_items']))<div class="mt-1 text-danger"><i class="bi bi-exclamation-circle"></i> أصناف جديدة في الطلب لم تُعرَّف بعد — أضفها بزر «صنف جديد» ثم اكتب كميتها:
+            <b>{{ collect($copy['new_items'])->map(fn ($n) => $n['name'].' ('.$n['qty'].')')->implode('، ') }}</b></div>@endif</div>
 @endif
 <form method="POST" action="{{ route('purchases.store', $kind) }}" id="docform" autocomplete="off">
-    @csrf
+    @csrf @if (! empty($copy['purchase_request_id']))<input type="hidden" name="purchase_request_id" value="{{ $copy['purchase_request_id'] }}">@endif
     <div class="card p-3 mb-3">
         <div class="row g-2">
             <div class="col-6 col-md-3"><label class="form-label">التاريخ</label><input type="date" class="form-control" name="invoice_date" id="inv-date" value="{{ old('invoice_date', now()->toDateString()) }}" required></div>

@@ -22,6 +22,7 @@ class MaintenanceController extends Controller
             ->when($status !== 'active' && $status !== 'all', fn ($q) => $q->where('status', $status))
             ->when($request->boolean('mine') && $me, fn ($q) => $q->where('technician_id', $me->id))
             ->when($request->query('technician'), fn ($q, $v) => $q->where('technician_id', $v))
+            ->when(isset(MaintenanceJob::TYPES[$request->query('type', '')]), fn ($q) => $q->where('job_type', $request->query('type')))
             ->when(trim((string) $request->query('q')), fn ($q, $v) => $q->where(fn ($w) => $w->where('number', 'like', "%{$v}%")
                 ->orWhere('customer_name', 'like', "%{$v}%")->orWhere('customer_phone', 'like', "%{$v}%")
                 ->orWhere('device', 'like', "%{$v}%")->orWhere('imei', 'like', "%{$v}%")
@@ -29,9 +30,12 @@ class MaintenanceController extends Controller
             ->orderByRaw("CASE status WHEN 'ready' THEN 0 WHEN 'received' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'waiting_parts' THEN 3 ELSE 4 END")
             ->orderByDesc('id')->paginate(per_page(30))->withQueryString();
         $counts = MaintenanceJob::allowedFor($user)->whereIn('status', MaintenanceJob::WORK_STATUSES)
+            ->when(isset(MaintenanceJob::TYPES[$request->query('type', '')]), fn ($q) => $q->where('job_type', $request->query('type')))
             ->selectRaw('status, COUNT(*) n')->groupBy('status')->pluck('n', 'status');
+        $typeCounts = MaintenanceJob::allowedFor($user)->whereIn('status', MaintenanceJob::WORK_STATUSES)
+            ->selectRaw('job_type, COUNT(*) n')->groupBy('job_type')->pluck('n', 'job_type');
 
-        return view('sales.maintenance.index', ['jobs' => $jobs, 'counts' => $counts, 'me' => $me, 'technicians' => Employee::technicians()->orderBy('name')->get()]);
+        return view('sales.maintenance.index', ['jobs' => $jobs, 'counts' => $counts, 'typeCounts' => $typeCounts, 'me' => $me, 'technicians' => Employee::technicians()->orderBy('name')->get()]);
     }
 
     public function create()
@@ -46,13 +50,13 @@ class MaintenanceController extends Controller
     {
         $data = $request->validate([
             'customer_id' => 'nullable|integer', 'customer_name' => 'nullable|string|max:120', 'customer_phone' => 'nullable|string|max:30',
-            'device' => 'required|string|max:150', 'imei' => 'nullable|string|max:60', 'problem' => 'required|string|max:2000',
+            'job_type' => 'nullable|in:'.implode(',', array_keys(MaintenanceJob::TYPES)), 'device' => 'required|string|max:150', 'imei' => 'nullable|string|max:60', 'problem' => 'required|string|max:2000',
             'accessories' => 'nullable|string|max:255', 'condition' => 'nullable|string|max:255', 'passcode' => 'nullable|string|max:60',
             'estimate' => 'nullable|numeric|min:0', 'promised_date' => 'nullable|date', 'technician_id' => 'nullable|integer',
         ]);
         $job = $service->receive($data, $request->user());
 
-        return redirect()->route('maintenance.show', $job)->with('success', "تم استلام الجهاز برقم {$job->number}.")->with('print_receipt', true);
+        return redirect()->route('maintenance.show', $job)->with('success', "تم استلام جهاز {$job->typeLabel()} برقم {$job->number}.")->with('print_receipt', true);
     }
 
     public function show(Request $request, MaintenanceJob $job, TreasuryService $treasury)

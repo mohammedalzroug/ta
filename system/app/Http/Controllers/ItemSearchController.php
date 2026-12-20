@@ -14,7 +14,7 @@ class ItemSearchController extends Controller
     public function __invoke(Request $request)
     {
         $user = $request->user();
-        abort_unless($user->canAny(['inventory.view', 'sales.pos', 'sales.wholesale', 'sales.return', 'purchases.local', 'purchases.import', 'purchases.return']), 403);
+        abort_unless($user->canAny(['inventory.view', 'sales.pos', 'sales.wholesale', 'sales.return', 'purchases.local', 'purchases.import', 'purchases.return', 'purchases.request']), 403);
         $wh = $request->query('warehouse_id') ? Warehouse::allowedFor($user)->find($request->query('warehouse_id')) : null;
         $q = Item::query()->where('is_active', true);
 
@@ -40,8 +40,12 @@ class ItemSearchController extends Controller
 
         $balances = $wh ? StockBalance::where('warehouse_id', $wh->id)->whereIn('item_id', $items->pluck('id'))->get()->keyBy('item_id') : collect();
         $showCost = $user->can('inventory.costs');
+        // طلبات الشراء: الرصيد الكلي في كل المستودعات المسموحة
+        $totals = $request->boolean('total_stock') ? StockBalance::whereIn('item_id', $items->pluck('id'))
+            ->when($user->allowedBranchIds(), fn ($q, $ids) => $q->whereIn('warehouse_id', Warehouse::whereIn('branch_id', $ids)->select('id')))
+            ->groupBy('item_id')->selectRaw('item_id, SUM(qty) q')->pluck('q', 'item_id') : collect();
 
-        return response()->json($items->map(function (Item $i) use ($balances, $showCost) {
+        return response()->json($items->map(function (Item $i) use ($balances, $showCost, $totals) {
             $b = $balances->get($i->id);
             $qty = $b?->qty ?? 0;
 
@@ -57,6 +61,8 @@ class ItemSearchController extends Controller
                 'unit_cost' => $showCost ? ($qty > 0 ? Money::fromMinor((int) round(Money::toMinor($b->avg_value) / $qty)) : ($i->last_cost ?? '0.000')) : null,
                 'sale_price' => $i->sale_price,
                 'wholesale_price' => $i->wholesale_price,
+                'last_cost' => $showCost ? $i->last_cost : null,
+                'stock_total' => (int) ($totals[$i->id] ?? 0),
             ];
         })->values());
     }
