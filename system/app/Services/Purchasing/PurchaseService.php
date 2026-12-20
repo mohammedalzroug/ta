@@ -335,11 +335,13 @@ class PurchaseService
                     'line_total' => Money::fromMinor($l['total']), 'line_base' => Money::fromMinor($l['base']), 'imei' => $l['imei'],
                 ]);
             }
+            $rate = $inv->kind === 'import' ? (float) $inv->fx_rate : (float) (\App\Models\ExchangeRate::rateFor('USD', $date) ?: 0);
+            $costRate = \App\Services\Inventory\PriceUpdateService::blendCostRate($l['item'], $total, $rate);
             $this->inventory->receive($l['item'], $wh, $l['qty'], $date, $type, 'purchase_invoice', $inv->id, $total, null, [
                 'document_number' => $inv->number, 'party_type' => $inv->supplier_id ? 'supplier' : null, 'party_id' => $inv->supplier_id,
                 'party_name' => $inv->partyName(), 'unit_price' => Money::fromMinor((int) round($l['base'] / $l['qty'])),
             ]);
-            $update = ['last_cost' => Money::fromMinor($unitCost)];
+            $update = ['last_cost' => Money::fromMinor($unitCost)] + ($costRate !== null ? ['cost_rate' => $costRate] : []);
             if ($attrs['sale_price'] !== null) {
                 $update['sale_price'] = $attrs['sale_price'];
                 // سعر الدولار الذي بُني عليه سعر البيع (لتحديث الأسعار عند تغير سعر الصرف)

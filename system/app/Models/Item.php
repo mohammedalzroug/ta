@@ -10,14 +10,14 @@ class Item extends Model
 {
     protected $fillable = [
         'code', 'name', 'category_id', 'barcode', 'unit', 'sale_price', 'wholesale_price', 'min_qty',
-        'is_spare_part', 'track_imei', 'image', 'last_cost', 'is_active', 'description', 'price_rate', 'web_visible',
+        'is_spare_part', 'track_imei', 'image', 'last_cost', 'is_active', 'description', 'price_rate', 'cost_rate', 'web_visible',
     ];
 
     protected $casts = [
         'sale_price' => 'decimal:3',
         'wholesale_price' => 'decimal:3',
         'last_cost' => 'decimal:3',
-        'price_rate' => 'decimal:4',
+        'price_rate' => 'decimal:4', 'cost_rate' => 'decimal:4',
         'is_spare_part' => 'boolean',
         'track_imei' => 'boolean',
         'is_active' => 'boolean',

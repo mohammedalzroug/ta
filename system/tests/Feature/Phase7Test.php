@@ -295,6 +295,27 @@ class Phase7Test extends TestCase
         $this->assertSame('550.000', $this->bal($inv));
     }
 
+    public function test_cost_rate_blends_local_purchases_at_different_dollar_rates(): void
+    {
+        $phones = ItemCategory::create(['name' => 'هواتف']);
+        $ph = Item::create(['code' => 'H8', 'name' => 'هاتف', 'category_id' => $phones->id, 'sale_price' => 600, 'price_rate' => 10]);
+        app(StockDocumentService::class)->postOpening(['doc_date' => now()->startOfMonth()->toDateString(), 'warehouse_id' => $this->w1->id,
+            'lines' => [['item_id' => $ph->id, 'qty' => 2, 'unit_cost' => '500']]]);
+        // شراء محلي بالدينار يوم كان الدولار 11.5 (بدون سعر بيع في الفاتورة)
+        \App\Models\ExchangeRate::create(['currency_code' => 'USD', 'rate_date' => now()->toDateString(), 'rate' => '11.5000']);
+        app(\App\Services\Purchasing\PurchaseService::class)->postLocal(['invoice_date' => now()->toDateString(), 'warehouse_id' => $this->w1->id, 'payment_type' => 'cash',
+            'pay_account_id' => $this->cash()->id, 'lines' => [['item_id' => $ph->id, 'qty' => 1, 'unit_price' => '575']]], $this->admin);
+        // (1000 + 575) ÷ (100$ + 50$) = 10.5
+        $this->assertSame('10.5000', $ph->fresh()->cost_rate);
+        $this->assertSame('10.0000', $ph->fresh()->price_rate);
+        // إعادة التقييم إلى 11.5: 1575 × 11.5 ÷ 10.5 = 1725 (3 × 575) — الجهاز الجديد لا يُرفع مرتين
+        $r = app(\App\Services\Inventory\PriceUpdateService::class)->apply([$ph->id], [$phones->id], false, '11.5', null, 0, true, $this->admin);
+        $this->assertSame(150000, $r['revaluation']);
+        $this->assertSame('1725.000', $this->bal('inventory.branch.'.$this->w1->branch_id));
+        $this->assertSame('11.5000', $ph->fresh()->cost_rate);
+        $this->get(route('prices.index'))->assertOk()->assertSee('رجوع');
+    }
+
     public function test_offline_sales_sync_is_idempotent_and_failures_are_kept(): void
     {
         $this->stock(3);

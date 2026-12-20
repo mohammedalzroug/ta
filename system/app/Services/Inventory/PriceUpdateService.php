@@ -50,10 +50,13 @@ class PriceUpdateService
 
             $stock = StockBalance::where('item_id', $i->id)->where('qty', '>', 0)->selectRaw('COALESCE(SUM(qty),0) q, COALESCE(SUM(avg_value),0) v')->first();
             $value = Money::toMinor($stock->v ?? 0);
+            // التكلفة تُعاد بسعر الدولار المرجّح الذي تمثله (يتحدث مع كل شراء)، وإلا بسعر البيع
+            $costBase = (float) ($i->cost_rate ?: $base);
+            $costFactor = (float) $newRate / $costBase;
 
-            return ['item' => $i, 'base_rate' => $base, 'factor' => $factor, 'sale' => $i->sale_price, 'new_sale' => $calc($i->sale_price),
+            return ['item' => $i, 'base_rate' => $base, 'cost_rate' => $costBase, 'factor' => $factor, 'cost_factor' => $costFactor, 'sale' => $i->sale_price, 'new_sale' => $calc($i->sale_price),
                 'wholesale' => $i->wholesale_price, 'new_wholesale' => $calc($i->wholesale_price),
-                'stock_qty' => (int) ($stock->q ?? 0), 'stock_value' => Money::fromMinor($value), 'new_stock_value' => Money::fromMinor((int) round($value * $factor))];
+                'stock_qty' => (int) ($stock->q ?? 0), 'stock_value' => Money::fromMinor($value), 'new_stock_value' => Money::fromMinor((int) round($value * $costFactor))];
         })->filter()->values();
     }
 
@@ -72,13 +75,14 @@ class PriceUpdateService
         $net = DB::transaction(function () use ($rows, $newRate, $revalueCost, $date) {
             $byBranch = [];
             foreach ($rows as $r) {
-                $r['item']->update(['sale_price' => $r['new_sale'], 'wholesale_price' => $r['new_wholesale'] ?? $r['item']->wholesale_price, 'price_rate' => $newRate]);
-                if (! $revalueCost || abs($r['factor'] - 1) < 1e-9) {
+                $r['item']->update(['sale_price' => $r['new_sale'], 'wholesale_price' => $r['new_wholesale'] ?? $r['item']->wholesale_price, 'price_rate' => $newRate]
+                    + ($revalueCost ? ['cost_rate' => $newRate] : []));
+                if (! $revalueCost || abs($r['cost_factor'] - 1) < 1e-9) {
                     continue;
                 }
                 foreach (StockBalance::where('item_id', $r['item']->id)->where('qty', '>', 0)->pluck('warehouse_id') as $whId) {
                     $wh = Warehouse::find($whId);
-                    $d = app(InventoryService::class)->revalue($r['item'], $wh, $r['factor'], $date, 'price_update', 0,
+                    $d = app(InventoryService::class)->revalue($r['item'], $wh, $r['cost_factor'], $date, 'price_update', 0,
                         ['document_number' => 'دولار '.rtrim(rtrim(number_format((float) $newRate, 4, '.', ''), '0'), '.')]);
                     $byBranch[$wh->branch_id] = ($byBranch[$wh->branch_id] ?? 0) + InventoryService::official($d, $date);
                 }
@@ -103,6 +107,25 @@ class PriceUpdateService
             ['rate' => $newRate, 'revaluation' => Money::fromMinor($net), 'items' => $rows->map(fn ($r) => [$r['item']->code, $r['sale'], $r['new_sale']])->values()->all()]);
 
         return ['items' => $rows->count(), 'revaluation' => $net];
+    }
+
+    /**
+     * سعر الدولار المرجّح لتكلفة الصنف بعد إضافة شراء جديد (قبل إدخاله للمخزون):
+     * القيمة الكلية ÷ ما تعادله بالدولار. الرصيد الحالي بسعره السابق والوارد بسعر يوم شرائه.
+     */
+    public static function blendCostRate(Item $item, int $newValue, float $newRate): ?string
+    {
+        if ($newRate <= 0) {
+            return null;
+        }
+        $oldValue = Money::toMinor(StockBalance::where('item_id', $item->id)->where('qty', '>', 0)->sum('avg_value'));
+        $oldRate = (float) ($item->cost_rate ?: $item->price_rate);
+        if ($oldValue <= 0 || $oldRate <= 0) {
+            return number_format($newRate, 4, '.', '');
+        }
+        $usd = $oldValue / $oldRate + $newValue / $newRate;
+
+        return $usd > 0 ? number_format(($oldValue + $newValue) / $usd, 4, '.', '') : null;
     }
 
     private function round(float $v, float $step): float

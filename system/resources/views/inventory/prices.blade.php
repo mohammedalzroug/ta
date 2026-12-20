@@ -31,7 +31,7 @@
                 <td class="num">{{ number_format($r['base_rate'], 4) }}@unless ($r['item']->price_rate)<span class="text-muted small"> *</span>@endunless</td>
                 <td class="num">{{ amount($r['sale']) }}</td><td class="num fw-semibold {{ $up > 0 ? 'text-danger' : ($up < 0 ? 'text-success' : '') }}">{{ amount($r['new_sale']) }}</td>
                 <td class="num">{{ $r['wholesale'] !== null ? amount($r['wholesale']) : '—' }}</td><td class="num">{{ $r['new_wholesale'] !== null ? amount($r['new_wholesale']) : '—' }}</td>
-                <td class="num">{{ $r['stock_qty'] ?: '—' }}</td><td class="num">{{ $r['stock_qty'] ? amount($r['stock_value']) : '—' }}</td>
+                <td class="num">{{ $r['stock_qty'] ?: '—' }}</td><td class="num">@if ($r['stock_qty']){{ amount($r['stock_value']) }}<div class="small text-muted" title="سعر الدولار الذي تمثله التكلفة الحالية">بدولار {{ number_format($r['cost_rate'], 2) }}</div>@else — @endif</td>
                 <td class="num">{{ $r['stock_qty'] ? amount($r['new_stock_value']) : '—' }}</td></tr>
         @empty
             <tr><td colspan="10" class="text-center text-muted py-4">لا توجد أصناف. اختر الأقسام، وأدخل «السعر السابق» للأصناف التي لم يُسجل لها سعر دولار.</td></tr>
