@@ -18,11 +18,13 @@ class PriceUpdateController extends Controller
         $imported = $request->has('rate') ? $request->boolean('imported') : false;
         $rate = $request->query('rate', ExchangeRate::rateFor('USD', now()->toDateString()));
         $fallback = $request->query('fallback');
+        // الطريقة المختارة تُحفظ عند التطبيق وتصبح الافتراضية في المرة القادمة
+        $mode = $request->query('mode', setting('price_mode', 'percent')) === 'amount' ? 'amount' : 'percent';
         $step = $request->query('step') !== null && $request->query('step') !== '' ? (float) $request->query('step') : null;
 
         return view('inventory.prices', [
-            'categories' => $categories, 'selected' => $selected, 'imported' => $imported, 'rate' => $rate, 'fallback' => $fallback, 'step' => $step ?? (float) setting('price_round', 0),
-            'rows' => $request->has('rate') ? $service->preview($selected, $imported, (string) $rate, $fallback, $step) : collect(),
+            'categories' => $categories, 'selected' => $selected, 'imported' => $imported, 'rate' => $rate, 'fallback' => $fallback, 'step' => $step ?? (float) setting('price_round', 0), 'mode' => $mode,
+            'rows' => $request->has('rate') ? $service->preview($selected, $imported, (string) $rate, $fallback, $step, $mode) : collect(),
         ]);
     }
 
@@ -30,14 +32,15 @@ class PriceUpdateController extends Controller
     {
         $data = $request->validate([
             'rate' => 'required|numeric|gt:0', 'fallback' => 'nullable|numeric|gt:0', 'step' => 'nullable|numeric|min:0',
-            'categories' => 'nullable|array', 'imported' => 'nullable|boolean', 'items' => 'required|array|min:1', 'revalue' => 'nullable|boolean',
+            'categories' => 'nullable|array', 'imported' => 'nullable|boolean', 'items' => 'required|array|min:1', 'revalue' => 'nullable|boolean', 'mode' => 'nullable|in:percent,amount',
         ]);
         $r = $service->apply($data['items'], array_map('intval', $data['categories'] ?? []), $request->boolean('imported'), (string) $data['rate'], $data['fallback'] ?? null,
-            isset($data['step']) ? (float) $data['step'] : null, $request->boolean('revalue'), $request->user());
+            isset($data['step']) ? (float) $data['step'] : null, $request->boolean('revalue'), $request->user(), $data['mode'] ?? 'percent');
+        \App\Models\Setting::put('price_mode', $data['mode'] ?? 'percent');
         $msg = "تم تحديث أسعار {$r['items']} صنف بسعر الدولار {$data['rate']}.";
         if ($request->boolean('revalue')) {
             $msg .= $r['revaluation'] === 0 ? ' لا يوجد رصيد لإعادة تقييمه.'
-                : ' أُعيد تقييم تكلفة المخزون: '.($r['revaluation'] > 0 ? 'ربح ' : 'خسارة ').\App\Support\Money::fromMinor(abs($r['revaluation'])).' د.ل.';
+                : ' أُعيد تقييم تكلفة المخزون: '.($r['revaluation'] > 0 ? 'زيادة احتياطي رأس المال ' : 'تخفيض قيمة المخزون ').\App\Support\Money::fromMinor(abs($r['revaluation'])).' د.ل.';
         }
 
         return redirect()->route('prices.index')->with('success', $msg);

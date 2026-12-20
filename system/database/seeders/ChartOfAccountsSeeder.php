@@ -58,6 +58,7 @@ class ChartOfAccountsSeeder extends Seeder
                 ['3104', 'الأرباح والخسائر', 'current_year_pl', false],
                 ['3105', 'الأرصدة الافتتاحية', 'opening_balances', false],
                 ['3106', 'جاري الشركاء', 'partners_current', true],
+                ['3107', 'احتياطي المحافظة على رأس المال (فروق الدولار على المخزون)', 'capital_reserve', false],
             ]],
             ['4', 'الإيرادات', 'revenues', true, ['type' => 'revenue'], [
                 ['41', 'إيرادات المبيعات', 'sales_revenues', true, [], [
@@ -97,6 +98,7 @@ class ChartOfAccountsSeeder extends Seeder
                     ['5213', 'فروقات مردودات المشتريات', 'purchase_return_diff', false],
                     ['5214', 'عمولات شركات التوصيل', 'exp_delivery', false],
                     ['5215', 'تالف المخزون', 'exp_inventory_damage', false],
+                    ['5216', 'انخفاض قيمة المخزون بنزول الدولار', 'exp_inventory_fx_loss', false],
                 ]],
             ]],
         ];

@@ -245,6 +245,35 @@ class Phase7Test extends TestCase
         $this->get(route('prices.index', ['rate' => 6, 'categories' => [$phones->id], 'fallback' => 5]))->assertOk()->assertSee('H1');
     }
 
+    public function test_price_update_keeps_profit_amount(): void
+    {
+        $phones = ItemCategory::create(['name' => 'هواتف']);
+        // تكلفة 1000 وبيع 1100 (ربح 100) والدولار 10
+        $ph = Item::create(['code' => 'K1', 'name' => 'هاتف ك', 'category_id' => $phones->id, 'sale_price' => 1100, 'wholesale_price' => 1050, 'price_rate' => 10]);
+        app(StockDocumentService::class)->postOpening(['doc_date' => now()->startOfMonth()->toDateString(), 'warehouse_id' => $this->w1->id,
+            'lines' => [['item_id' => $ph->id, 'qty' => 2, 'unit_cost' => '1000']]]);
+        // بدون رصيد ولا تكلفة: يُستعمل ثبات النسبة
+        $nc = Item::create(['code' => 'K2', 'name' => 'هاتف بلا تكلفة', 'category_id' => $phones->id, 'sale_price' => 500, 'price_rate' => 10]);
+        $svc = app(\App\Services\Inventory\PriceUpdateService::class);
+        // الدولار 11 (+10%): النسبة ← 1210 ، المبلغ ← 1200 والربح يبقى 100
+        $this->assertSame('1210.000', $svc->preview([$phones->id], false, '11', null, 0)->firstWhere('item.id', $ph->id)['new_sale']);
+        $rows = $svc->preview([$phones->id], false, '11', null, 0, 'amount');
+        $row = $rows->firstWhere('item.id', $ph->id);
+        $this->assertSame('1200.000', $row['new_sale']);
+        $this->assertSame('1150.000', $row['new_wholesale']);
+        $this->assertEqualsWithDelta(1100, $row['new_unit_cost'], 0.001);
+        $this->assertFalse($rows->firstWhere('item.id', $nc->id)['by_amount']);
+        $this->assertSame('550.000', $rows->firstWhere('item.id', $nc->id)['new_sale']);
+        // الشاشة والتطبيق مع إعادة تقييم التكلفة: البيع 1200 والتكلفة 1100 والربح 100
+        $this->get(route('prices.index', ['rate' => 11, 'step' => 0, 'categories' => [$phones->id], 'mode' => 'amount']))->assertOk()->assertSee('ثبات مبلغ الربح');
+        $this->post(route('prices.apply'), ['rate' => 11, 'step' => 0, 'categories' => [$phones->id], 'items' => [$ph->id], 'revalue' => 1, 'mode' => 'amount'])
+            ->assertRedirect()->assertSessionHas('success');
+        $this->assertSame('1200.000', $ph->fresh()->sale_price);
+        $this->assertSame('1100.000', app(\App\Services\Inventory\InventoryService::class)->currentUnitCost($ph, $this->w1));
+        $this->assertSame('200.000', $this->bal('capital_reserve'));
+        $this->assertSame('amount', \App\Models\Setting::get('price_mode')); // تُحفظ كافتراضية
+    }
+
     public function test_revalue_stock_cost_when_dollar_rises_and_falls(): void
     {
         $phones = ItemCategory::create(['name' => 'هواتف']);
@@ -271,7 +300,8 @@ class Phase7Test extends TestCase
         $this->assertSame(150000, $r['revaluation']);
         $this->assertSame('690.000', $ph->fresh()->sale_price);
         $this->assertSame('1150.000', $this->bal($inv));
-        $this->assertSame('150.000', $this->bal('inv_revaluation')); // رصيد دائن = ربح
+        $this->assertSame('150.000', $this->bal('capital_reserve')); // احتياطي في حقوق الملكية وليس ربحاً
+        $this->assertSame('0.000', $this->bal('inv_revaluation'));
         $this->assertSame('575.000', app(\App\Services\Inventory\InventoryService::class)->currentUnitCost($ph, $this->w1));
         // بيع جهاز بـ 690: تكلفته 575 (ليست 500)
         app(SalesService::class)->post('pos', ['invoice_date' => now()->toDateString(), 'warehouse_id' => $this->w1->id,
@@ -281,9 +311,21 @@ class Phase7Test extends TestCase
         $r = $svc->apply([$ph->id], [$phones->id], false, '10', null, 0, true, $this->admin);
         $this->assertSame(-75000, $r['revaluation']);
         $this->assertSame('500.000', $this->bal($inv));
-        $this->assertSame('75.000', $this->bal('inv_revaluation')); // صافي: ربح 150 − خسارة 75
+        $this->assertSame('75.000', $this->bal('capital_reserve')); // الاحتياطي: 150 − 75
+        $this->assertSame('0.000', $this->bal('exp_inventory_fx_loss'));
+        // نزول إلى 8: الانخفاض 100 يُغطّى منه 75 من الاحتياطي، والباقي 25 خسارة (تحت التكلفة الأصلية)
+        $r = $svc->apply([$ph->id], [$phones->id], false, '8', null, 0, true, $this->admin);
+        $this->assertSame(-100000, $r['revaluation']);
+        $this->assertSame('400.000', $this->bal($inv));
+        $this->assertSame('0.000', $this->bal('capital_reserve'));
+        $this->assertSame('25.000', $this->bal('exp_inventory_fx_loss'));
+        // عودة إلى 10: الارتفاع 100 يعكس أولاً خسارة 25، والباقي 75 للاحتياطي
+        $svc->apply([$ph->id], [$phones->id], false, '10', null, 0, true, $this->admin);
+        $this->assertSame('500.000', $this->bal($inv));
+        $this->assertSame('0.000', $this->bal('exp_inventory_fx_loss'));
+        $this->assertSame('75.000', $this->bal('capital_reserve'));
         // دفتر الصنف وفحص السلامة
-        $this->assertSame(2, \App\Models\StockMovement::where('type', 'revaluation')->where('source_type', 'price_update')->where('source_id', '>', 0)->count());
+        $this->assertSame(4, \App\Models\StockMovement::where('type', 'revaluation')->where('source_type', 'price_update')->where('source_id', '>', 0)->count());
         $this->get(route('items.show', $ph))->assertOk();
         $checker = app(\App\Services\Accounting\IntegrityChecker::class);
         $checker->run();
