@@ -27,6 +27,13 @@ class SimulateShop extends Command
 
     public function handle(): int
     {
+        // حماية: المحاكاة تمسح كل البيانات، فلا تعمل أبداً على الخادم الحقيقي أو بعد بدء العمل الرسمي
+        if (app()->environment('production') || file_exists(storage_path('app/official.lock'))) {
+            $this->error('ممنوع: هذه منظومة رسمية فيها بيانات حقيقية، والمحاكاة تمسح كل البيانات.');
+            $this->line('المحاكاة تعمل فقط على نسخة تجريبية (مثل Laragon) لم يبدأ فيها العمل الرسمي.');
+
+            return self::FAILURE;
+        }
         if (! $this->option('force') && ! $this->confirm('سيتم مسح كل البيانات في قاعدة البيانات الحالية وإنشاء بيانات تجريبية. هل تريد المتابعة؟')) {
             return self::FAILURE;
         }

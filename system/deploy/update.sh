@@ -25,6 +25,8 @@ php artisan db:seed --class=Database\\Seeders\\BaseSeeder --force
 php artisan optimize:clear -q
 php artisan config:cache -q && php artisan route:cache -q && php artisan view:cache -q
 chown -R www-data:www-data storage bootstrap/cache database
+# الخادم منظومة رسمية دائماً: يمنع أدوات المسح التجريبية (المحاكاة)
+touch storage/app/official.lock
 # النسخ الاحتياطي الليلي (مع فحص السلامة والضغط والتنظيف)
 chmod +x "$APP/deploy/backup.sh"
 # أداة الرفع إلى Google Drive والتشفير (تعمل فقط بعد ربط الحساب بـ rclone config)

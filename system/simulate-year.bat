@@ -1,6 +1,12 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
+if exist storage\app\official.lock (
+    echo [STOP] Official data is in use. The simulation would DELETE it.
+    echo        Run the simulation only on a separate test copy.
+    pause
+    exit /b 1
+)
 echo ============================================
 echo   Full-year shop simulation (fake data)
 echo ============================================
