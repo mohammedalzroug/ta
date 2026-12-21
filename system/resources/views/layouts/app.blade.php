@@ -64,6 +64,7 @@
                             : ['sales.index', 'bi-receipt-cutoff', 'فواتيري اليوم', 'sales.review_shift', 'sales.index|sales.show']),
                         ['sales-returns.index', 'bi-arrow-return-right', 'مرتجعات المبيعات', 'sales.view', 'sales-returns.*'],
                         ['warranties.index', 'bi-shield-check', 'قائمة الضمانات', 'warranties.view', 'warranties.*'],
+                        ['defective.index', 'bi-tools', 'الأجهزة المعطوبة المرتجعة', 'stock.adjust', 'defective.*'],
                         ['shifts.current', 'bi-door-closed', 'ورديتي وتسليمها', 'shifts.close', 'shifts.current'],
                         ['offline.index', 'bi-wifi-off', 'مبيعات دون إنترنت للمراجعة', 'shifts.manage', 'offline.*'],
                     ]],

@@ -18,7 +18,9 @@
     <thead><tr><th>الصنف</th><th class="num">الكمية</th><th class="num">السعر</th><th class="num">القيمة</th>@if ($showCost)<th class="num d-none d-md-table-cell">التكلفة</th>@endif</tr></thead>
     <tbody>
     @foreach ($ret->lines as $l)
-        <tr><td><a href="{{ route('items.show', $l->item) }}" data-item-quick="{{ $l->item_id }}">{{ $l->item->name }}</a>@if ($l->imei)<div class="small text-muted num">IMEI: {{ $l->imei }}</div>@endif</td>
+        <tr><td><a href="{{ route('items.show', $l->item) }}" data-item-quick="{{ $l->item_id }}">{{ $l->item->name }}</a>@if ($l->imei)<div class="small text-muted num">IMEI: {{ $l->imei }}</div>@endif
+            @if ($l->defective)<div><span class="badge text-bg-{{ \App\Models\SalesReturnLine::DEFECT[$l->defect_status][1] ?? 'secondary' }} fw-normal"><i class="bi bi-tools"></i> معطوب — {{ \App\Models\SalesReturnLine::DEFECT[$l->defect_status][0] ?? '' }}</span>
+                @can('stock.adjust')@if ($l->defect_status === 'pending')<a class="small" href="{{ route('defective.index') }}">القرار</a>@endif @endcan</div>@endif</td>
             <td class="num">{{ $l->qty }}</td><td class="num">{{ amount($l->unit_price, $d) }}</td><td class="num">{{ amount($l->line_total, $d) }}</td>
             @if ($showCost)<td class="num d-none d-md-table-cell">{{ amount($l->cost) }}</td>@endif</tr>
     @endforeach

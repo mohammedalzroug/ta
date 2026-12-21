@@ -53,8 +53,13 @@
         <input type="radio" class="btn-check" name="refund_type" value="cash" id="rf-cash" @checked($oldRefund === 'cash')><label class="btn btn-outline-secondary" for="rf-cash"><i class="bi bi-cash"></i> نقداً</label>
         <input type="radio" class="btn-check" name="refund_type" value="{{ $creditValue }}" id="rf-credit" @checked($oldRefund === $creditValue)><label class="btn btn-outline-secondary" for="rf-credit"><i class="bi bi-person-lines-fill"></i> من حساب {{ $partyLabel }}</label>
     </div>
+    @if (! $sale || ($canPickAccount ?? true) || ($shift ?? null))
     <div id="acc-box" class="mb-2"><div class="input-group"><span class="input-group-text small">{{ $sale ? 'من' : 'إلى' }}</span>
-        <select class="form-select" name="refund_account_id" id="acc">@foreach ($moneyAccounts as $a)<option value="{{ $a->id }}" @selected(old('refund_account_id') == $a->id)>{{ $a->name }}</option>@endforeach</select></div></div>
+        <select class="form-select" name="refund_account_id" id="acc">@foreach ($moneyAccounts as $a)<option value="{{ $a->id }}" @selected(old('refund_account_id') == $a->id)>{{ $a->name }}{{ isset($shiftLabels[$a->id]) ? ' — '.$shiftLabels[$a->id] : '' }}</option>@endforeach</select></div>
+        @if ($sale)<div class="form-text">خزينة كاشير ورديته لم تُقفل: يُنسب المرتجع لورديته ويظهر عند إقفالها.</div>@endif</div>
+    @else
+    <div id="acc-box" class="mb-2 small text-muted"><i class="bi bi-wallet2"></i> يُرد المبلغ نقداً من خزينتك ضمن ورديتك.</div>
+    @endif
     <div class="d-none mb-2" id="rate-box"><div class="input-group"><span class="input-group-text small">سعر الصرف</span><input class="form-control num" name="fx_rate" id="rate" value="{{ old('fx_rate', $rate) }}" inputmode="decimal"></div></div>
 
     <a class="small text-decoration-none text-muted" data-bs-toggle="collapse" href="#more-box"><i class="bi bi-sliders"></i> المزيد: التاريخ، المستودع{{ $sale ? '، اسم الزبون' : '' }}، السبب</a>
@@ -89,6 +94,7 @@
             <div class="fw-bold num line-total ms-auto">0</div>
         </div>
         <div class="imei-box d-none mt-1"><input class="form-control form-control-sm num" data-name="imei" placeholder="IMEI (اختياري)"></div>
+        @if ($sale)<div class="form-check mt-1 small"><input class="form-check-input defect" type="checkbox" value="1" data-name="defective"><label class="form-check-label text-danger"><i class="bi bi-tools"></i> معطوب — يقرر المحاسب: إتلاف أو إرجاع للمورد أو صالح للبيع</label></div>@endif
     </div>
 </template>
 @push('scripts')
@@ -155,6 +161,8 @@
         } else if (it.qty != null) el.querySelector('.avail').innerHTML = stockBadge(it.qty);
         q.value = data.qty ?? (data.invoice_line_id ? '' : 1);
         el.querySelector('.price').value = data.unit_price != null ? toNum(data.unit_price) : '';
+        const dc = el.querySelector('.defect');
+        if (dc) { dc.id = 'df' + Math.random().toString(36).slice(2); dc.nextElementSibling.htmlFor = dc.id; dc.checked = ['1', 1, true, 'true'].includes(data.defective); }
         if (it.track_imei || data.imei) { el.querySelector('.imei-box').classList.remove('d-none'); if (data.imei_hint) el.querySelector('[data-name=imei]').placeholder = 'IMEI: ' + data.imei_hint; }
         el.querySelector('.remove').onclick = () => { el.remove(); renumber(); };
         el.addEventListener('input', update);

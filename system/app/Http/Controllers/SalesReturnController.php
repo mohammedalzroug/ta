@@ -40,7 +40,12 @@ class SalesReturnController extends Controller
             'lookupUrl' => route('sales-returns.lookup'),
             'parties' => Customer::active()->orderBy('name')->get(['id', 'name', 'phone', 'currency_code']),
             'warehouses' => Warehouse::active()->allowedFor($user)->with('branch')->orderBy('branch_id')->get(),
-            'moneyAccounts' => $treasury->moneyAccounts($user, 'LYD'),
+            'moneyAccounts' => $accounts = $treasury->moneyAccounts($user, 'LYD'),
+            // المحاسب يختار خزينة الرد؛ موظف المبيعات يرد من خزينته فقط
+            'canPickAccount' => $user->can('shifts.manage'),
+            'shiftLabels' => $user->can('shifts.manage') ? \App\Models\Shift::with('user')->whereIn('cash_account_id', $accounts->pluck('id'))
+                ->whereIn('status', ['open', 'submitted'])->get()->groupBy('cash_account_id')
+                ->map(fn ($g) => 'وردية '.$g->sortBy(fn ($s) => $s->status === 'open' ? 0 : 1)->first()->user->name.' لم تُقفل')->all() : [],
             'rate' => ExchangeRate::rateFor('USD', now()->toDateString()),
             'preload' => $preload,
             'shift' => $this->shiftFor($request),
@@ -86,6 +91,7 @@ class SalesReturnController extends Controller
             'lines.*.qty' => 'nullable',
             'lines.*.unit_price' => 'nullable|string|max:30',
             'lines.*.imei' => 'nullable|string|max:1000',
+            'lines.*.defective' => 'nullable|boolean',
             'shift_id' => 'nullable|integer',
         ]);
         $ret = $service->post($data, $request->user());

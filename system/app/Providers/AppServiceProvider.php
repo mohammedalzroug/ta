@@ -23,7 +23,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // كل الصلاحيات تُفحص من جدول صلاحيات الدور
-        Gate::before(fn (User $user, string $ability) => $user->hasPermission($ability) ?: null);
+        Gate::before(fn (User $user, string $ability) => $user->hasPermission($ability)
+            // خيار في الإعدادات: السماح لموظفي المبيعات بعمل المرتجع (من خزينتهم فقط)؛ الافتراضي المحاسب فقط
+            || ($ability === 'sales.return' && setting('cashier_returns', '0') === '1' && $user->hasPermission('sales.pos')) ?: null);
         Paginator::useBootstrapFive();
         // نطاق تاريخ شامل لليوم الأخير: التواريخ مخزنة «Y-m-d 00:00:00» فمقارنة نصية مع «Y-m-d» تُسقط آخر يوم
         \Illuminate\Database\Query\Builder::macro('whereDateBetween', function (string $column, $from, $to) {

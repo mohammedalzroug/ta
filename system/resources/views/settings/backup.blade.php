@@ -17,10 +17,17 @@
             <table class="table table-sm small mb-2">
                 <tr><td class="text-muted">آخر محاولة</td><td class="num">{{ $status['at'] }}</td></tr>
                 @if ($status['file'])<tr><td class="text-muted">الملف</td><td class="num">{{ $status['file'] }} ({{ $status['size'] }})</td></tr>@endif
+                <tr><td class="text-muted">Google Drive</td><td>
+                    @switch($status['cloud'] ?? 'off')
+                        @case('ok')<span class="text-success"><i class="bi bi-cloud-check"></i> {{ $status['cloud_message'] }}</span>@break
+                        @case('failed')<span class="text-danger"><i class="bi bi-cloud-slash"></i> {{ $status['cloud_message'] }}</span>@break
+                        @default<span class="text-muted"><i class="bi bi-cloud"></i> غير مربوط — اربطه من دليل الخادم (قسم النسخ الاحتياطية) لتُرفع كل نسخة ليلية تلقائياً.</span>
+                    @endswitch
+                </td></tr>
             </table>
         @endif
         <div class="small text-muted">على الخادم في <span class="num">/root/backups</span>: آخر 30 يوماً، ونسخة لكل شهر لمدة سنة، وآخر 10 نسخ قبل التحديث. كل نسخة تُفحص سلامتها قبل حفظها.
-            لنقل نسخة إلى جهازك: <span class="num" dir="ltr">scp root@الخادم:/root/backups/daily/raseen-التاريخ.tar.gz .</span></div>
+            ولسحب آخر نسخة إلى كمبيوتر المحل تلقائياً كل يوم: ملف <span class="num" dir="ltr">pull-backup.ps1</span> في مجلد المنظومة (الشرح في دليل الخادم).</div>
     </div></div>
     <div class="col-12 col-lg-6"><div class="card p-3 h-100">
         <h6 class="fw-bold"><i class="bi bi-download"></i> تنزيل نسخة الآن إلى جهازك</h6>

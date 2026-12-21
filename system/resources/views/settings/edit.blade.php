@@ -28,6 +28,12 @@
                     <div class="form-text">الافتراضي: مستودع واحد لكل فرع، ولا يظهر اختيار المستودع للموظف. فعّله فقط إذا كان لديك مخزن إضافي داخل نفس الفرع.</div>
                     @error('multi_warehouse')<div class="text-danger small">{{ $message }}</div>@enderror
                 </div>
+                <div class="col-12">
+                    <input type="hidden" name="cashier_returns" value="0">
+                    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="cashier_returns" value="1" id="cash_ret" @checked(old('cashier_returns', setting('cashier_returns', '0')) == '1')>
+                        <label class="form-check-label" for="cash_ret">السماح لموظفي المبيعات بعمل مرتجع المبيعات</label></div>
+                    <div class="form-text">الافتراضي (موصى به): المرتجع للمحاسب فقط، ويختار من أي خزينة يُرد المبلغ — وإن كانت خزينة كاشير لم تُقفل ورديته يُنسب المرتجع لورديته. عند التفعيل: موظف المبيعات يرد من خزينته هو فقط، ويراجعه المحاسب عند إقفال الوردية.</div>
+                </div>
                 <div class="col-12"><hr class="my-1"><div class="fw-semibold">الموارد البشرية</div></div>
                 <div class="col-12 col-md-6">
                     <input type="hidden" name="attendance_enabled" value="0">

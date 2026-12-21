@@ -1295,14 +1295,25 @@ class ShopSimulator
                 continue;
             }
             $found = \App\Models\Warranty::where('imei', $w->imei)->where('status', 'active')->exists();
-            $data = ['sales_invoice_id' => $inv->id, 'return_date' => $this->today, 'notes' => 'مرتجع ضمان — عطل مصنعي', 'lines' => [['invoice_line_id' => $line->id, 'qty' => 1, 'imei' => $w->imei]]];
+            $data = ['sales_invoice_id' => $inv->id, 'return_date' => $this->today, 'notes' => 'مرتجع ضمان — عطل مصنعي',
+                'lines' => [['invoice_line_id' => $line->id, 'qty' => 1, 'imei' => $w->imei, 'defective' => true]]];
             $data += $inv->customer_id ? ['refund_type' => 'credit']
                 : ['refund_type' => 'cash', 'refund_account_id' => $inv->currency_code === 'USD' ? $this->acc('usd_safe') : $this->acc('revenue_safe.branch.'.$inv->branch_id)];
-            if ($found && $this->op('مرتجع ضمان', fn () => app(SalesReturnService::class)->post($data, $this->u['admin']), $inv->currency_code === 'USD' ? 'بالدولار' : 'بالدينار')) {
-                $this->qty[$inv->warehouse_id][$line->item_id] = ($this->qty[$inv->warehouse_id][$line->item_id] ?? 0) + 1;
-                // الجهاز المعطوب لا يبقى بضاعة صالحة: يُتلف (أو يُرجع للمورد)
-                $this->op('إتلاف بضاعة', fn () => app(StockDocumentService::class)->postDamage(['doc_date' => $this->today, 'warehouse_id' => $inv->warehouse_id, 'notes' => 'جهاز ضمان معطوب',
-                    'lines' => [['item_id' => $line->item_id, 'qty' => 1, 'notes' => 'عطل مصنعي — IMEI '.$w->imei]]]), 'جهاز ضمان معطوب');
+            $ret = $found ? $this->op('مرتجع ضمان', fn () => app(SalesReturnService::class)->post($data, $this->u['admin']), $inv->currency_code === 'USD' ? 'بالدولار' : 'بالدينار') : null;
+            if ($ret) {
+                // الجهاز المعطوب ينتظر قرار المحاسب: إرجاع للمورد، أو إتلاف، أو صالح للبيع بعد الفحص
+                $l = $ret->lines->first();
+                $svc = app(\App\Services\Sales\DefectiveService::class);
+                $r = mt_rand(1, 100);
+                $sup = $r <= 55 && ! $svc->sourcePurchase($l) ? \App\Models\Supplier::where('currency_code', 'LYD')->inRandomOrder()->value('id') : null;
+                if ($r <= 55) {
+                    $this->op('قرار جهاز معطوب', fn () => $svc->toSupplier($l, $this->u['admin'], array_filter(['supplier_id' => $sup])), $sup ? 'إرجاع لمورد مختار' : 'إرجاع للمورد على فاتورته');
+                } elseif ($r <= 85) {
+                    $this->op('قرار جهاز معطوب', fn () => $svc->damage($l, $this->u['admin'], 'عطل مصنعي'), 'إتلاف');
+                } else {
+                    $this->op('قرار جهاز معطوب', fn () => $svc->restock($l, $this->u['admin'], 'سليم بعد الفحص'), 'صالح للبيع');
+                    $this->qty[$inv->warehouse_id][$line->item_id] = ($this->qty[$inv->warehouse_id][$line->item_id] ?? 0) + 1;
+                }
             }
         }
     }

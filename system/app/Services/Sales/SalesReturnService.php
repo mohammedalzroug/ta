@@ -84,12 +84,16 @@ class SalesReturnService
             } else {
                 $usdShift = app(\App\Services\Staff\ShiftService::class)->ensureOpen($user, (int) ($inv?->branch_id ?? $user->branch_id));
             }
+        } elseif ($refund === 'cash' && $shift) {
+            $refundAccount = $shift->cashAccount;
+        } elseif ($refund === 'cash' && $user->can('shifts.manage')) {
+            // المحاسب يختار من أي خزينة يُرد المبلغ؛ خزينة كاشير لها وردية لم تُقفل يُنسب المرتجع لورديته لتبقى مطابقة
+            $refundAccount = $this->treasury->assertMoneyAccount($data['refund_account_id'] ?? null, $user, 'LYD');
+            $shift = self::pendingShiftFor($refundAccount);
         } elseif ($refund === 'cash') {
-            $refundAccount = $shift ? $shift->cashAccount : $this->treasury->assertMoneyAccount($data['refund_account_id'] ?? null, $user, 'LYD');
-            // الرد النقدي أثناء وردية مفتوحة يخرج من خزينة الكاشير
-            if (! $shift && ($open = \App\Models\Shift::openFor($user)) && \App\Services\Finance\CashBoxService::isCashBox($refundAccount)) {
-                $refundAccount = $open->cashAccount;
-            }
+            // موظف المبيعات (عند السماح له بالمرتجع): يُرد من خزينته ضمن ورديته فقط
+            $shift = app(\App\Services\Staff\ShiftService::class)->ensureOpen($user, (int) ($inv?->branch_id ?? $wh->branch_id));
+            $refundAccount = $shift->cashAccount;
         } elseif ($refund === 'account' && ($data['_credit_account'] ?? null) instanceof \App\Models\Account) {
             // داخلي: إرجاع طلبية توصيل لم تُسلَّم — يُقيَّد لصالح شركة التوصيل
             $refundAccount = $data['_credit_account'];
@@ -138,7 +142,7 @@ class SalesReturnService
             }
             $total = $unit * $q;
             $lines[] = ['item' => $item, 'invLine' => $invLine, 'qty' => $q, 'unit' => $unit, 'total' => $total, 'base' => $toBase($total), 'cost' => $cost,
-                'imei' => ($raw['imei'] ?? null) ?: null];
+                'imei' => ($raw['imei'] ?? null) ?: null, 'defective' => filter_var($raw['defective'] ?? false, FILTER_VALIDATE_BOOLEAN)];
         }
         if (! $lines) {
             throw new AccountingException('أدخل كمية المرتجع لصنف واحد على الأقل.');
@@ -167,6 +171,7 @@ class SalesReturnService
                 $ret->lines()->create([
                     'sales_invoice_line_id' => $l['invLine']?->id, 'item_id' => $l['item']->id, 'qty' => $l['qty'], 'unit_price' => Money::fromMinor($l['unit']),
                     'line_total' => Money::fromMinor($l['total']), 'line_base' => Money::fromMinor($l['base']), 'cost' => Money::fromMinor($l['cost']), 'imei' => $l['imei'],
+                    'defective' => $l['defective'], 'defect_status' => $l['defective'] ? 'pending' : null,
                 ]);
                 if ($l['invLine']) {
                     app(WarrantyService::class)->release($l['invLine'], $l['qty'], $l['imei'], $ret);
@@ -196,6 +201,13 @@ class SalesReturnService
 
             return $ret->load('lines.item');
         });
+    }
+
+    /** الوردية غير المقفلة على خزينة كاشير (المفتوحة أولاً، ثم آخر وردية مسلّمة) */
+    public static function pendingShiftFor(\App\Models\Account $account): ?\App\Models\Shift
+    {
+        return \App\Models\Shift::where('cash_account_id', $account->id)->whereIn('status', ['open', 'submitted'])
+            ->orderByRaw("CASE status WHEN 'open' THEN 0 ELSE 1 END")->latest('id')->first();
     }
 
     private function rate($rate, string $date): string

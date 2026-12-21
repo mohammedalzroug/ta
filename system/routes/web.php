@@ -194,6 +194,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/sales-returns/lookup', [SalesReturnController::class, 'lookup'])->name('sales-returns.lookup');
         Route::post('/sales-returns', [SalesReturnController::class, 'store'])->name('sales-returns.store');
     });
+    Route::middleware('can:stock.adjust')->group(function () {
+        Route::get('/defective', [\App\Http\Controllers\DefectiveController::class, 'index'])->name('defective.index');
+        Route::post('/defective/{line}', [\App\Http\Controllers\DefectiveController::class, 'decide'])->name('defective.decide');
+    });
     Route::get('/warranties', [\App\Http\Controllers\WarrantyController::class, 'index'])->name('warranties.index')->middleware('can:warranties.view');
     Route::get('/sales-returns', [SalesReturnController::class, 'index'])->name('sales-returns.index')->middleware('can:sales.view');
     Route::get('/sales-returns/{return}', [SalesReturnController::class, 'show'])->name('sales-returns.show')->middleware('can:sales.view');

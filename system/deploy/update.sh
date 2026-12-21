@@ -27,6 +27,8 @@ php artisan config:cache -q && php artisan route:cache -q && php artisan view:ca
 chown -R www-data:www-data storage bootstrap/cache database
 # النسخ الاحتياطي الليلي (مع فحص السلامة والضغط والتنظيف)
 chmod +x "$APP/deploy/backup.sh"
+# أداة الرفع إلى Google Drive والتشفير (تعمل فقط بعد ربط الحساب بـ rclone config)
+command -v rclone >/dev/null && command -v gpg >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q rclone gnupg >/dev/null 2>&1 || true
 printf '0 3 * * * root APP=%s bash %s/deploy/backup.sh >/dev/null 2>&1\n' "$APP" "$APP" > /etc/cron.d/raseen-backup
 php artisan up
 echo "Updated successfully."
