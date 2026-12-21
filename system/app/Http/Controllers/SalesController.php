@@ -60,6 +60,8 @@ class SalesController extends Controller
             // النقد يدخل خزينة البائع المستقلة؛ والمصارف للدفع بإيداع مباشر
             'lydAccounts' => collect([app(\App\Services\Finance\CashBoxService::class)->boxFor($user)])
                 ->concat($treasury->moneyAccounts($user, 'LYD')->reject(fn ($a) => \App\Services\Finance\CashBoxService::isCashBox($a))),
+            // ماكينات البطاقات: عند تعطل ماكينة الفرع يُدفع على ماكينة فرع آخر
+            'machineBranches' => \App\Models\Branch::where('is_active', true)->orderBy('id')->get(['id', 'name']),
             'deliveryCompanies' => $user->can('delivery.manage') ? \App\Models\DeliveryCompany::active()->orderBy('name')->get() : collect(),
             // الدولار النقدي يدخل خزينة دولار البائع؛ المحاسب والمدير يختاران الخزنة
             'canUsd' => $user->can('sales.usd'),
@@ -126,6 +128,7 @@ class SalesController extends Controller
             'payments.*.amount' => 'nullable|string|max:30',
             'payments.*.account_id' => 'nullable|integer',
             'payments.*.reference' => 'nullable|string|max:60',
+            'payments.*.machine_branch_id' => 'nullable|integer',
             'client_uuid' => 'nullable|string|max:40',
             'delivery' => 'nullable|array',
             'delivery.company_id' => 'nullable|integer',
@@ -141,7 +144,7 @@ class SalesController extends Controller
     {
         $this->authorizeView($sale);
 
-        return view('sales.invoices.show', ['inv' => $sale->load(['lines.item', 'payments.account', 'customer', 'warehouse.branch', 'seller', 'journalEntry', 'returns.lines', 'services.employee', 'shift'])]);
+        return view('sales.invoices.show', ['inv' => $sale->load(['lines.item', 'payments.account', 'payments.machineBranch', 'customer', 'warehouse.branch', 'seller', 'journalEntry', 'returns.lines', 'services.employee', 'shift'])]);
     }
 
     /** إيصال حراري 80 ملم */

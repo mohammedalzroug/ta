@@ -9,9 +9,15 @@ class SalesPayment extends Model
 {
     public $timestamps = false;
 
-    protected $fillable = ['sales_invoice_id', 'method', 'account_id', 'reference', 'amount', 'amount_base', 'fx_amount', 'fx_rate'];
+    protected $fillable = ['sales_invoice_id', 'method', 'account_id', 'reference', 'amount', 'amount_base', 'fx_amount', 'fx_rate', 'machine_branch_id'];
 
     protected $casts = ['amount' => 'decimal:3', 'amount_base' => 'decimal:3', 'fx_amount' => 'decimal:3', 'fx_rate' => 'decimal:4'];
+
+    /** فرع ماكينة البطاقة إن كانت ماكينة فرع آخر */
+    public function machineBranch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class, 'machine_branch_id');
+    }
 
     public function account(): BelongsTo
     {

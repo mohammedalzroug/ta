@@ -185,6 +185,12 @@
             @foreach ($lydAccounts as $a)<option value="{{ $a->id }}" data-cur="LYD" @selected($branchCash?->id === $a->id)>{{ $a->name }}</option>@endforeach
             @foreach ($usdAccounts as $a)<option value="{{ $a->id }}" data-cur="USD">{{ $a->name }}</option>@endforeach
         </select>
+        @if ($machineBranches->count() > 1)
+        <select class="form-select form-select-sm pbranch d-none" data-pname="machine_branch_id" style="max-width:170px" title="عند تعطل ماكينة الفرع: ادفع على ماكينة فرع آخر، فتدخل القيمة حسابه وتبقى الفاتورة هنا">
+            <option value="">ماكينة هذا الفرع</option>
+            @foreach ($machineBranches as $b)<option value="{{ $b->id }}">ماكينة {{ $b->name }}</option>@endforeach
+        </select>
+        @endif
         <span class="small text-muted num pfx d-none"></span>
         <button type="button" class="btn btn-sm btn-outline-danger premove"><i class="bi bi-x"></i></button>
         <input class="form-control form-control-sm pref d-none" data-pname="reference" maxlength="60">
@@ -472,6 +478,14 @@
         ref.classList.toggle('d-none', !['card', 'transfer'].includes(m));
         ref.placeholder = m === 'card' ? 'رقم التفويض (اختياري)' : 'المصرف المحوِّل منه (اختياري)';
         acc.classList.toggle('d-none', m !== 'cash');
+        const mb = r.querySelector('.pbranch');
+        if (mb) {
+            const here = document.getElementById('wh')?.selectedOptions[0]?.dataset.branch;
+            [...mb.options].forEach(o => o.hidden = o.value !== '' && o.value === here);
+            if (mb.selectedOptions[0]?.hidden || m !== 'card') mb.value = '';
+            mb.classList.toggle('d-none', m !== 'card');
+            mb.classList.toggle('border-warning', !!mb.value);
+        }
         [...acc.options].forEach(o => o.hidden = o.dataset.cur !== cur());
         if (acc.selectedOptions[0]?.hidden) acc.value = [...acc.options].find(o => !o.hidden)?.value || '';
         r.querySelectorAll('.lyd-only').forEach(o => o.hidden = cur() === 'USD');
@@ -485,6 +499,8 @@
         if (data.amount != null) r.querySelector('.pamount').value = data.amount;
         if (data.account_id) r.querySelector('.pacc').value = data.account_id;
         if (data.reference) r.querySelector('.pref').value = data.reference;
+        if (data.machine_branch_id && r.querySelector('.pbranch')) r.querySelector('.pbranch').value = data.machine_branch_id;
+        r.querySelector('.pbranch')?.addEventListener('change', () => syncPayRow(r));
         r.querySelector('.premove').onclick = () => {
             const wasAuto = r.dataset.auto === '1'; r.remove();
             if (!payBox.children.length) addPay();
@@ -682,6 +698,7 @@
     }
 
     wh.addEventListener('change', async () => {
+        [...payBox.children].forEach(syncPayRow);
         if (!box.children.length) return;
         const info = new Map((await fetchItems({ids: [...box.querySelectorAll('[data-name=item_id]')].map(i => i.value).join(',')})).map(i => [String(i.id), i]));
         for (const el of box.children) { const it = info.get(el.querySelector('[data-name=item_id]').value); if (it) { el.dataset.stock = it.qty; el.querySelector('.avail').innerHTML = stockBadge(it.qty); } }

@@ -207,7 +207,13 @@ class SalesService
                 $credit += $amount;
             }
             $ref = in_array($method, ['card', 'transfer'], true) ? mb_substr(trim((string) ($p['reference'] ?? '')), 0, 60) : '';
-            $payments[] = ['method' => $method, 'account' => $account, 'amount' => $amount, 'reference' => $ref !== '' ? $ref : null];
+            // البطاقة على ماكينة فرع آخر (عند تعطل ماكينة الفرع): القيمة تدخل حساب فرع الماكينة والفاتورة تبقى في فرعها
+            $machine = null;
+            if ($method === 'card' && ! empty($p['machine_branch_id']) && (int) $p['machine_branch_id'] !== (int) $wh->branch_id) {
+                $machine = \App\Models\Branch::where('is_active', true)->find((int) $p['machine_branch_id'])
+                    ?? throw new AccountingException('فرع ماكينة البطاقة غير موجود أو موقوف.');
+            }
+            $payments[] = ['method' => $method, 'account' => $account, 'amount' => $amount, 'reference' => $ref !== '' ? $ref : null, 'machine' => $machine];
         }
         // الزبون دفع بالدولار أكثر من الفاتورة: الباقي يُرد له بالدينار من خزينة الكاشير
         $paid = array_sum(array_column($payments, 'amount'));
@@ -292,7 +298,8 @@ class SalesService
             foreach ($payments as $p) {
                 $inv->payments()->create(['method' => $p['method'], 'account_id' => $p['account']?->id ?? ($p['method'] === 'credit' ? $customer->account_id : null), 'reference' => $p['reference'],
                     'amount' => Money::fromMinor($p['amount']), 'amount_base' => Money::fromMinor($p['base']),
-                    'fx_amount' => isset($p['fx']) ? Money::fromMinor($p['fx']) : null, 'fx_rate' => $p['fx_rate'] ?? null]);
+                    'fx_amount' => isset($p['fx']) ? Money::fromMinor($p['fx']) : null, 'fx_rate' => $p['fx_rate'] ?? null,
+                    'machine_branch_id' => ($p['machine'] ?? null)?->id]);
             }
 
             $journal = [];
@@ -307,7 +314,11 @@ class SalesService
                 if ($p['method'] === 'usd') {
                     $memo .= ' '.Money::fromMinor($p['fx']).' $ × '.rtrim(rtrim($p['fx_rate'], '0'), '.');
                 }
+                if ($p['machine'] ?? null) {
+                    $memo .= ' — ماكينة '.$p['machine']->name;
+                }
                 $journal[] = ['account' => $acc, 'debit' => Money::fromMinor($p['base']), 'memo' => $memo]
+                    + (($p['machine'] ?? null) ? ['branch_id' => $p['machine']->id] : [])
                     + ($usd ? ['fx_debit' => Money::fromMinor($p['amount']), 'fx_rate' => $rate] : [])
                     + ($p['method'] === 'usd' ? ['fx_debit' => Money::fromMinor($p['fx']), 'fx_rate' => $p['fx_rate']] : []);
             }

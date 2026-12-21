@@ -31,16 +31,26 @@ class CardSettlementService
         return (string) (Setting::get('card_fee_rate') ?: '0');
     }
 
-    /** مبيعات البطاقة في اليوم (صافي حركة الوسيط في التاريخ دون التسويات) ورصيد الوسيط غير المسوّى حتى التاريخ */
-    public function preview(string $date): array
+    /**
+     * مبيعات البطاقة في اليوم (صافي حركة الوسيط في التاريخ دون التسويات) ورصيد الوسيط غير المسوّى حتى التاريخ.
+     * مع الفرع: ماكينة ذلك الفرع فقط — تشمل ما دُفع عليها من فواتير فرع آخر (عند تعطل ماكينته).
+     */
+    public function preview(string $date, ?int $branchId = null): array
     {
         $clearing = Account::bySystemKey('card_clearing');
         $row = JournalLine::query()->join('journal_entries as e', 'e.id', '=', 'journal_lines.journal_entry_id')
             ->where('journal_lines.account_id', $clearing->id)->whereDate('journal_lines.entry_date', $date)
+            ->when($branchId, fn ($q) => $q->where('journal_lines.branch_id', $branchId))
             ->where(fn ($q) => $q->whereNull('e.source_type')->orWhere('e.source_type', '!=', 'card_settlement'))
             ->selectRaw('COALESCE(SUM(journal_lines.debit),0) d, COALESCE(SUM(journal_lines.credit),0) c')->first();
         $day = Money::toMinor($row->d) - Money::toMinor($row->c);
         $open = $this->treasury->balance($clearing, $date)['base'];
+        if ($branchId) {
+            $b = JournalLine::query()->where('account_id', $clearing->id)->where('branch_id', $branchId)->whereDate('entry_date', '<=', $date)
+                ->selectRaw('COALESCE(SUM(debit),0) d, COALESCE(SUM(credit),0) c')->first();
+            // التسويات القديمة كانت على مستوى الشركة: لا يتجاوز رصيد الفرع رصيد الشركة
+            $open = max(0, min($open, Money::toMinor($b->d) - Money::toMinor($b->c)));
+        }
 
         return ['day' => Money::fromMinor($day), 'open' => Money::fromMinor($open), 'rate' => self::rate(),
             'settled' => CardSettlement::whereDate('settle_date', $date)->get()];
@@ -54,9 +64,10 @@ class CardSettlementService
         if ($gross <= 0) {
             throw new AccountingException('أدخل إجمالي البطاقات المؤكد.');
         }
-        $p = $this->preview($date);
+        $branch = ! empty($data['branch_id']) ? (\App\Models\Branch::find((int) $data['branch_id']) ?? throw new AccountingException('الفرع غير موجود.')) : null;
+        $p = $this->preview($date, $branch?->id);
         if ($gross > Money::toMinor($p['open'])) {
-            throw new AccountingException('الإجمالي أكبر من رصيد مبيعات البطاقات غير المسوّاة حتى '.$date.' ('.amount($p['open']).' د.ل).');
+            throw new AccountingException('الإجمالي أكبر من رصيد مبيعات البطاقات غير المسوّاة'.($branch ? " على ماكينة {$branch->name}" : '').' حتى '.$date.' ('.amount($p['open']).' د.ل).');
         }
         $rate = (string) ($data['rate'] ?? self::rate());
         if ((float) $rate < 0 || (float) $rate >= 100) {
@@ -66,10 +77,10 @@ class CardSettlementService
         $net = $gross - $fee;
         $processor = Account::bySystemKey('card_processor') ?? throw new AccountingException('حساب شركة خدمات الدفع غير موجود. شغّل تحديث النظام.');
 
-        return DB::transaction(function () use ($date, $year, $gross, $fee, $net, $rate, $p, $processor, $data, $user) {
+        return DB::transaction(function () use ($date, $year, $gross, $fee, $net, $rate, $p, $processor, $data, $user, $branch) {
             $s = CardSettlement::create([
                 'number' => sprintf('CS-%s-%05d', $year->start_date->format('Y'), NumberSequence::next("card_settlement.{$year->id}")),
-                'settle_date' => $date, 'branch_id' => $user->branch_id, 'card_sales' => $p['day'], 'gross' => Money::fromMinor($gross),
+                'settle_date' => $date, 'branch_id' => $branch?->id ?? $user->branch_id, 'per_branch' => (bool) $branch, 'card_sales' => $p['day'], 'gross' => Money::fromMinor($gross),
                 'rate' => $rate, 'fee' => Money::fromMinor($fee), 'net' => Money::fromMinor($net), 'notes' => $data['notes'] ?? null, 'created_by' => $user->id,
             ]);
             $lines = [];
@@ -78,7 +89,8 @@ class CardSettlementService
             }
             $lines[] = ['account' => $processor, 'debit' => Money::fromMinor($net), 'memo' => 'صافي مستحق من شركة خدمات الدفع'];
             $lines[] = ['account' => 'card_clearing', 'credit' => Money::fromMinor($gross)];
-            $entry = $this->journal->post(['entry_date' => $date, 'description' => "تسوية مبيعات البطاقات {$s->number} ليوم {$date}", 'reference' => $s->number,
+            $entry = $this->journal->post(['entry_date' => $date, 'description' => "تسوية مبيعات البطاقات {$s->number} ليوم {$date}".($branch ? " — ماكينة {$branch->name}" : ''),
+                'reference' => $s->number, 'branch_id' => $branch?->id,
                 'source_type' => 'card_settlement', 'source_id' => $s->id, 'lines' => $lines], ['exact' => true]);
             $s->update(['journal_entry_id' => $entry->id]);
             AuditLog::record('card.settle', "تسوية البطاقات {$s->number}", $s, ['gross' => $s->gross, 'fee' => $s->fee]);
