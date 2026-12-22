@@ -40,6 +40,15 @@
                     <div class="form-text">إذا لم تُسجَّل أي عملية على وردية الموظف هذه المدة (أُغلق الجهاز دون تسليم)، يُطلب منه تسليمها قبل البيع التالي. البيع المتواصل بعد منتصف الليل لا يتأثر.</div>
                     @error('shift_idle_hours')<div class="text-danger small">{{ $message }}</div>@enderror
                 </div>
+                <div class="col-12">
+                    <div class="form-label mb-1">ما يظهر للموظف في ملخص ورديته عند التسليم</div>
+                    @foreach (['cash' => 'رصيد الكاش المفروض تسليمه', 'items' => 'الأصناف المباعة', 'services' => 'عمليات الصيانة والسوفت وير', 'tech' => 'القيمة التي استلمها الفني'] as $k => $l)
+                        <input type="hidden" name="handover_show_{{ $k }}" value="0">
+                        <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="handover_show_{{ $k }}" value="1" id="hs_{{ $k }}" @checked(old("handover_show_{$k}", setting("handover_show_{$k}", '1')) == '1')>
+                            <label class="form-check-label" for="hs_{{ $k }}">{{ $l }}</label></div>
+                    @endforeach
+                    <div class="form-text">المحاسب يرى كل شيء دائماً. إخفاء «رصيد الكاش» يجعل الموظف يعدّ الدرج ويسلّمه دون أن يعرف المبلغ المفروض (جرد أعمى).</div>
+                </div>
                 <div class="col-12"><hr class="my-1"><div class="fw-semibold">الموارد البشرية</div></div>
                 <div class="col-12 col-md-6">
                     <input type="hidden" name="attendance_enabled" value="0">

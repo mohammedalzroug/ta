@@ -48,7 +48,7 @@ class SalesController extends Controller
         $user = $request->user();
         // الوردية متوقفة منذ ساعات (أُغلق الجهاز دون تسليم): تُسلَّم أولاً ثم تبدأ وردية جديدة
         if (! $request->query('shift_id') && ($stale = Shift::openFor($user)) && $stale->isStale()) {
-            return view('staff.shifts.stale', ['shift' => $stale, 'kind' => $kind]);
+            return view('staff.shifts.stale', ['shift' => $stale, 'kind' => $kind, 'summary' => app(\App\Services\Staff\ShiftService::class)->summary($stale)]);
         }
         $warehouses = Warehouse::active()->allowedFor($user)->with('branch')->orderBy('branch_id')->get();
         // فاتورة منسية على وردية كاشير (المحاسب قبل إقفالها)

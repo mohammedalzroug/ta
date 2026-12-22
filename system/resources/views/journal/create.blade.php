@@ -27,7 +27,10 @@
     </div>
 
     <div id="lines"></div>
-    <button type="button" class="btn btn-outline-secondary w-100 mb-3" id="add"><i class="bi bi-plus-lg"></i> إضافة سطر</button>
+    <div class="d-flex gap-2 mb-3">
+        <button type="button" class="btn btn-outline-secondary flex-grow-1" id="add"><i class="bi bi-plus-lg"></i> إضافة سطر</button>
+        <x-quick-account />
+    </div>
 
     <div class="totals-bar card p-2 px-3">
         <div class="d-flex flex-wrap align-items-center gap-3">
@@ -140,6 +143,17 @@
         return el;
     }
     document.getElementById('add').addEventListener('click', () => addLine().querySelector('.account').focus());
+    // حساب جديد من دليل الحسابات: يُضاف لكل الأسطر ويُختار في السطر الحالي (أو أول سطر فارغ)
+    let lastSel = null;
+    box.addEventListener('focusin', e => { if (e.target.classList.contains('account')) lastSel = e.target; });
+    document.addEventListener('account-created', ({detail: a}) => {
+        const mk = () => { const o = new Option(a.label, a.id); o.dataset.cur = a.cur; return o; };
+        tpl.content.querySelector('.account').appendChild(mk());
+        box.querySelectorAll('.account').forEach(sel => sel.appendChild(mk()));
+        const target = (lastSel && box.contains(lastSel) && !lastSel.value ? lastSel : null)
+            || [...box.querySelectorAll('.account')].find(sel => !sel.value) || addLine().querySelector('.account');
+        target.value = a.id; target.dispatchEvent(new Event('change')); target.focus();
+    });
     document.getElementById('entry_date').addEventListener('change', async e => {
         const res = await fetch(@json(route('rates.lookup')) + '?date=' + e.target.value);
         const j = await res.json();

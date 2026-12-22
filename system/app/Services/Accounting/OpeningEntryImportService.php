@@ -31,6 +31,7 @@ class OpeningEntryImportService
         'memo' => 'ملاحظة',
         'party' => 'نوع الطرف (عميل/مورد)',
         'phone' => 'الهاتف',
+        'parent' => 'رقم الحساب الرئيسي (لحساب جديد)',
     ];
 
     public const PARTIES = ['عميل' => 'customer', 'مورد' => 'supplier'];
@@ -59,6 +60,7 @@ class OpeningEntryImportService
         $sheet->setColumnWidth(16, 3, 4, 5);
         $sheet->setColumnWidth(30, 6);
         $sheet->setColumnWidth(18, 7, 8);
+        $sheet->setColumnWidth(26, 9);
         $all = Account::query()->get(['id', 'parent_id']);
         $customerIds = Account::bySystemKey('customers')->descendantIds($all);
         $supplierIds = array_merge(Account::bySystemKey('local_suppliers')->descendantIds($all), Account::bySystemKey('foreign_suppliers')->descendantIds($all));
@@ -69,7 +71,7 @@ class OpeningEntryImportService
                 continue;
             }
             $party = in_array($a->id, $customerIds, true) ? 'عميل' : (in_array($a->id, $supplierIds, true) ? 'مورد' : null);
-            $values = [$a->code, $a->name, null, null, null, $a->isForeign() ? 'حساب بالدولار: أدخل المبلغ بالدولار أيضاً' : null, $party, null];
+            $values = [$a->code, $a->name, null, null, null, $a->isForeign() ? 'حساب بالدولار: أدخل المبلغ بالدولار أيضاً' : null, $party, null, null];
             $w->addRow($a->isForeign() ? Row::fromValuesWithStyle($values, $usdStyle) : Row::fromValues($values));
         }
         $help = $w->addNewSheetAndMakeItCurrent();
@@ -82,6 +84,7 @@ class OpeningEntryImportService
             'حسابات الدولار (خزنة الدولار، الموردون الخارجيون، العملاء بالدولار): أدخل المبلغ بالدولار وقيمته بالدينار بسعر التكلفة. إن تركت الدينار فارغاً يُحسب بسعر الصرف المدخل في الشاشة.',
             'يُطابق الحساب برقمه أولاً ثم باسمه.',
             'عميل أو مورد غير موجود في المنظومة: أضف سطراً في آخر الجدول، اترك رقم الحساب فارغاً، واكتب الاسم و«عميل» أو «مورد» في عمود نوع الطرف والهاتف (إلزامي). يُنشأ تلقائياً مع حسابه عند الترحيل.',
+            'حساب جديد غير موجود في دليل الحسابات (مصرف، أصل، التزام، شريك...): أضف سطراً، اترك رقم الحساب فارغاً، اكتب اسمه، واكتب في عمود «رقم الحساب الرئيسي» رقم الحساب التجميعي الذي يندرج تحته (مثلاً رقم مجموعة المصارف). يُنشأ تلقائياً برقم تالٍ عند الترحيل. إن كان بالدولار اكتب المبلغ بالدولار فيُنشأ بالدولار.',
             'العميل مدين لنا (عمود المدين)، والمورد دائن لنا (عمود الدائن). إن كان حسابه بالدولار اكتب المبلغ بالدولار أيضاً فيُنشأ حسابه بالدولار.',
             'المخزون لا يُدخل هنا: استخدم «المخزون ← استيراد الرصيد الافتتاحي (إكسل)» حتى تتطابق الكميات مع القيمة. مقابله يذهب لحساب «الأرصدة الافتتاحية» أيضاً.',
             'إذا لم يتوازن المدين والدائن يذهب الفرق إلى «الأرصدة الافتتاحية». بعد إدخال المخزون يجب أن يصبح رصيده صفراً أو يُقفل إلى رأس المال.',
@@ -133,6 +136,8 @@ class OpeningEntryImportService
         $byCode = Account::pluck('id', 'code');
         $byName = Account::where('is_group', false)->get(['id', 'name'])->groupBy(fn ($a) => $this->clean($a->name));
         $inventory = Account::bySystemKey('inventory')->descendantIds();
+        $allAcc = Account::query()->get(['id', 'parent_id']);
+        $partyGroups = array_merge(...array_map(fn ($k) => Account::bySystemKey($k)?->descendantIds($allAcc) ?? [], ['customers', 'local_suppliers', 'foreign_suppliers']));
         $rows = [];
         $debit = 0;
         $credit = 0;
@@ -157,14 +162,39 @@ class OpeningEntryImportService
             $account = $id ? Account::find($id) : null;
             $partyType = self::PARTIES[$this->clean($get('party'))] ?? self::PARTIES[$get('party')] ?? null;
             $create = null;
-            if (! $account && ! $errors && $partyType && $r['name'] !== '') {
+            $parentCode = $get('parent');
+            if (! $account && ! $errors && ! $partyType && $r['name'] !== '' && $parentCode !== '') {
+                // حساب جديد في دليل الحسابات تحت حساب تجميعي
+                $parent = Account::where('code', $parentCode)->first();
+                if (! $parent || ! $parent->is_group) {
+                    $errors[] = "الحساب الرئيسي {$parentCode} غير موجود أو ليس تجميعياً";
+                } elseif (in_array($parent->id, $inventory, true) || in_array($parent->system_key, ['inventory', 'customers', 'local_suppliers', 'foreign_suppliers'], true)
+                    || in_array($parent->id, $partyGroups, true)) {
+                    $errors[] = 'للعملاء والموردين اكتب «عميل» أو «مورد» في نوع الطرف، والمخزون من استيراد المخزون';
+                } elseif ($parent->isForeign() && ! $u) {
+                    $errors[] = 'الحساب الرئيسي بالدولار: أدخل المبلغ بالدولار';
+                } else {
+                    $create = ['type' => 'account', 'parent_id' => $parent->id, 'name' => $r['name'], 'currency' => $u ? 'USD' : null, 'acc_type' => $parent->type];
+                    if ($u && ! $d && ! $c) {
+                        if (! $rate) {
+                            $errors[] = 'أدخل القيمة بالدينار أو سعر الصرف في الشاشة';
+                        } else {
+                            $base = (float) Money::multiply((string) $u, $rate);
+                            in_array($parent->type, ['asset', 'expense'], true) ? $d = $base : $c = $base;
+                        }
+                    }
+                }
+            }
+            if (! $account && ! $create && ! $errors && $partyType && $r['name'] !== '') {
                 // طرف جديد يُنشأ مع حسابه عند الترحيل
                 $create = ['type' => $partyType, 'name' => $r['name'], 'phone' => $get('phone'), 'currency' => $u ? 'USD' : 'LYD'];
                 if ($create['phone'] === '') {
                     $errors[] = $partyType === 'customer' ? 'هاتف العميل الجديد إلزامي' : 'هاتف المورد الجديد إلزامي';
                 }
             }
-            if ($create) {
+            if ($create && $create['type'] === 'account') {
+                // عولج أعلاه
+            } elseif ($create) {
                 if ($u && ! $d && ! $c) {
                     if (! $rate) {
                         $errors[] = 'أدخل القيمة بالدينار أو سعر الصرف في الشاشة';
@@ -174,7 +204,7 @@ class OpeningEntryImportService
                     }
                 }
             } elseif (! $account) {
-                $errors[] = $errors ? null : ($partyType ? 'اكتب اسم العميل أو المورد' : 'الحساب غير موجود في دليل الحسابات (لطرف جديد اكتب «عميل» أو «مورد» في عمود نوع الطرف)');
+                $errors[] = $errors ? null : ($partyType ? 'اكتب اسم العميل أو المورد' : 'الحساب غير موجود في دليل الحسابات (لطرف جديد اكتب «عميل» أو «مورد» في نوع الطرف، ولحساب جديد اكتب رقم الحساب الرئيسي)');
             } elseif ($account->is_group) {
                 $errors[] = 'حساب تجميعي، اختر حساباً فرعياً';
             } elseif (in_array($account->id, $inventory, true)) {
@@ -217,8 +247,8 @@ class OpeningEntryImportService
             $r += [
                 'create' => $create,
                 'account_id' => $account?->id, 'account_code' => $account?->code ?? ($create ? 'جديد' : null),
-                'account_name' => $account?->name ?? ($create ? ($partyType === 'customer' ? 'عميل جديد: ' : 'مورد جديد: ').$r['name'].($u ? ' ($)' : '') : null),
-                'type' => $account?->type ?? ($create ? ($partyType === 'customer' ? 'asset' : 'liability') : null),
+                'account_name' => $account?->name ?? ($create ? ($create['type'] === 'account' ? 'حساب جديد: ' : ($partyType === 'customer' ? 'عميل جديد: ' : 'مورد جديد: ')).$r['name'].($u ? ' ($)' : '') : null),
+                'type' => $account?->type ?? ($create ? ($create['acc_type'] ?? ($partyType === 'customer' ? 'asset' : 'liability')) : null),
                 'debit' => $d ? Money::normalize((string) $d) : null, 'credit' => $c ? Money::normalize((string) $c) : null,
                 'usd' => $fx ? Money::normalize((string) $fx) : null, 'errors' => array_values(array_filter($errors)),
             ];
@@ -266,9 +296,14 @@ class OpeningEntryImportService
         foreach ($parsed['rows'] as $r) {
             if ($r['create'] ?? null) {
                 $c = $r['create'];
-                $data = ['name' => $c['name'], 'phone' => $c['phone'], 'currency_code' => $c['currency'], 'notes' => 'أُنشئ من القيد الافتتاحي'];
-                $party = $c['type'] === 'customer' ? app(\App\Services\Sales\CustomerService::class)->create($data) : app(\App\Services\Purchasing\SupplierService::class)->create($data);
-                $r['account_id'] = $party->account_id;
+                if ($c['type'] === 'account') {
+                    $r['account_id'] = app(AccountService::class)->create(['parent_id' => $c['parent_id'], 'name' => $c['name'], 'currency_code' => $c['currency'],
+                        'description' => 'أُنشئ من القيد الافتتاحي'])->id;
+                } else {
+                    $data = ['name' => $c['name'], 'phone' => $c['phone'], 'currency_code' => $c['currency'], 'notes' => 'أُنشئ من القيد الافتتاحي'];
+                    $party = $c['type'] === 'customer' ? app(\App\Services\Sales\CustomerService::class)->create($data) : app(\App\Services\Purchasing\SupplierService::class)->create($data);
+                    $r['account_id'] = $party->account_id;
+                }
                 $created++;
             }
             $line = ['account_id' => $r['account_id'], 'debit' => $r['debit'] ?? 0, 'credit' => $r['credit'] ?? 0, 'memo' => $r['memo'] ?: 'رصيد افتتاحي'];

@@ -8,6 +8,7 @@
         ولم تُسلَّم، وآخر عملية عليها كانت <b class="num">{{ $shift->lastActivityAt()->format('Y-m-d H:i') }}</b> (قبل {{ $shift->idleFor() }} ساعة).
         <div class="small mt-1">يبدو أن الدوام انتهى وأُغلق الجهاز دون تسليم. كل دوام له وردية مستقلة: سلّم النقد للمحاسب واضغط «تسليم»، ثم يفتح بيعك التالي وردية جديدة.</div>
     </div>
+    @include('staff.shifts._handover', ['s' => $summary])
     <form method="POST" action="{{ route('shifts.submit', $shift) }}">@csrf
         <input type="hidden" name="back" value="{{ $kind }}">
         <label class="form-label small">النقد الذي سلّمته من الوردية السابقة (اختياري)</label>

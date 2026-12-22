@@ -13,6 +13,11 @@
             <a href="{{ route('opening-import.template', ['scope' => 'all']) }}" class="btn btn-outline-secondary"><i class="bi bi-file-earmark-spreadsheet"></i> كل الحسابات (للنقل أثناء السنة)</a>
         </div>
         <div class="form-text">الأعمدة: رقم الحساب، اسم الحساب، <b>مدين</b>، <b>دائن</b>، المبلغ بالدولار (لحسابات الدولار)، ملاحظة. العملاء والموردون موجودون في القالب بحساباتهم.</div>
+        <div class="border-top mt-2 pt-2 small"><b>حساب غير موجود في دليل الحسابات؟</b> طريقتان:
+            <ol class="mb-1 ps-3">
+                <li>في الملف: أضف سطراً بلا رقم حساب، اكتب الاسم، وفي عمود <b>«رقم الحساب الرئيسي»</b> رقم المجموعة التي يندرج تحتها — يُنشأ تلقائياً عند الترحيل. (للعملاء والموردين: اكتب «عميل» أو «مورد» في نوع الطرف.)</li>
+                <li>أو أضفه الآن ثم اكتب رقمه في الملف: <x-quick-account /> <span id="qa-made" class="text-success fw-semibold"></span></li>
+            </ol></div>
     </div>
     <div class="card p-3">
         <div class="fw-bold mb-2"><span class="badge text-bg-primary rounded-pill">2</span> ارفع الملف وراجع قبل الترحيل</div>
@@ -43,4 +48,7 @@
         </div></div>
 </div>
 </div>
+@push('scripts')
+<script>document.addEventListener('account-created', ({detail: a}) => { document.getElementById('qa-made').textContent = 'أُضيف: ' + a.label + ' — اكتب الرقم ' + a.code + ' في الملف'; });</script>
+@endpush
 @endsection

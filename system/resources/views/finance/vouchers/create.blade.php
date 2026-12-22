@@ -42,10 +42,11 @@
             <div class="col-6"><label class="form-label">القسط الشهري (اختياري)</label><input class="form-control num" name="installment" value="{{ old('installment') }}" inputmode="decimal" placeholder="مثال 100">
                 <div class="form-text">يُخصم من مرتبه كل شهر حتى تنتهي السلفة. فارغ = كامل الرصيد في كشف الشهر.</div></div>
         @else
-            <div class="col-12"><label class="form-label">{{ $out ? 'نوع المصروف / الحساب المدين' : 'مصدر القبض / الحساب الدائن' }}</label>
-                <select class="form-select" name="counter_account_id" required><option value="">— اختر —</option>
+            <div class="col-12"><div class="d-flex justify-content-between align-items-end mb-1"><label class="form-label mb-0">{{ $out ? 'نوع المصروف / الحساب المدين' : 'مصدر القبض / الحساب الدائن' }}</label>
+                <x-quick-account :types="$out ? ['expense', 'asset', 'liability', 'equity'] : ['revenue', 'liability', 'equity', 'asset']" :lyd-only="true" /></div>
+                <select class="form-select" name="counter_account_id" id="counter" required><option value="">— اختر —</option>
                     @foreach ($counters->groupBy('type') as $t => $list)
-                        <optgroup label="{{ $types[$t] ?? $t }}">@foreach ($list as $a)<option value="{{ $a->id }}" @selected(old('counter_account_id') == $a->id)>{{ $a->code }} — {{ $a->name }}</option>@endforeach</optgroup>
+                        <optgroup label="{{ $types[$t] ?? $t }}" data-type="{{ $t }}">@foreach ($list as $a)<option value="{{ $a->id }}" @selected(old('counter_account_id') == $a->id)>{{ $a->code }} — {{ $a->name }}</option>@endforeach</optgroup>
                     @endforeach
                 </select></div>
             <div class="col-12"><label class="form-label">{{ $out ? 'المستفيد' : 'الدافع' }}</label><input class="form-control" name="party" value="{{ old('party') }}" maxlength="150" placeholder="{{ $out ? 'مثال: شركة الكهرباء، صاحب العقار' : '' }}"></div>
@@ -71,6 +72,11 @@
         if (to) { [...to.options].forEach(o => o.hidden = o.dataset.cur !== cur || o.value === money.value); if (to.selectedOptions[0]?.hidden) to.value = [...to.options].find(o => !o.hidden)?.value || ''; }
     };
     money.addEventListener('change', sync); sync();
+    document.addEventListener('account-created', ({detail: a}) => {
+        const sel = document.getElementById('counter'); if (!sel) return;
+        const grp = [...sel.querySelectorAll('optgroup')].find(g => g.dataset.type === a.type) || sel;
+        const o = new Option(a.label, a.id); grp.appendChild(o); sel.value = a.id;
+    });
     document.getElementById('vform').addEventListener('submit', e => { if (!confirm('ترحيل السند؟')) e.preventDefault(); });
 })();
 </script>

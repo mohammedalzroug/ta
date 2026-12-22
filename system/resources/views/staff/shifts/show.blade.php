@@ -7,6 +7,8 @@
     $open = $shift->isOpen();
     $pending = $shift->isPending();
     $mine = $shift->user_id === auth()->id();
+    // ما يراه الموظف (غير المحاسب) من ملخص ورديته — من الإعدادات
+    $see = fn ($k) => $manager || setting("handover_show_{$k}", '1') === '1';
 @endphp
 <x-page-header :title="'الوردية '.$shift->number">
     <a href="{{ route('shifts.index') }}" class="btn btn-light"><i class="bi bi-list"></i> الورديات</a>
@@ -41,8 +43,8 @@
         <table class="table table-sm mb-0">
             @foreach ($s['methods'] ?? [] as $m)@if ($m['n'] || $m['label'] === 'نقداً')<tr><td>{{ $m['label'] }} <span class="small text-muted">({{ $m['n'] }})</span></td><td class="num text-end">{{ amount($m['total']) }}</td></tr>@endif @endforeach
             @if (($s['receipts_n'] ?? 0) > 0)<tr><td>قبض من العملاء <span class="small text-muted">({{ $s['receipts_n'] }})</span></td><td class="num text-end">{{ amount($s['receipts_total']) }}</td></tr>@endif
-            @if (($s['tech_paid_n'] ?? 0) > 0)<tr><td>نصيب الفنيين المصروف نقداً <span class="small text-muted">({{ $s['tech_paid_n'] }})</span></td><td class="num text-end text-danger">− {{ amount($s['tech_paid']) }}</td></tr>@endif
-            <tr class="row-total"><td>حركة الخزينة من المبيعات (نقدي − مرتجع نقدي + قبض{{ ($s['tech_paid_n'] ?? 0) > 0 ? ' − نصيب الفنيين' : '' }})</td><td class="num text-end">{{ amount($s['box_movement'] ?? 0) }}</td></tr>
+            @if ($see('cash') && ($s['tech_paid_n'] ?? 0) > 0)<tr><td>نصيب الفنيين المصروف نقداً <span class="small text-muted">({{ $s['tech_paid_n'] }})</span></td><td class="num text-end text-danger">− {{ amount($s['tech_paid']) }}</td></tr>@endif
+            @if ($see('cash'))<tr class="row-total"><td>حركة الخزينة من المبيعات (نقدي − مرتجع نقدي + قبض{{ ($s['tech_paid_n'] ?? 0) > 0 ? ' − نصيب الفنيين' : '' }})</td><td class="num text-end">{{ amount($s['box_movement'] ?? 0) }}</td></tr>@endif
             @if (($s['usd_invoices'] ?? 0) > 0)<tr><td>مبيعات بالدولار ({{ $s['usd_invoices'] }})</td><td class="num text-end">{{ number_format((float) $s['usd_sales'], 2) }} $</td></tr>@endif
             @if (($s['usd_mixed_n'] ?? 0) > 0)<tr><td>دولار مقبوض في فواتير الدينار ({{ $s['usd_mixed_n'] }})</td><td class="num text-end">{{ number_format((float) $s['usd_mixed'], 2) }} $</td></tr>@endif
         </table></div>
@@ -52,11 +54,11 @@
             @foreach ($s['adjustments'] as $a)<tr><td>@can('journal.view')<a href="{{ route('journal.show', $a['id']) }}" class="num">{{ $a['number'] }}</a>@else<span class="num">{{ $a['number'] }}</span>@endcan <span class="small">{{ $a['description'] }}</span></td><td class="num text-end">{{ amount($a['total']) }}</td></tr>@endforeach
         </table></div>
     @endif
-    @if (! empty($s['services']))
+    @if ($see('services') && ! empty($s['services']))
     <div class="card mb-3"><div class="card-header bg-white fw-semibold"><i class="bi bi-tools"></i> الخدمات</div>
         <table class="table table-sm mb-0">
             @foreach ($s['services'] as $sv)<tr><td>{{ $sv['label'] }} <span class="small text-muted">({{ $sv['n'] }})</span></td><td class="num text-end">{{ amount($sv['total']) }}</td></tr>@endforeach
-            @foreach ($s['tech_shares'] ?? [] as $t)<tr class="small text-muted"><td>نصيب الفني {{ $t['name'] }} ({{ $t['n'] }})@if ((float) ($t['paid'] ?? 0) > 0) — صُرف نقداً <span class="num">{{ amount($t['paid']) }}</span>@endif</td><td class="num text-end">{{ amount($t['total']) }}</td></tr>@endforeach
+            @if ($see('tech'))@foreach ($s['tech_shares'] ?? [] as $t)<tr class="small text-muted"><td>نصيب الفني {{ $t['name'] }} ({{ $t['n'] }})@if ((float) ($t['paid'] ?? 0) > 0) — صُرف نقداً <span class="num">{{ amount($t['paid']) }}</span>@endif</td><td class="num text-end">{{ amount($t['total']) }}</td></tr>@endforeach @endif
         </table></div>
     @endif
     @if ($manager && $invoices->count())
@@ -67,7 +69,7 @@
                 <td>@if ($pending)@can('sales.return')<a class="btn btn-sm btn-outline-danger py-0" href="{{ route('sales-returns.create', ['invoice' => $inv->id, 'shift_id' => $shift->id]) }}">مرتجع</a>@endcan @endif</td></tr>@endforeach
         </table></div></div>
     @endif
-    @if (! empty($s['items']))
+    @if ($see('items') && ! empty($s['items']))
     <div class="card mb-3"><div class="card-header bg-white fw-semibold">الأصناف المباعة</div><div class="table-responsive" style="max-height:320px">
         <table class="table table-sm mb-0"><thead><tr><th>الصنف</th><th class="num">الكمية</th><th class="num">القيمة</th></tr></thead>
             @foreach ($s['items'] as $it)<tr><td>{{ $it['name'] }}</td><td class="num">{{ $it['qty'] }}</td><td class="num">{{ amount($it['total']) }}</td></tr>@endforeach
@@ -91,6 +93,7 @@
         <div class="card p-3 border-primary border-opacity-25">
             <div class="fw-semibold mb-2"><i class="bi bi-box-arrow-up"></i> تسليم الوردية</div>
             <div class="small text-muted mb-2">عند نهاية دوامك سلّم النقد للمحاسب واضغط «تسليم». المحاسب يعدّه ويقفل الوردية. بيعك التالي يفتح وردية جديدة.</div>
+            @include('staff.shifts._handover', ['s' => $s])
             <form method="POST" action="{{ route('shifts.submit', $shift) }}" id="submitform">@csrf
                 <label class="form-label small">النقد الذي سلّمته (اختياري)</label>
                 <input class="form-control num mb-2" name="declared_cash" inputmode="decimal" value="{{ old('declared_cash') }}">

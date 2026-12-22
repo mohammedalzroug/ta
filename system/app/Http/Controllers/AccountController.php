@@ -52,6 +52,39 @@ class AccountController extends Controller
         return redirect()->route('accounts.index', ['q' => $account->code])->with('success', "تمت إضافة الحساب {$account->fullName()}.");
     }
 
+    /** إضافة حساب سريعة من شاشات القيود والسندات دون مغادرتها */
+    public function quick(Request $request, AccountService $service)
+    {
+        $data = $request->validate([
+            'parent_id' => 'required|integer',
+            'code' => 'nullable|string|max:20',
+            'name' => 'required|string|max:150',
+            'currency_code' => 'nullable|in:LYD,USD',
+        ], ['name.required' => 'اكتب اسم الحساب.', 'parent_id.required' => 'اختر الحساب الرئيسي.']);
+        $parent = collect(self::quickParents())->firstWhere('id', (int) $data['parent_id'])
+            ?? throw new \App\Exceptions\AccountingException('اختر حساباً رئيسياً من القائمة (العملاء والموردون والمخزون لها شاشاتها).');
+        $account = $service->create(['parent_id' => $parent->id, 'code' => $data['code'] ?? null, 'name' => trim($data['name']),
+            'currency_code' => ($data['currency_code'] ?? '') === 'USD' ? 'USD' : null, 'allow_manual' => true]);
+
+        return response()->json(['id' => $account->id, 'code' => $account->code, 'name' => $account->name, 'type' => $account->type,
+            'cur' => $account->isForeign() ? $account->currency_code : '', 'label' => "{$account->code} — {$account->name}".($account->isForeign() ? ' ($)' : '')]);
+    }
+
+    /** الحسابات التجميعية التي يُضاف تحتها حساب سريع: عدا العملاء والموردين والمخزون (لها شاشاتها) */
+    public static function quickParents(?array $types = null)
+    {
+        $all = Account::query()->get(['id', 'parent_id']);
+        $exclude = [];
+        foreach (['inventory', 'customers', 'local_suppliers', 'foreign_suppliers'] as $k) {
+            if ($acc = Account::where('system_key', $k)->first()) {
+                $exclude = array_merge($exclude, $acc->descendantIds($all));
+            }
+        }
+
+        return Account::where('is_group', true)->where('is_active', true)->whereNotIn('id', $exclude)
+            ->when($types, fn ($q) => $q->whereIn('type', $types))->orderBy('code')->get();
+    }
+
     public function edit(Account $account)
     {
         return view('accounts.form', $this->formData($account));

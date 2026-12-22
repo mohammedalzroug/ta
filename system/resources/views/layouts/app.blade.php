@@ -399,6 +399,7 @@ document.querySelectorAll('select[name="warehouse_id"]').forEach(sel => {
     sel.after(t);
 });
 </script>
+@stack('modals')
 @stack('scripts')
 <script>
 // منع الترحيل المزدوج: ضغطتان سريعتان على «حفظ/ترحيل» مع إنترنت بطيء لا تُنشئان مستندين

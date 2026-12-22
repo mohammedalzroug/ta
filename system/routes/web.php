@@ -61,6 +61,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
 
     Route::get('/accounts', [AccountController::class, 'index'])->name('accounts.index')->middleware('can:accounts.view');
+    Route::post('/accounts/quick', [AccountController::class, 'quick'])->name('accounts.quick')->middleware('can:accounts.manage');
     Route::resource('accounts', AccountController::class)->except(['index', 'show'])->middleware('can:accounts.manage');
 
     Route::get('/journal', [JournalEntryController::class, 'index'])->name('journal.index')->middleware('can:journal.view');

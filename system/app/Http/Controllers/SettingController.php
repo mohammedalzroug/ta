@@ -41,6 +41,9 @@ class SettingController extends Controller
         $data['overtime_enabled'] = $request->boolean('overtime_enabled') ? '1' : '0';
         $data['multi_warehouse'] = $request->boolean('multi_warehouse') ? '1' : '0';
         $data['cashier_returns'] = $request->boolean('cashier_returns') ? '1' : '0';
+        foreach (['cash', 'items', 'services', 'tech'] as $k) {
+            $data["handover_show_{$k}"] = $request->boolean("handover_show_{$k}") ? '1' : '0';
+        }
         if ($data['multi_warehouse'] === '0') {
             // لا يُلغى التعدد ومستودع إضافي فيه بضاعة — تُنقل أولاً للمستودع الافتراضي
             $busy = \App\Models\Warehouse::where('is_default', false)->where('is_active', true)
