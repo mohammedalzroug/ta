@@ -303,8 +303,8 @@ class ShopSimulator
             $rate = $this->rate();
             $code = fn ($key) => Account::where('system_key', $key)->value('code');
             $rows = [];
-            $add = function ($c, $name, $dr, $cr, $usd = '', $party = '', $phone = '') use (&$rows) {
-                $rows[] = [$c, $name, $dr, $cr, $usd, '', $party, $phone];
+            $add = function ($c, $name, $dr, $cr, $usd = '', $party = '', $phone = '', $parent = '') use (&$rows) {
+                $rows[] = [$c, $name, $dr, $cr, $usd, '', $party, $phone, $parent];
             };
             $add($code('revenue_safe.branch.'.$this->branch['main']->id), '', 60000, '');
             $add($code('revenue_safe.branch.'.$this->branch['second']->id), '', 25000, '');
@@ -331,6 +331,9 @@ class ShopSimulator
                 $add('', $n, '', $base, $usd, 'مورد', $p);
                 $cr += $base;
             }
+            // حساب مصرف جديد غير موجود في الدليل: يُنشأ من الملف تحت مجموعة المصارف
+            $add('', 'مصرف التجارة والتنمية — حساب جاري', 15000, '', '', '', '', $code('banks'));
+            $dr += 15000;
             $add($code('capital'), '', '', round($dr - $cr, 3));
             $dir = storage_path('app/simulation');
             @mkdir($dir, 0775, true);
@@ -1121,6 +1124,28 @@ class ShopSimulator
         }
     }
 
+    private function forgottenInvoice(Shift $shift): void
+    {
+        $w = (int) $shift->branch_id === (int) $this->branch['main']->id ? 'main' : 'second';
+        $wh = $this->wh[$w];
+        $lines = [];
+        foreach ($this->pick($w, ['شواحن', 'كوابل', 'كفرات', 'سماعات'], 1) as $id) {
+            $lines[] = ['item_id' => $id, 'qty' => 1];
+        }
+        if (! $lines) {
+            return;
+        }
+        $inv = $this->op('فاتورة منسية على الوردية', fn () => app(SalesService::class)->post('pos', ['invoice_date' => $this->today, 'warehouse_id' => $wh->id,
+            'lines' => $lines, 'shift_id' => $shift->id, 'payments' => [['method' => 'cash', 'amount' => 'AUTO']]], $this->u['accountant']));
+        if ($inv) {
+            $this->consume($wh->id, $lines);
+            if ($inv->shift_id !== $shift->id || $inv->seller_id !== $shift->user_id || $inv->payments[0]->account_id !== $shift->cash_account_id) {
+                $this->stats['فاتورة منسية على الوردية']['err']++;
+                $this->stats['فاتورة منسية على الوردية']['msgs'][] = 'لم تُنسب للوردية أو خزينة الكاشير';
+            }
+        }
+    }
+
     /** نهاية اليوم: كل كاشير يسلّم ورديته، والمحاسب يعدّ النقد ويقفلها (عجز أو زيادة أحياناً) */
     private function closeShifts(): void
     {
@@ -1132,6 +1157,10 @@ class ShopSimulator
                 $data['declared_usd'] = Money::fromMinor($s->expectedUsd($shift));
             }
             $this->op('وردية: تسليم الكاشير', fn () => $s->submit($shift, $data, $shift->user));
+            // أحياناً نسي الكاشير تنزيل فاتورة: المحاسب يضيفها على ورديته قبل الإقفال فيُطابق النقد
+            if (mt_rand(1, 100) <= 3 && Shift::find($shift->id)->status === 'submitted') {
+                $this->forgottenInvoice($shift);
+            }
         }
         foreach (Shift::where('status', 'submitted')->get() as $shift) {
             $exp = $s->expectedCash($shift);
