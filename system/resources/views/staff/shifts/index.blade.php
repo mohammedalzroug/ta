@@ -12,7 +12,7 @@
     <tbody>
     @forelse ($shifts as $s)
         <tr onclick="location='{{ route('shifts.show', $s) }}'" style="cursor:pointer">
-            <td><a href="{{ route('shifts.show', $s) }}" class="num">{{ $s->number }}</a> @if ($s->isPending())<span class="badge text-bg-{{ $s->statusColor() }}">{{ $s->statusLabel() }}</span>@endif<div class="small text-muted">{{ $s->branch->name }} · {{ $s->cashAccount->name }}</div></td>
+            <td><a href="{{ route('shifts.show', $s) }}" class="num">{{ $s->number }}</a> @if ($s->isPending())<span class="badge text-bg-{{ $s->statusColor() }}">{{ $s->statusLabel() }}</span>@endif @if ($s->isStale())<span class="badge text-bg-danger" title="لم تُسلَّم من يوم سابق"><i class="bi bi-exclamation-triangle"></i> مفتوحة منذ {{ $s->openDays() }} يوم</span>@endif<div class="small text-muted">{{ $s->branch->name }} · {{ $s->cashAccount->name }}</div></td>
             <td>{{ $s->user->name }}</td>
             <td class="num small d-none d-md-table-cell">{{ $s->opened_at->format('Y-m-d H:i') }}</td>
             <td class="num small d-none d-md-table-cell">{{ $s->closed_at?->format('Y-m-d H:i') }}</td>

@@ -92,6 +92,26 @@ class Shift extends Model
         return self::STATUSES[$this->status][1] ?? 'secondary';
     }
 
+    /** يوم العمل يبدأ الساعة 5 فجراً: البيع بعد منتصف الليل يبقى في وردية المساء */
+    public const DAY_STARTS_AT = 5;
+
+    public static function businessDate(\DateTimeInterface $at): string
+    {
+        return \Illuminate\Support\Carbon::instance($at)->subHours(self::DAY_STARTS_AT)->toDateString();
+    }
+
+    /** وردية مفتوحة من يوم عمل سابق (نسي الموظف تسليمها) */
+    public function isStale(): bool
+    {
+        return $this->isOpen() && $this->opened_at && self::businessDate($this->opened_at) < self::businessDate(now());
+    }
+
+    /** عدد أيام العمل منذ فتح الوردية */
+    public function openDays(): int
+    {
+        return $this->opened_at ? (int) \Illuminate\Support\Carbon::parse(self::businessDate($this->opened_at))->diffInDays(\Illuminate\Support\Carbon::parse(self::businessDate(now()))) : 0;
+    }
+
     public static function openFor(User $user): ?self
     {
         return static::where('user_id', $user->id)->where('status', 'open')->latest('id')->first();

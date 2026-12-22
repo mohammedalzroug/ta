@@ -77,6 +77,9 @@ class ShiftController extends Controller
         $this->authorizeShift($request, $shift);
         $data = $request->validate(['declared_cash' => 'nullable|numeric|min:0', 'declared_usd' => 'nullable|numeric|min:0', 'notes' => 'nullable|string|max:500']);
         $service->submit($shift, $data, $request->user());
+        if (in_array($request->input('back'), ['pos', 'wholesale'], true)) {
+            return redirect()->route('sales.create', $request->input('back'))->with('success', "تم تسليم الوردية {$shift->number} للمحاسب. بيعك التالي يفتح وردية اليوم.");
+        }
 
         return redirect()->route('shifts.show', $shift)->with('success', "تم تسليم الوردية {$shift->number} للمحاسب.");
     }
