@@ -31,6 +31,11 @@
 
 <form method="POST" action="{{ route('sales.store', $kind) }}" id="saleform" autocomplete="off">
 @csrf
+@if ($onShift ?? null)
+<input type="hidden" name="shift_id" value="{{ $onShift->id }}">
+<div class="alert alert-warning py-2 mb-2"><i class="bi bi-clock-history"></i> <b>فاتورة منسية</b> على الوردية <b class="num">{{ $onShift->number }}</b> ({{ $onShift->user->name }} — {{ $onShift->branch?->name }}):
+    تُسجَّل باسم {{ $onShift->user->name }}، والنقد يدخل خزينته ضمن ورديته. <a href="{{ route('shifts.show', $onShift) }}">رجوع للوردية</a></div>
+@endif
 <input type="hidden" name="client_uuid" id="client-uuid">
 <input type="hidden" name="customer_id" id="cust-id" value="{{ $customer?->id }}">
 
@@ -126,7 +131,7 @@
 
     <a class="small text-decoration-none text-muted" data-bs-toggle="collapse" href="#more-box"><i class="bi bi-sliders"></i> المزيد: التاريخ{{ $warehouses->count() > 1 ? '، المستودع' : '' }}، اسم الزبون، ملاحظات</a>
     <div class="collapse {{ old('customer_name') || old('notes') ? 'show' : '' }}" id="more-box"><div class="row g-2 mt-1">
-        <div class="col-6"><input type="date" class="form-control form-control-sm" name="invoice_date" value="{{ old('invoice_date', now()->toDateString()) }}" @unless($canPrice) readonly @endunless></div>
+        <div class="col-6"><input type="date" class="form-control form-control-sm" name="invoice_date" value="{{ old('invoice_date', ($onShift ?? null)?->opened_at?->toDateString() ?? now()->toDateString()) }}" @unless($canPrice) readonly @endunless></div>
         <div class="col-6 {{ $warehouses->count() > 1 ? '' : 'd-none' }}"><select class="form-select form-select-sm" name="warehouse_id" id="wh">@foreach ($warehouses as $w)<option value="{{ $w->id }}" data-branch="{{ $w->branch_id }}" @selected(old('warehouse_id', $defaultWarehouse?->id) == $w->id)>{{ $w->name }}</option>@endforeach</select></div>
         <div class="col-6" id="walkin"><input class="form-control form-control-sm" name="customer_name" value="{{ old('customer_name') }}" placeholder="اسم الزبون" maxlength="150"></div>
         <div class="col-6 walkin2"><input class="form-control form-control-sm num" name="customer_phone" value="{{ old('customer_phone') }}" placeholder="هاتف الزبون" maxlength="30"></div>

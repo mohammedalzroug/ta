@@ -106,6 +106,7 @@
         <div class="card p-3 mb-3">
             <div class="fw-semibold mb-2"><i class="bi bi-tools"></i> تعديلات قبل الإقفال</div>
             <div class="d-flex flex-wrap gap-2 mb-2">
+                @can('sales.pos')<a class="btn btn-sm btn-outline-primary" href="{{ route('sales.create', ['kind' => 'pos', 'shift_id' => $shift->id]) }}"><i class="bi bi-receipt-cutoff"></i> فاتورة منسية على الوردية</a>@endcan
                 @can('sales.return')<a class="btn btn-sm btn-outline-danger" href="{{ route('sales-returns.create', ['shift_id' => $shift->id]) }}"><i class="bi bi-arrow-return-left"></i> مرتجع على الوردية</a>@endcan
                 @can('vouchers.payment')<a class="btn btn-sm btn-outline-secondary" href="{{ route('vouchers.create', ['type' => 'payment', 'shift_id' => $shift->id]) }}"><i class="bi bi-receipt"></i> مصروف من خزينة الوردية</a>@endcan
             </div>

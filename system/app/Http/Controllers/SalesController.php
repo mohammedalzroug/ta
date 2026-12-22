@@ -47,7 +47,15 @@ class SalesController extends Controller
         $this->authorizeKind($kind);
         $user = $request->user();
         $warehouses = Warehouse::active()->allowedFor($user)->with('branch')->orderBy('branch_id')->get();
-        $default = $warehouses->first(fn ($w) => $w->branch_id === $user->branch_id && $w->is_default) ?? $warehouses->first();
+        // فاتورة منسية على وردية كاشير (المحاسب قبل إقفالها)
+        $onShift = null;
+        if ($sid = $request->query('shift_id') ?: $request->old('shift_id')) {
+            abort_unless($user->can('shifts.manage'), 403);
+            $onShift = Shift::with('user', 'branch')->findOrFail($sid);
+            abort_unless($onShift->isPending(), 404);
+            $warehouses = $warehouses->where('branch_id', $onShift->branch_id)->values();
+        }
+        $default = $warehouses->first(fn ($w) => $w->branch_id === ($onShift?->branch_id ?? $user->branch_id) && $w->is_default) ?? $warehouses->first();
         $copy = $request->old('lines') ? null : $copier->fromRef($request->query('copy'), $user);
         $old = collect($request->old('lines', $copy['lines'] ?? []))->map(fn ($l) => array_diff_key($l, ['unit_price' => 1, 'unit_cost' => 1]));
         $items = Item::whereIn('id', $old->pluck('item_id')->filter())->get()->keyBy('id');
@@ -58,16 +66,16 @@ class SalesController extends Controller
             'warehouses' => $warehouses,
             'defaultWarehouse' => $default,
             // النقد يدخل خزينة البائع المستقلة؛ والمصارف للدفع بإيداع مباشر
-            'lydAccounts' => collect([app(\App\Services\Finance\CashBoxService::class)->boxFor($user)])
+            'lydAccounts' => $onShift ? collect([$onShift->cashAccount]) : collect([app(\App\Services\Finance\CashBoxService::class)->boxFor($user)])
                 ->concat($treasury->moneyAccounts($user, 'LYD')->reject(fn ($a) => \App\Services\Finance\CashBoxService::isCashBox($a))),
             // ماكينات البطاقات: عند تعطل ماكينة الفرع يُدفع على ماكينة فرع آخر
             'machineBranches' => \App\Models\Branch::where('is_active', true)->orderBy('id')->get(['id', 'name']),
             'deliveryCompanies' => $user->can('delivery.manage') ? \App\Models\DeliveryCompany::active()->orderBy('name')->get() : collect(),
             // الدولار النقدي يدخل خزينة دولار البائع؛ المحاسب والمدير يختاران الخزنة
             'canUsd' => $user->can('sales.usd'),
-            'usdAccounts' => ! $user->can('sales.usd') ? collect()
+            'usdAccounts' => ! $user->can('sales.usd') ? collect() : ($onShift ? collect([(object) ['id' => '', 'name' => 'خزينة دولار '.$onShift->user->name]])
                 : ($user->can('shifts.manage') ? $treasury->moneyAccounts($user, 'USD')
-                    : collect([(object) ['id' => '', 'name' => 'خزينتي بالدولار']])),
+                    : collect([(object) ['id' => '', 'name' => 'خزينتي بالدولار']]))),
             'rate' => ExchangeRate::rateFor('USD', now()->toDateString()),
             'tiles' => $this->tiles($user),
             'categories' => \App\Models\ItemCategory::where('is_active', true)->whereHas('items', fn ($q) => $q->where('is_active', true))->orderBy('sort')->orderBy('name')->get(['id', 'name']),
@@ -80,6 +88,7 @@ class SalesController extends Controller
             'last' => session('last_invoice') ? SalesInvoice::find(session('last_invoice')) : null,
             'technicians' => $user->can('sales.services') ? Employee::technicians()->when($user->allowedBranchIds(), fn ($q, $ids) => $q->where(fn ($w) => $w->whereNull('branch_id')->orWhereIn('branch_id', $ids)))->orderBy('name')->get(['id', 'name', 'technician_rate']) : collect(),
             'shift' => Shift::openFor($user),
+            'onShift' => $onShift,
         ]);
     }
 
@@ -90,6 +99,9 @@ class SalesController extends Controller
         $data['services'] = array_values(array_filter($data['services'] ?? [], fn ($sv) => ($sv['amount'] ?? '') !== '' || ($sv['description'] ?? '') !== ''));
         abort_if($data['services'] && ! $request->user()->can('sales.services'), 403);
         $inv = $service->post($kind, $data, $request->user());
+        if (! empty($data['shift_id'])) {
+            return redirect()->route('shifts.show', $inv->shift_id)->with('success', "أُضيفت الفاتورة المنسية {$inv->number} على الوردية: ".money($inv->total, $inv->currency_code));
+        }
 
         if ($kind === 'pos') {
             return redirect()->route('sales.create', 'pos')->with('success', "تم الدفع — الفاتورة {$inv->number}: ".money($inv->total, $inv->currency_code))->with('last_invoice', $inv->id);
@@ -129,6 +141,7 @@ class SalesController extends Controller
             'payments.*.account_id' => 'nullable|integer',
             'payments.*.reference' => 'nullable|string|max:60',
             'payments.*.machine_branch_id' => 'nullable|integer',
+            'shift_id' => 'nullable|integer',
             'client_uuid' => 'nullable|string|max:40',
             'delivery' => 'nullable|array',
             'delivery.company_id' => 'nullable|integer',

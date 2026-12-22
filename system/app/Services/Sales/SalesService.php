@@ -54,6 +54,20 @@ class SalesService
         if (! $wh->is_active) {
             throw new AccountingException("المستودع {$wh->name} موقوف.");
         }
+        // فاتورة منسية يضيفها المحاسب على وردية كاشير لم تُقفل: تُنسب للكاشير وورديته، ونقدها يدخل خزينته
+        $onShift = null;
+        if (! empty($data['shift_id'])) {
+            $onShift = \App\Models\Shift::with('user', 'cashAccount')->find($data['shift_id']);
+            if (! $onShift || ! $onShift->isPending() || ! $user->can('shifts.manage')) {
+                throw new AccountingException('الوردية غير موجودة أو مقفلة، أو ليست لديك صلاحية تعديل الورديات.');
+            }
+            if ((int) $onShift->branch_id !== (int) $wh->branch_id) {
+                throw new AccountingException('اختر مستودع فرع الوردية ('.($onShift->branch?->name ?? '').').');
+            }
+        }
+        $seller = $onShift?->user ?? $user;
+        $cashFor = fn ($id) => $onShift ? $onShift->cashAccount : $this->cashAccount($id, $user);
+        $usdFor = fn ($id) => $onShift ? $this->boxes->usdBoxFor($onShift->user) : $this->usdCashAccount($id, $user);
         $currency = ($data['currency_code'] ?? 'LYD') === 'USD' ? 'USD' : 'LYD';
         $usd = $currency === 'USD';
         if ($usd && ! $user->can('sales.usd')) {
@@ -190,13 +204,13 @@ class SalesService
                 }
                 $usdRate ??= $this->rate($canPrice ? ($data['usd_rate'] ?? null) : null, $date);
                 $base = Money::toMinor(Money::multiply(Money::fromMinor($amount), $usdRate));
-                $payments[] = ['method' => 'usd', 'account' => $this->usdCashAccount($p['account_id'] ?? null, $user), 'amount' => $base, 'base' => $base,
+                $payments[] = ['method' => 'usd', 'account' => $usdFor($p['account_id'] ?? null), 'amount' => $base, 'base' => $base,
                     'fx' => $amount, 'fx_rate' => $usdRate, 'reference' => null];
 
                 continue;
             }
             $account = match ($method) {
-                'cash' => $usd ? $this->usdCashAccount($p['account_id'] ?? null, $user) : $this->cashAccount($p['account_id'] ?? null, $user),
+                'cash' => $usd ? $usdFor($p['account_id'] ?? null) : $cashFor($p['account_id'] ?? null),
                 'card', 'transfer' => $usd ? throw new AccountingException('البطاقة والتحويل للبيع بالدينار فقط.')
                     : Account::bySystemKey($method === 'card' ? 'card_clearing' : 'transfer_clearing'),
                 'credit' => null,
@@ -226,7 +240,7 @@ class SalesService
             if ($credit > 0) {
                 throw new AccountingException('لا يمكن رد باقٍ مع البيع الآجل؛ قلّل المبلغ الآجل.');
             }
-            $payments[] = ['method' => 'change', 'account' => $this->cashAccount(null, $user), 'amount' => -$change, 'base' => -$change, 'reference' => null];
+            $payments[] = ['method' => 'change', 'account' => $cashFor(null), 'amount' => -$change, 'base' => -$change, 'reference' => null];
         }
         if ($delivery && (count($payments) !== 1)) {
             throw new AccountingException('فاتورة التوصيل تُحصَّل كاملة عند التسليم: اجعل «توصيل» طريقة الدفع الوحيدة.');
@@ -256,8 +270,8 @@ class SalesService
         }
         unset($p);
 
-        return DB::transaction(function () use ($kind, $data, $date, $year, $wh, $currency, $usd, $rate, $customer, $lines, $services, $subtotal, $discount, $total, $totalBase, $discountBase, $payments, $credit, $user, $uuid, $delivery) {
-            $shift = $this->shifts->ensureOpen($user, $wh->branch_id);
+        return DB::transaction(function () use ($kind, $data, $date, $year, $wh, $currency, $usd, $rate, $customer, $lines, $services, $subtotal, $discount, $total, $totalBase, $discountBase, $payments, $credit, $user, $uuid, $delivery, $onShift, $seller, $cashFor) {
+            $shift = $onShift ?? $this->shifts->ensureOpen($user, $wh->branch_id);
             // دولار الكاشير يُتابع مع ورديته ويُجرد عند إقفالها
             if (collect($payments)->contains(fn ($p) => $p['account'] && \App\Services\Finance\CashBoxService::isPersonalUsd($p['account']))) {
                 $this->shifts->attachUsd($shift);
@@ -271,7 +285,7 @@ class SalesService
                 'currency_code' => $currency, 'fx_rate' => $rate, 'warehouse_id' => $wh->id, 'branch_id' => $wh->branch_id,
                 'subtotal' => Money::fromMinor($subtotal), 'discount' => Money::fromMinor($discount), 'total' => Money::fromMinor($total),
                 'total_base' => Money::fromMinor($totalBase), 'credit_amount' => Money::fromMinor($credit),
-                'seller_id' => $user->id, 'notes' => $data['notes'] ?? null, 'created_by' => $user->id, 'shift_id' => $shift->id,
+                'seller_id' => $seller->id, 'notes' => $data['notes'] ?? null, 'created_by' => $user->id, 'shift_id' => $shift->id,
                 'client_uuid' => $uuid,
             ]);
             foreach ($services as $sv) {
@@ -342,7 +356,7 @@ class SalesService
                     if ($sv['pay_share']) {
                         // صُرف نقداً من خزينة الكاشير الآن (مهما كانت طريقة دفع الزبون) — يُفحص رصيد الخزينة
                         $journal[] = ['account_id' => $sv['tech']->payable_account_id, 'debit' => Money::fromMinor($sv['share']), 'memo' => "صرف نصيب {$sv['tech']->name} نقداً"];
-                        $journal[] = ['account' => $this->cashAccount(null, $user), 'credit' => Money::fromMinor($sv['share']), 'memo' => "نصيب الفني {$sv['tech']->name} نقداً — {$sv['description']}"];
+                        $journal[] = ['account' => $cashFor(null), 'credit' => Money::fromMinor($sv['share']), 'memo' => "نصيب الفني {$sv['tech']->name} نقداً — {$sv['description']}"];
                     }
                 }
             }
@@ -368,7 +382,7 @@ class SalesService
                     'amount' => Money::fromMinor($totalBase), 'fee' => Money::fromMinor(min($fee, $totalBase)), 'status' => 'pending',
                 ]);
             }
-            AuditLog::record('sale.post', "{$inv->kindLabel()} {$inv->number}", $inv, ['total' => $inv->total, 'currency' => $currency]);
+            AuditLog::record('sale.post', "{$inv->kindLabel()} {$inv->number}".($onShift ? " — فاتورة منسية أُضيفت على الوردية {$onShift->number} ({$seller->name})" : ''), $inv, ['total' => $inv->total, 'currency' => $currency]);
 
             return $inv->load('lines.item', 'payments', 'services');
         });
