@@ -5,8 +5,8 @@
 <div class="card p-3 border-warning" style="max-width:560px">
     <div class="alert alert-warning mb-3"><i class="bi bi-exclamation-triangle"></i>
         ورديتك <b class="num">{{ $shift->number }}</b> مفتوحة منذ <b class="num">{{ $shift->opened_at->format('Y-m-d H:i') }}</b>
-        ({{ $shift->openDays() === 1 ? 'من أمس' : 'منذ '.$shift->openDays().' أيام' }}) ولم تُسلَّم.
-        <div class="small mt-1">كل يوم له وردية مستقلة: سلّم النقد للمحاسب واضغط «تسليم»، ثم يفتح بيعك التالي وردية اليوم.</div>
+        ولم تُسلَّم، وآخر عملية عليها كانت <b class="num">{{ $shift->lastActivityAt()->format('Y-m-d H:i') }}</b> (قبل {{ $shift->idleFor() }} ساعة).
+        <div class="small mt-1">يبدو أن الدوام انتهى وأُغلق الجهاز دون تسليم. كل دوام له وردية مستقلة: سلّم النقد للمحاسب واضغط «تسليم»، ثم يفتح بيعك التالي وردية جديدة.</div>
     </div>
     <form method="POST" action="{{ route('shifts.submit', $shift) }}">@csrf
         <input type="hidden" name="back" value="{{ $kind }}">

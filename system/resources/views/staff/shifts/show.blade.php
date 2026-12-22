@@ -16,7 +16,7 @@
 
 <div class="card p-3 mb-3"><div class="row g-2 small">
     <div class="col-12"><span class="badge text-bg-{{ $shift->statusColor() }}">{{ $shift->statusLabel() }}</span>
-        @if ($shift->isStale())<span class="badge text-bg-danger"><i class="bi bi-exclamation-triangle"></i> مفتوحة منذ {{ $shift->openDays() }} يوم ولم تُسلَّم</span>@endif</div>
+        @if ($shift->isStale())<span class="badge text-bg-danger"><i class="bi bi-exclamation-triangle"></i> لم تُسلَّم — متوقفة منذ {{ $shift->idleFor() }} ساعة</span>@endif</div>
     <div class="col-6 col-md-3"><span class="text-muted">الموظف:</span> <b>{{ $shift->user->name }}</b></div>
     <div class="col-6 col-md-3"><span class="text-muted">الفرع:</span> {{ $shift->branch->name }}</div>
     <div class="col-6 col-md-3"><span class="text-muted">الخزينة:</span> {{ $shift->cashAccount->name }}</div>

@@ -50,26 +50,29 @@ class StaleShiftTest extends TestCase
             'lines' => [['item_id' => $this->case->id, 'qty' => 1]], 'payments' => [['method' => 'cash', 'amount' => '50']]]);
     }
 
-    public function test_after_midnight_continues_but_next_day_requires_handover(): void
+    public function test_late_night_shift_continues_but_after_idle_gap_requires_handover(): void
     {
         $this->travelTo(now()->setTime(20, 0));
         $this->sell()->assertSessionHasNoErrors();
         $first = Shift::openFor($this->cashier);
 
-        // بعد منتصف الليل (قبل 5 فجراً) نفس الوردية
-        $this->travelTo(now()->addDay()->setTime(1, 30));
+        // الدوام يمتد حتى الثانية بعد منتصف الليل: نفس الوردية
+        $this->travelTo(now()->addHours(3)); // 23:00
+        $this->sell()->assertSessionHasNoErrors();
+        $this->travelTo(now()->addHours(3)); // 02:00
         $this->assertFalse($first->fresh()->isStale());
         $this->sell()->assertSessionHasNoErrors();
         $this->assertSame($first->id, Shift::openFor($this->cashier)->id);
+        $this->get(route('sales.create', 'pos'))->assertOk()->assertDontSee('سلّم ورديتك السابقة');
 
-        // صباح اليوم التالي: يجب التسليم أولاً
-        $this->travelTo(now()->setTime(9, 0));
+        // أُغلق الجهاز دون تسليم، وفُتح الساعة 10 صباحاً: يجب التسليم أولاً
+        $this->travelTo(now()->addHours(8));
         $this->assertTrue($first->fresh()->isStale());
         $this->get(route('sales.create', 'pos'))->assertOk()->assertSee('سلّم ورديتك السابقة')->assertSee($first->number);
         $this->sell()->assertSessionHasErrors('shift');
-        $this->assertSame(2, $first->invoices()->count());
+        $this->assertSame(3, $first->invoices()->count());
 
-        $this->post(route('shifts.submit', $first), ['declared_cash' => '100', 'back' => 'pos'])->assertRedirect(route('sales.create', 'pos'));
+        $this->post(route('shifts.submit', $first), ['declared_cash' => '150', 'back' => 'pos'])->assertRedirect(route('sales.create', 'pos'));
         $this->assertSame('submitted', $first->fresh()->status);
         $this->get(route('sales.create', 'pos'))->assertOk()->assertDontSee('سلّم ورديتك السابقة');
         $this->sell()->assertSessionHasNoErrors();
@@ -78,11 +81,16 @@ class StaleShiftTest extends TestCase
         $this->assertSame(1, $second->invoices()->count());
     }
 
-    public function test_manager_sees_stale_badge(): void
+    public function test_idle_hours_setting_and_manager_badge_and_logout_reminder(): void
     {
         $this->sell();
         $shift = Shift::openFor($this->cashier);
-        $this->travelTo(now()->addDays(2));
-        $this->actingAs(User::where('username', 'boss')->first())->get(route('shifts.index'))->assertOk()->assertSee('مفتوحة منذ 2 يوم');
+        $this->get(route('sales.create', 'pos'))->assertSee('لم تُسلَّم بعد'); // تذكير عند تسجيل الخروج
+        \App\Models\Setting::put('shift_idle_hours', '3');
+        $this->travelTo(now()->addHours(2));
+        $this->assertFalse($shift->fresh()->isStale());
+        $this->travelTo(now()->addHours(2));
+        $this->assertTrue($shift->fresh()->isStale());
+        $this->actingAs(User::where('username', 'boss')->first())->get(route('shifts.index'))->assertOk()->assertSee('متوقفة منذ 4 ساعة');
     }
 }

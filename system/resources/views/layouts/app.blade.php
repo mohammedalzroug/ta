@@ -36,7 +36,10 @@
                 <li><a class="dropdown-item" href="{{ route('password.edit') }}"><i class="bi bi-key"></i> تغيير كلمة المرور</a></li>
                 <li><hr class="dropdown-divider"></li>
                 <li>
-                    <form method="POST" action="{{ route('logout') }}">@csrf
+                    @php
+                        $openShift = \App\Models\Shift::openFor(auth()->user());
+                    @endphp
+                    <form method="POST" action="{{ route('logout') }}" @if ($openShift) onsubmit="if (!confirm('ورديتك {{ $openShift->number }} لم تُسلَّم بعد.\nإذا انتهى دوامك اضغط «إلغاء» ثم سلّمها من صفحة الوردية.\nاضغط «موافق» للخروج دون تسليم.')) { location.href='{{ route('shifts.show', $openShift) }}'; return false; }" @endif>@csrf
                         <button class="dropdown-item text-danger"><i class="bi bi-box-arrow-left"></i> تسجيل الخروج</button>
                     </form>
                 </li>

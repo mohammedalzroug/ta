@@ -92,24 +92,34 @@ class Shift extends Model
         return self::STATUSES[$this->status][1] ?? 'secondary';
     }
 
-    /** يوم العمل يبدأ الساعة 5 فجراً: البيع بعد منتصف الليل يبقى في وردية المساء */
-    public const DAY_STARTS_AT = 5;
-
-    public static function businessDate(\DateTimeInterface $at): string
+    /** ساعات توقف بلا أي عملية تُعدّ بعدها الوردية منتهية (أُغلق الجهاز دون تسليم) — من الإعدادات */
+    public static function idleHours(): int
     {
-        return \Illuminate\Support\Carbon::instance($at)->subHours(self::DAY_STARTS_AT)->toDateString();
+        return max(1, (int) setting('shift_idle_hours', '6'));
     }
 
-    /** وردية مفتوحة من يوم عمل سابق (نسي الموظف تسليمها) */
+    /** آخر عملية في الوردية: فتحها أو آخر فاتورة أو آخر قيد عليها */
+    public function lastActivityAt(): \Illuminate\Support\Carbon
+    {
+        $times = array_filter([
+            $this->opened_at,
+            $this->invoices()->max('created_at'),
+            \App\Models\JournalEntry::where('shift_id', $this->id)->max('created_at'),
+        ]);
+
+        return collect($times)->map(fn ($t) => \Illuminate\Support\Carbon::parse($t))->max();
+    }
+
+    /** وردية مفتوحة توقف العمل عليها مدة طويلة (انتهى الدوام ولم تُسلَّم) — لا يهم منتصف الليل */
     public function isStale(): bool
     {
-        return $this->isOpen() && $this->opened_at && self::businessDate($this->opened_at) < self::businessDate(now());
+        return $this->isOpen() && $this->opened_at && $this->idleFor() >= self::idleHours();
     }
 
-    /** عدد أيام العمل منذ فتح الوردية */
-    public function openDays(): int
+    /** ساعات التوقف منذ آخر عملية */
+    public function idleFor(): int
     {
-        return $this->opened_at ? (int) \Illuminate\Support\Carbon::parse(self::businessDate($this->opened_at))->diffInDays(\Illuminate\Support\Carbon::parse(self::businessDate(now()))) : 0;
+        return (int) $this->lastActivityAt()->diffInHours(now());
     }
 
     public static function openFor(User $user): ?self

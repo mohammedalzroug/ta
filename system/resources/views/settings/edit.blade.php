@@ -34,6 +34,12 @@
                         <label class="form-check-label" for="cash_ret">السماح لموظفي المبيعات بعمل مرتجع المبيعات</label></div>
                     <div class="form-text">الافتراضي (موصى به): المرتجع للمحاسب فقط، ويختار من أي خزينة يُرد المبلغ — وإن كانت خزينة كاشير لم تُقفل ورديته يُنسب المرتجع لورديته. عند التفعيل: موظف المبيعات يرد من خزينته هو فقط، ويراجعه المحاسب عند إقفال الوردية.</div>
                 </div>
+                <div class="col-12 col-md-6">
+                    <label class="form-label">تُعدّ الوردية منتهية بعد توقف (ساعات)</label>
+                    <input type="number" min="1" max="24" class="form-control num" name="shift_idle_hours" value="{{ old('shift_idle_hours', setting('shift_idle_hours', '6')) }}">
+                    <div class="form-text">إذا لم تُسجَّل أي عملية على وردية الموظف هذه المدة (أُغلق الجهاز دون تسليم)، يُطلب منه تسليمها قبل البيع التالي. البيع المتواصل بعد منتصف الليل لا يتأثر.</div>
+                    @error('shift_idle_hours')<div class="text-danger small">{{ $message }}</div>@enderror
+                </div>
                 <div class="col-12"><hr class="my-1"><div class="fw-semibold">الموارد البشرية</div></div>
                 <div class="col-12 col-md-6">
                     <input type="hidden" name="attendance_enabled" value="0">

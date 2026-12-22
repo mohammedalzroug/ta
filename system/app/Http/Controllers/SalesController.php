@@ -46,7 +46,7 @@ class SalesController extends Controller
     {
         $this->authorizeKind($kind);
         $user = $request->user();
-        // الوردية مفتوحة من يوم سابق: تُسلَّم أولاً ثم تبدأ وردية اليوم (كل وردية مستقلة)
+        // الوردية متوقفة منذ ساعات (أُغلق الجهاز دون تسليم): تُسلَّم أولاً ثم تبدأ وردية جديدة
         if (! $request->query('shift_id') && ($stale = Shift::openFor($user)) && $stale->isStale()) {
             return view('staff.shifts.stale', ['shift' => $stale, 'kind' => $kind]);
         }
@@ -101,7 +101,7 @@ class SalesController extends Controller
         $this->authorizeKind($kind);
         $data = $request->validate(self::rules());
         if (empty($data['shift_id']) && ($stale = Shift::openFor($request->user())) && $stale->isStale()) {
-            return back()->withInput()->withErrors(['shift' => "ورديتك {$stale->number} مفتوحة منذ ".$stale->opened_at->format('Y-m-d').'. سلّمها أولاً ثم ابدأ وردية اليوم.']);
+            return back()->withInput()->withErrors(['shift' => "ورديتك {$stale->number} لم تُسلَّم وآخر عملية عليها قبل {$stale->idleFor()} ساعة. سلّمها أولاً ثم ابدأ وردية جديدة."]);
         }
         $data['services'] = array_values(array_filter($data['services'] ?? [], fn ($sv) => ($sv['amount'] ?? '') !== '' || ($sv['description'] ?? '') !== ''));
         abort_if($data['services'] && ! $request->user()->can('sales.services'), 403);
