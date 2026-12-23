@@ -91,6 +91,58 @@ class QuickAccountHandoverTest extends TestCase
         $this->assertNull($p['rows'][0]['create']);
     }
 
+    public function test_opening_excel_fixed_assets_with_accumulated_depreciation(): void
+    {
+        $b2 = Branch::create(['code' => 'B2', 'name' => 'الثاني']);
+        app(AccountService::class)->ensureBranchAccounts($b2);
+        app(\App\Services\Finance\FixedAssetService::class)->seedDefaults();
+        $svc = app(OpeningEntryImportService::class);
+        $date = now()->startOfYear()->toDateString();
+        $csv = tempnam(sys_get_temp_dir(), 'op').'.csv';
+        $h = implode(',', array_values(OpeningEntryImportService::COLUMNS));
+        $row = fn (...$v) => implode(',', array_pad($v, 13, ''));
+        file_put_contents($csv, implode("\n", [$h,
+            $row('', 'ديكور واجهات الفرع الثاني', 24000, '', '', '', 'أصل', '', 'الأثاث والديكورات', '2023-01-01', 4800, 'الثاني'),
+            $row('', 'ثلاجة عرض', 3000, '', '', '', 'أصل', '', '1202', '15/06/2024', 0, 'الرئيسي'),
+            $row('', 'مصاريف تجهيز المحل', 9000, '', '', '', 'أصل', '', 'مصاريف التأسيس', '2022-03-01', 3600, 'الرئيسي', 20),
+            $row('', 'رأس المال', '', 27600),
+            $row('', 'أصل بلا تاريخ', 500, '', '', '', 'أصل', '', '1201', '', 0, 'الرئيسي'),
+            $row('', 'أصل مجمعه أكبر', 500, '', '', '', 'أصل', '', '1201', '2020-01-01', 600, 'الرئيسي'),
+            $row('', 'تصنيف بلا نسبة', 500, '', '', '', 'أصل', '', 'تصنيف غريب', '2020-01-01', 0, 'الرئيسي'),
+            $row(\App\Models\AssetCategory::first()->assetAccount->code, '', 1000, ''),
+        ]));
+        $p = $svc->parse($csv, 'csv', null);
+        $this->assertSame(4, $p['errors'], json_encode(array_column($p['rows'], 'errors'), JSON_UNESCAPED_UNICODE));
+        $this->assertStringContainsString('رأس المال', $p['rows'][3]['account_name'] ?? 'رأس المال'); // مطابقة بالاسم
+        $this->assertStringContainsString('تاريخ الشراء', implode(' ', $p['rows'][4]['errors']));
+        $this->assertStringContainsString('أقل من التكلفة', implode(' ', $p['rows'][5]['errors']));
+        $this->assertStringContainsString('نسبة إهلاكه', implode(' ', $p['rows'][6]['errors']));
+        $this->assertStringContainsString('سطر مستقل', implode(' ', $p['rows'][7]['errors']));
+        file_put_contents($csv, implode("\n", array_slice(explode("\n", file_get_contents($csv)), 0, 5)));
+        $p = $svc->parse($csv, 'csv', null);
+        $this->assertSame(0, $p['errors'], json_encode(array_column($p['rows'], 'errors'), JSON_UNESCAPED_UNICODE));
+        $this->assertSame('0.000', $p['difference']); // 36000 مدين = 8400 مجمع + 27600 رأس مال
+        $entry = $svc->import($p, $date, 'x.csv');
+
+        $assets = \App\Models\FixedAsset::with('category')->orderBy('id')->get();
+        $this->assertCount(3, $assets);
+        $this->assertSame(['24000.000', '4800.000', $b2->id, $date], [$assets[0]->cost, $assets[0]->accumulated, $assets[0]->branch_id, $assets[0]->depreciated_to->toDateString()]);
+        $this->assertSame('الأجهزة والمعدات', $assets[1]->category->name);
+        $new = $assets[2]->category;
+        $this->assertSame(['مصاريف التأسيس', 20.0], [$new->name, (float) $new->rate]);
+        $this->assertSame('مجمع إهلاك مصاريف التأسيس', $new->accumAccount->name);
+        $tb = app(\App\Services\Purchasing\TreasuryService::class);
+        $this->assertSame(9000000, $tb->balance($new->assetAccount)['base']);
+        $this->assertSame(-3600000, $tb->balance($new->accumAccount)['base']);
+        $this->assertSame($entry->id, $assets[0]->journal_entry_id);
+        // الإهلاك يبدأ بعد تاريخ القيد: شهر واحد للديكور = 24000 × 10% × 31/365
+        $rows = app(\App\Services\Finance\FixedAssetService::class)->preview(\Illuminate\Support\Carbon::parse($date)->addDays(31)->toDateString());
+        $deco = collect($rows)->first(fn ($r) => $r['asset']->id === $assets[0]->id);
+        $this->assertEquals(31, $deco['days']);
+        $this->assertSame((int) round(24000000 * 0.10 * 31 / 365), $deco['amount']);
+        $this->assertTrue(collect(app(\App\Services\Accounting\IntegrityChecker::class)->run())->every(fn ($c) => $c['ok']));
+    }
+
     public function test_handover_summary_respects_settings(): void
     {
         $cashier = User::create(['name' => 'كاشير', 'username' => 'c2', 'password' => 'x', 'role_id' => Role::where('key', 'cashier')->value('id'), 'branch_id' => $this->admin->branch_id]);

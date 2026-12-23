@@ -32,9 +32,13 @@ class OpeningEntryImportService
         'party' => 'نوع الطرف (عميل/مورد)',
         'phone' => 'الهاتف',
         'parent' => 'رقم الحساب الرئيسي (لحساب جديد)',
+        'acquired' => 'تاريخ الشراء (للأصل)',
+        'accum' => 'مجمع الإهلاك (للأصل)',
+        'branch' => 'الفرع (للأصل)',
+        'asset_rate' => 'نسبة الإهلاك % (لتصنيف أصول جديد)',
     ];
 
-    public const PARTIES = ['عميل' => 'customer', 'مورد' => 'supplier'];
+    public const PARTIES = ['عميل' => 'customer', 'مورد' => 'supplier', 'أصل' => 'asset', 'اصل' => 'asset', 'أصل ثابت' => 'asset', 'اصل ثابت' => 'asset'];
 
     public function __construct(private JournalService $journal) {}
 
@@ -61,17 +65,22 @@ class OpeningEntryImportService
         $sheet->setColumnWidth(30, 6);
         $sheet->setColumnWidth(18, 7, 8);
         $sheet->setColumnWidth(26, 9);
+        $sheet->setColumnWidth(18, 10, 11, 12, 13);
         $all = Account::query()->get(['id', 'parent_id']);
         $customerIds = Account::bySystemKey('customers')->descendantIds($all);
         $supplierIds = array_merge(Account::bySystemKey('local_suppliers')->descendantIds($all), Account::bySystemKey('foreign_suppliers')->descendantIds($all));
         $w->addRow(Row::fromValuesWithStyle(array_values(self::COLUMNS), (new Style)->withFontBold(true)->withBackgroundColor('DDE7FB')));
         $usdStyle = (new Style)->withBackgroundColor('FFF4D6');
+        $assetAccounts = $this->assetCategoryAccounts();
         foreach ($this->accounts() as $a) {
             if ($scope === 'balance' && in_array($a->type, ['revenue', 'expense'], true)) {
                 continue;
             }
+            if (in_array($a->id, $assetAccounts, true)) {
+                continue; // الأصول الثابتة: سطر لكل أصل (نوع الطرف «أصل»)
+            }
             $party = in_array($a->id, $customerIds, true) ? 'عميل' : (in_array($a->id, $supplierIds, true) ? 'مورد' : null);
-            $values = [$a->code, $a->name, null, null, null, $a->isForeign() ? 'حساب بالدولار: أدخل المبلغ بالدولار أيضاً' : null, $party, null, null];
+            $values = [$a->code, $a->name, null, null, null, $a->isForeign() ? 'حساب بالدولار: أدخل المبلغ بالدولار أيضاً' : null, $party, null, null, null, null, null, null];
             $w->addRow($a->isForeign() ? Row::fromValuesWithStyle($values, $usdStyle) : Row::fromValues($values));
         }
         $help = $w->addNewSheetAndMakeItCurrent();
@@ -85,6 +94,8 @@ class OpeningEntryImportService
             'يُطابق الحساب برقمه أولاً ثم باسمه.',
             'عميل أو مورد غير موجود في المنظومة: أضف سطراً في آخر الجدول، اترك رقم الحساب فارغاً، واكتب الاسم و«عميل» أو «مورد» في عمود نوع الطرف والهاتف (إلزامي). يُنشأ تلقائياً مع حسابه عند الترحيل.',
             'حساب جديد غير موجود في دليل الحسابات (مصرف، أصل، التزام، شريك...): أضف سطراً، اترك رقم الحساب فارغاً، اكتب اسمه، واكتب في عمود «رقم الحساب الرئيسي» رقم الحساب التجميعي الذي يندرج تحته (مثلاً رقم مجموعة المصارف). يُنشأ تلقائياً برقم تالٍ عند الترحيل. إن كان بالدولار اكتب المبلغ بالدولار فيُنشأ بالدولار.',
+            'الأصول الثابتة (أثاث، ديكور، أجهزة، سيارات...): سطر لكل أصل. اترك رقم الحساب فارغاً، اكتب اسم الأصل، وفي نوع الطرف «أصل»، والتكلفة في عمود المدين، وفي «رقم الحساب الرئيسي» تصنيفه: اسمه (مثل: الأثاث والديكورات) أو رقم حسابه (مثل 1201)، ثم تاريخ الشراء، ومجمع الإهلاك حتى تاريخ القيد، والفرع.',
+            'تصنيف أصول غير موجود: اكتب اسمه الجديد في «رقم الحساب الرئيسي» ونسبة إهلاكه السنوية في «نسبة الإهلاك %» فيُفتح له حساب أصل وحساب مجمع إهلاك تحت الأصول الثابتة. يُسجل كل أصل في سجل الأصول ويُحسب إهلاكه الشهري بعد تاريخ القيد.',
             'العميل مدين لنا (عمود المدين)، والمورد دائن لنا (عمود الدائن). إن كان حسابه بالدولار اكتب المبلغ بالدولار أيضاً فيُنشأ حسابه بالدولار.',
             'المخزون لا يُدخل هنا: استخدم «المخزون ← استيراد الرصيد الافتتاحي (إكسل)» حتى تتطابق الكميات مع القيمة. مقابله يذهب لحساب «الأرصدة الافتتاحية» أيضاً.',
             'إذا لم يتوازن المدين والدائن يذهب الفرق إلى «الأرصدة الافتتاحية». بعد إدخال المخزون يجب أن يصبح رصيده صفراً أو يُقفل إلى رأس المال.',
@@ -137,12 +148,15 @@ class OpeningEntryImportService
         $byName = Account::where('is_group', false)->get(['id', 'name'])->groupBy(fn ($a) => $this->clean($a->name));
         $inventory = Account::bySystemKey('inventory')->descendantIds();
         $allAcc = Account::query()->get(['id', 'parent_id']);
+        $assetAccounts = $this->assetCategoryAccounts();
+        $categories = \App\Models\AssetCategory::with('assetAccount')->where('is_active', true)->get();
+        $branches = \App\Models\Branch::where('is_active', true)->orderBy('id')->get();
         $partyGroups = array_merge(...array_map(fn ($k) => Account::bySystemKey($k)?->descendantIds($allAcc) ?? [], ['customers', 'local_suppliers', 'foreign_suppliers']));
         $rows = [];
         $debit = 0;
         $credit = 0;
         foreach ($raw as $n => $cells) {
-            $get = fn ($k) => isset($map[$k]) ? trim((string) ($cells[$map[$k]] ?? '')) : '';
+            $get = fn ($k) => isset($map[$k]) ? (($v = $cells[$map[$k]] ?? '') instanceof \DateTimeInterface ? $v->format('Y-m-d') : trim((string) $v)) : '';
             $r = ['row' => $n + 2, 'code' => $get('code'), 'name' => $get('name'), 'memo' => $get('memo')];
             $d = $this->number($get('debit'));
             $c = $this->number($get('credit'));
@@ -151,6 +165,15 @@ class OpeningEntryImportService
                 continue; // حساب بلا رصيد
             }
             $errors = [];
+            if ((self::PARTIES[$this->clean($get('party'))] ?? self::PARTIES[$get('party')] ?? null) === 'asset') {
+                $rows[] = $r = $this->assetRow($r, $get, $d, $c, $u, $categories, $branches);
+                if (! $r['errors']) {
+                    $debit += Money::toMinor($r['debit'] ?? 0);
+                    $credit += Money::toMinor($r['credit'] ?? 0);
+                }
+
+                continue;
+            }
             $id = $r['code'] !== '' ? ($byCode[$r['code']] ?? null) : null;
             if (! $id && $r['name'] !== '') {
                 $matches = $byName[$this->clean($r['name'])] ?? collect();
@@ -207,6 +230,8 @@ class OpeningEntryImportService
                 $errors[] = $errors ? null : ($partyType ? 'اكتب اسم العميل أو المورد' : 'الحساب غير موجود في دليل الحسابات (لطرف جديد اكتب «عميل» أو «مورد» في نوع الطرف، ولحساب جديد اكتب رقم الحساب الرئيسي)');
             } elseif ($account->is_group) {
                 $errors[] = 'حساب تجميعي، اختر حساباً فرعياً';
+            } elseif (in_array($account->id, $assetAccounts, true)) {
+                $errors[] = 'حساب أصول ثابتة: أدخل كل أصل بسطر مستقل ونوع الطرف «أصل» حتى يُسجل في سجل الأصول ويُحسب إهلاكه';
             } elseif (in_array($account->id, $inventory, true)) {
                 $errors[] = 'المخزون يُدخل من استيراد الرصيد الافتتاحي للمخزون';
             } elseif (! $allowed->has($account->id)) {
@@ -269,7 +294,7 @@ class OpeningEntryImportService
             }
         }
         unset($r);
-        $newDups = collect($rows)->whereNotNull('create')->groupBy(fn ($r) => $r['create']['type'].'|'.$this->clean($r['name']))->filter(fn ($g) => $g->count() > 1)->keys()->all();
+        $newDups = collect($rows)->whereNotNull('create')->filter(fn ($r) => $r['create']['type'] !== 'asset')->groupBy(fn ($r) => $r['create']['type'].'|'.$this->clean($r['name']))->filter(fn ($g) => $g->count() > 1)->keys()->all();
         foreach ($rows as &$r) {
             if ($r['create'] && in_array($r['create']['type'].'|'.$this->clean($r['name']), $newDups, true)) {
                 $r['errors'][] = 'الطرف الجديد مكرر في الملف';
@@ -293,7 +318,26 @@ class OpeningEntryImportService
     {
         $lines = [];
         $created = 0;
+        $newCategories = [];
+        $assets = [];
         foreach ($parsed['rows'] as $r) {
+            if (($r['create']['type'] ?? null) === 'asset') {
+                // أصل ثابت: مدين حساب تصنيفه بالتكلفة / دائن مجمع الإهلاك، ويُسجل في سجل الأصول بعد الترحيل
+                $c = $r['create'];
+                $cat = $c['category_id'] ? \App\Models\AssetCategory::find($c['category_id'])
+                    : ($newCategories[$this->clean($c['category_name'])] ??= app(\App\Services\Finance\FixedAssetService::class)->createCategory(['name' => $c['category_name'], 'rate' => $c['rate']]));
+                $lines[] = ['account_id' => $cat->asset_account_id, 'debit' => $r['debit'], 'branch_id' => $c['branch_id'], 'memo' => "أصل: {$c['name']}"];
+                if ($r['credit']) {
+                    $lines[] = ['account_id' => $cat->accum_account_id, 'credit' => $r['credit'], 'branch_id' => $c['branch_id'], 'memo' => "مجمع إهلاك: {$c['name']}"];
+                }
+                if ($c['acquired'] > $date) {
+                    throw new AccountingException("تاريخ شراء الأصل «{$c['name']}» بعد تاريخ القيد الافتتاحي.");
+                }
+                $assets[] = [$c, $cat, $r];
+                $created++;
+
+                continue;
+            }
             if ($r['create'] ?? null) {
                 $c = $r['create'];
                 if ($c['type'] === 'account') {
@@ -319,9 +363,92 @@ class OpeningEntryImportService
         }
         $entry = $this->journal->post(['entry_date' => $date, 'description' => "قيد افتتاحي — أرصدة أول المدة من ملف {$file}",
             'source_type' => 'opening', 'lines' => $lines], ['exact' => true]);
+        foreach ($assets as [$c, $cat, $r]) {
+            $a = \App\Models\FixedAsset::create(['code' => \App\Models\FixedAsset::nextCode(), 'name' => $c['name'], 'asset_category_id' => $cat->id, 'branch_id' => $c['branch_id'],
+                'acquired_at' => $c['acquired'], 'cost' => $r['debit'], 'salvage' => 0, 'accumulated' => $r['credit'] ?? 0,
+                // مجمع الإهلاك المدخل حتى تاريخ القيد، فيبدأ الإهلاك بعده
+                'depreciated_to' => $date, 'funding' => 'opening', 'journal_entry_id' => $entry->id, 'is_active' => true, 'notes' => 'من القيد الافتتاحي']);
+            AuditLog::record('asset.create', "تسجيل الأصل {$a->code} {$a->name} من القيد الافتتاحي", $a, ['cost' => $a->cost]);
+        }
         AuditLog::record('opening.import', "قيد افتتاحي من إكسل {$entry->number}", $entry, ['lines' => count($lines), 'new_parties' => $created]);
 
         return $entry;
+    }
+
+    /** حسابات الأصول الثابتة ومجمعات إهلاكها: تُدخل بسطر لكل أصل */
+    private function assetCategoryAccounts(): array
+    {
+        return \App\Models\AssetCategory::query()->get(['asset_account_id', 'accum_account_id'])
+            ->flatMap(fn ($c) => [$c->asset_account_id, $c->accum_account_id])->map(fn ($id) => (int) $id)->all();
+    }
+
+    /** سطر أصل ثابت: التكلفة (مدين)، مجمع الإهلاك (دائن)، التصنيف، الفرع، تاريخ الشراء */
+    private function assetRow(array $r, callable $get, ?float $d, ?float $c, ?float $u, $categories, $branches): array
+    {
+        $errors = [];
+        $name = $r['name'];
+        if ($name === '') {
+            $errors[] = 'اكتب اسم الأصل';
+        }
+        if (! $d || $d <= 0) {
+            $errors[] = 'اكتب تكلفة الأصل في عمود المدين';
+        }
+        if ($c) {
+            $errors[] = 'الأصل لا يُدخل في الدائن: اكتب مجمع الإهلاك في عموده';
+        }
+        if ($u) {
+            $errors[] = 'الأصول الثابتة بالدينار فقط';
+        }
+        $accum = $this->number($get('accum')) ?? 0.0;
+        if ($accum < 0 || ($d && $accum >= $d)) {
+            $errors[] = 'مجمع الإهلاك يجب أن يكون أقل من التكلفة';
+        }
+        $acquired = null;
+        $raw = $get('acquired');
+        foreach (['Y-m-d', 'd/m/Y', 'j/n/Y', 'd-m-Y', 'Y/m/d'] as $fmt) {
+            $dt = \DateTime::createFromFormat('!'.$fmt, $raw);
+            if ($dt && $dt->format($fmt) === $raw) {
+                $acquired = $dt->format('Y-m-d');
+                break;
+            }
+        }
+        if (! $acquired && is_numeric($raw) && (int) $raw > 20000) {
+            $acquired = \Illuminate\Support\Carbon::create(1899, 12, 30)->addDays((int) $raw)->toDateString(); // رقم تاريخ إكسل
+        }
+        if (! $acquired) {
+            $errors[] = 'اكتب تاريخ الشراء مثل 2023-05-01 أو 01/05/2023';
+        }
+        // التصنيف: اسمه أو رقم حساب الأصل؛ غير الموجود يُنشأ إن كُتبت نسبة الإهلاك
+        $catKey = $get('parent');
+        $cat = $catKey === '' ? null : $categories->first(fn ($k) => $this->clean($k->name) === $this->clean($catKey) || $k->assetAccount?->code === $catKey);
+        $rate = $this->number($get('asset_rate'));
+        $newCat = null;
+        if (! $cat) {
+            if ($catKey === '' || is_numeric($catKey)) {
+                $errors[] = 'اكتب تصنيف الأصل في «رقم الحساب الرئيسي»: '.$categories->pluck('name')->join('، ').' — أو اسم تصنيف جديد مع نسبة إهلاكه';
+            } elseif (! $rate || $rate <= 0 || $rate > 100) {
+                $errors[] = "التصنيف «{$catKey}» غير موجود: اكتب نسبة إهلاكه السنوية % لإنشائه";
+            } else {
+                $newCat = $catKey;
+            }
+        }
+        $branchKey = $get('branch');
+        $branch = $branchKey === '' ? ($branches->count() === 1 ? $branches->first() : null)
+            : $branches->first(fn ($b) => $this->clean($b->name) === $this->clean($branchKey) || $b->code === $branchKey);
+        if (! $branch) {
+            $errors[] = $branchKey === '' ? 'اكتب فرع الأصل: '.$branches->pluck('name')->join('، ') : "الفرع «{$branchKey}» غير موجود";
+        }
+
+        return $r + [
+            'create' => ['type' => 'asset', 'name' => $name, 'category_id' => $cat?->id, 'category_name' => $newCat, 'rate' => $rate,
+                'branch_id' => $branch?->id, 'acquired' => $acquired],
+            'account_id' => null, 'account_code' => $cat?->assetAccount?->code ?? 'جديد',
+            'account_name' => 'أصل: '.$name.' — '.($cat?->name ?? ($newCat ? "تصنيف جديد {$newCat} ({$rate}%)" : '؟')).' — '.($branch?->name ?? '؟')
+                .($acquired ? ' — شراء '.$acquired : ''),
+            'type' => 'asset',
+            'debit' => $d ? Money::normalize((string) $d) : null, 'credit' => $accum > 0 ? Money::normalize((string) $accum) : null,
+            'usd' => null, 'errors' => $errors,
+        ];
     }
 
     private function number(string $v): ?float
