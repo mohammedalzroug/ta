@@ -44,7 +44,7 @@
         @else
             <div class="col-12"><div class="d-flex justify-content-between align-items-end mb-1"><label class="form-label mb-0">{{ $out ? 'نوع المصروف / الحساب المدين' : 'مصدر القبض / الحساب الدائن' }}</label>
                 <x-quick-account :types="$out ? ['expense', 'asset', 'liability', 'equity'] : ['revenue', 'liability', 'equity', 'asset']" :lyd-only="true" /></div>
-                <select class="form-select" name="counter_account_id" id="counter" required><option value="">— اختر —</option>
+                <select class="form-select" name="counter_account_id" id="counter" required data-searchable="اكتب اسم الحساب أو رقمه..."><option value="">— اختر —</option>
                     @foreach ($counters->groupBy('type') as $t => $list)
                         <optgroup label="{{ $types[$t] ?? $t }}" data-type="{{ $t }}">@foreach ($list as $a)<option value="{{ $a->id }}" @selected(old('counter_account_id') == $a->id)>{{ $a->code }} — {{ $a->name }}</option>@endforeach</optgroup>
                     @endforeach
@@ -75,7 +75,7 @@
     document.addEventListener('account-created', ({detail: a}) => {
         const sel = document.getElementById('counter'); if (!sel) return;
         const grp = [...sel.querySelectorAll('optgroup')].find(g => g.dataset.type === a.type) || sel;
-        const o = new Option(a.label, a.id); grp.appendChild(o); sel.value = a.id;
+        const o = new Option(a.label, a.id); grp.appendChild(o); sel.value = a.id; sel.dispatchEvent(new Event('change', {bubbles: true}));
     });
     document.getElementById('vform').addEventListener('submit', e => { if (!confirm('ترحيل السند؟')) e.preventDefault(); });
 })();

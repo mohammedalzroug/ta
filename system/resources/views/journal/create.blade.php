@@ -47,7 +47,7 @@
         <div class="d-flex gap-2 align-items-start">
             <span class="badge text-bg-light border mt-2 line-no"></span>
             <div class="flex-grow-1">
-                <select class="form-select account" data-name="account_id">
+                <select class="form-select account" data-name="account_id" data-searchable="اكتب اسم الحساب أو رقمه...">
                     <option value="">— اختر الحساب —</option>
                     @foreach ($accounts as $a)
                         <option value="{{ $a->id }}" data-cur="{{ $a->isForeign() ? $a->currency_code : '' }}">{{ $a->code }} — {{ $a->name }}{{ $a->isForeign() ? ' ($)' : '' }}</option>
@@ -128,6 +128,7 @@
         const el = tpl.content.firstElementChild.cloneNode(true);
         el.querySelectorAll('[data-name]').forEach(inp => { if (data[inp.dataset.name] != null) inp.value = data[inp.dataset.name]; });
         box.appendChild(el);
+        window.makeSearchable(el.querySelector('.account'));
         if (el.querySelector('.account').selectedOptions[0]?.dataset.cur) el.classList.add('is-fx');
         el.querySelector('.account').addEventListener('change', () => { syncFx(el); totals(); });
         el.querySelector('.remove').addEventListener('click', () => {
@@ -142,17 +143,17 @@
         renumber();
         return el;
     }
-    document.getElementById('add').addEventListener('click', () => addLine().querySelector('.account').focus());
+    document.getElementById('add').addEventListener('click', () => addLine().querySelector('.ss-wrap input').focus());
     // حساب جديد من دليل الحسابات: يُضاف لكل الأسطر ويُختار في السطر الحالي (أو أول سطر فارغ)
     let lastSel = null;
-    box.addEventListener('focusin', e => { if (e.target.classList.contains('account')) lastSel = e.target; });
+    box.addEventListener('focusin', e => { if (e.target.closest('.ss-wrap')) lastSel = e.target.closest('.ss-wrap').querySelector('.account'); });
     document.addEventListener('account-created', ({detail: a}) => {
         const mk = () => { const o = new Option(a.label, a.id); o.dataset.cur = a.cur; return o; };
         tpl.content.querySelector('.account').appendChild(mk());
         box.querySelectorAll('.account').forEach(sel => sel.appendChild(mk()));
         const target = (lastSel && box.contains(lastSel) && !lastSel.value ? lastSel : null)
             || [...box.querySelectorAll('.account')].find(sel => !sel.value) || addLine().querySelector('.account');
-        target.value = a.id; target.dispatchEvent(new Event('change')); target.focus();
+        target.value = a.id; target.dispatchEvent(new Event('change', {bubbles: true}));
     });
     document.getElementById('entry_date').addEventListener('change', async e => {
         const res = await fetch(@json(route('rates.lookup')) + '?date=' + e.target.value);

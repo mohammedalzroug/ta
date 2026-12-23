@@ -341,25 +341,28 @@ window.stockBadge = qty => {
 @endcan
 <script>
 // قائمة قابلة للبحث بالكتابة: <select data-searchable> — يبقى الـ select الأصلي للإرسال
+// window.makeSearchable(sel) للقوائم التي تُضاف لاحقاً (أسطر القيد). الخيارات تُقرأ عند كل بحث فيظهر الحساب المضاف حديثاً
 (() => {
     const norm = t => String(t || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ًٌٍَُِّْـ·]/g, '').replace(/\s+/g, ' ').trim();
-    document.querySelectorAll('select[data-searchable]').forEach(sel => {
+    const esc = s => s.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+    window.makeSearchable = sel => {
+        if (sel.dataset.ssDone) return;
+        sel.dataset.ssDone = 1;
         const wrap = document.createElement('div');
         wrap.className = 'ss-wrap position-relative';
         const inp = document.createElement('input');
-        inp.type = 'search'; inp.className = sel.className.replace('form-select', 'form-control'); inp.autocomplete = 'off';
+        inp.type = 'search'; inp.className = 'form-control' + (sel.classList.contains('form-select-sm') ? ' form-control-sm' : '') + (sel.classList.contains('form-select-lg') ? ' form-control-lg' : ''); inp.autocomplete = 'off';
         inp.placeholder = sel.dataset.searchable || 'اكتب للبحث بالاسم أو الرقم...';
         const list = document.createElement('div');
         list.className = 'list-group position-absolute shadow d-none ss-list';
         list.style.cssText = 'z-index:1050;left:0;right:0;top:100%;max-height:320px;overflow:auto';
         sel.classList.add('d-none'); sel.after(wrap); wrap.append(inp, list, sel);
-        const opts = [...sel.options].filter(o => o.value !== '').map(o => ({v: o.value, t: o.textContent.replace(/^[·\s]+/, '').trim(), n: norm(o.textContent), lv: (o.textContent.match(/·/g) || []).length}));
-        const label = () => sel.value ? (opts.find(o => o.v === sel.value)?.t || '') : '';
+        const options = () => [...sel.options].filter(o => o.value !== '' && !o.hidden).map(o => ({v: o.value, t: o.textContent.replace(/^[·\s]+/, '').trim(), n: norm(o.textContent), lv: (o.textContent.match(/·/g) || []).length}));
+        const label = () => sel.value ? (sel.selectedOptions[0]?.textContent.replace(/^[·\s]+/, '').trim() || '') : '';
         inp.value = label();
         let shown = [], active = -1;
-        const esc = s => s.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
         function render() {
-            const q = norm(inp.value), words = q.split(' ').filter(Boolean);
+            const q = norm(inp.value), words = q.split(' ').filter(Boolean), opts = options();
             shown = (q && q !== norm(label()) ? opts.filter(o => words.every(w => o.n.includes(w))) : opts).slice(0, 200);
             active = shown.length ? 0 : -1;
             list.innerHTML = shown.map((o, i) => `<button type="button" class="list-group-item list-group-item-action py-1 small${i === active ? ' active' : ''}" data-i="${i}" style="padding-inline-start:${.75 + o.lv * .8}rem">${esc(o.t)}</button>`).join('')
@@ -367,6 +370,8 @@ window.stockBadge = qty => {
             list.classList.remove('d-none');
         }
         function pick(o) { sel.value = o.v; inp.value = o.t; list.classList.add('d-none'); sel.dispatchEvent(new Event('change', {bubbles: true})); }
+        // تغيير القيمة برمجياً (حساب جديد، تعبئة سابقة) يحدّث النص الظاهر
+        sel.addEventListener('change', () => { if (document.activeElement !== inp) inp.value = label(); });
         inp.addEventListener('focus', () => { inp.select(); render(); });
         inp.addEventListener('input', render);
         inp.addEventListener('keydown', e => {
@@ -379,13 +384,14 @@ window.stockBadge = qty => {
             else if (e.key === 'Escape') { list.classList.add('d-none'); inp.value = label(); }
         });
         list.addEventListener('mousedown', e => { const b = e.target.closest('[data-i]'); if (b) { e.preventDefault(); pick(shown[b.dataset.i]); } });
+        const req = sel.required;
         inp.addEventListener('blur', () => setTimeout(() => {
             list.classList.add('d-none');
-            if (!inp.value.trim() && !req) { sel.value = ''; } else { inp.value = label(); }
+            if (!inp.value.trim() && !req) { if (sel.value) { sel.value = ''; sel.dispatchEvent(new Event('change', {bubbles: true})); } } else { inp.value = label(); }
         }, 120));
-        const req = sel.required;
         if (req) { inp.required = true; sel.required = false; } // الـ select المخفي لا يستقبل رسالة «مطلوب»
-    });
+    };
+    document.querySelectorAll('select[data-searchable]').forEach(sel => { if (!sel.closest('template')) window.makeSearchable(sel); });
 })();
 // مستودع واحد متاح: لا داعي لقائمة اختيار — يظهر اسمه فقط
 document.querySelectorAll('select[name="warehouse_id"]').forEach(sel => {
