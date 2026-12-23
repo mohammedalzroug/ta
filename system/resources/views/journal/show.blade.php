@@ -61,4 +61,5 @@
         </div>
     @endif
 @endcan
+<div class="mt-3"><x-attachments :model="$entry" /></div>
 @endsection

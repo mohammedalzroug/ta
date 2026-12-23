@@ -15,4 +15,5 @@
     <div class="small text-muted mt-2">بواسطة {{ $v->creator?->name }} @if ($v->journalEntry)· القيد @can('journal.view')<a href="{{ route('journal.show', $v->journalEntry) }}" class="num">{{ $v->journalEntry->number }}</a>@else<span class="num">{{ $v->journalEntry->number }}</span>@endcan @endif</div>
     <div class="d-none d-print-flex justify-content-between mt-5 small"><span>المستلم: ............</span><span>المحاسب: ............</span></div>
 </div>
+<div class="mt-3" style="max-width:560px"><x-attachments :model="$v" /></div>
 @endsection

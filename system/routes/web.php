@@ -302,6 +302,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/custody/{account}', [\App\Http\Controllers\CustodyController::class, 'show'])->name('custody.show');
         Route::post('/custody/{account}/{type}', [\App\Http\Controllers\CustodyController::class, 'move'])->name('custody.move');
     });
+    // المرفقات: الصلاحية تُفحص على المستند نفسه داخل المتحكم
+    Route::post('/attachments/{type}/{id}', [\App\Http\Controllers\AttachmentController::class, 'store'])->name('attachments.store')->whereNumber('id')->middleware('throttle:60,1');
+    Route::get('/attachments/{attachment}', [\App\Http\Controllers\AttachmentController::class, 'show'])->name('attachments.show');
+    Route::delete('/attachments/{attachment}', [\App\Http\Controllers\AttachmentController::class, 'destroy'])->name('attachments.destroy');
     Route::get('/vouchers', [VoucherController::class, 'index'])->name('vouchers.index')->middleware('can:vouchers.view');
     Route::get('/vouchers/new/{type}', [VoucherController::class, 'create'])->name('vouchers.create');
     Route::post('/vouchers/new/{type}', [VoucherController::class, 'store'])->name('vouchers.store');

@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class JournalEntry extends Model
 {
+    use \App\Models\Concerns\HasAttachments;
+
     public const SOURCES = [
         'manual' => 'قيد يدوي',
         'reversal' => 'قيد عكسي',

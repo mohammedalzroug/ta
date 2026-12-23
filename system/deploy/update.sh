@@ -32,5 +32,10 @@ chmod +x "$APP/deploy/backup.sh"
 # أداة الرفع إلى Google Drive والتشفير (تعمل فقط بعد ربط الحساب بـ rclone config)
 command -v rclone >/dev/null && command -v gpg >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -q rclone gnupg >/dev/null 2>&1 || true
 printf '0 3 * * * root APP=%s bash %s/deploy/backup.sh >/dev/null 2>&1\n' "$APP" "$APP" > /etc/cron.d/raseen-backup
+# حد رفع الملفات (مرفقات الفواتير PDF والصور)
+if [ -d /etc/php/8.3/fpm/conf.d ] && [ ! -f /etc/php/8.3/fpm/conf.d/99-raseen.ini ]; then
+    printf 'upload_max_filesize = 10M\npost_max_size = 25M\nmax_file_uploads = 20\n' > /etc/php/8.3/fpm/conf.d/99-raseen.ini
+    systemctl reload php8.3-fpm 2>/dev/null || true
+fi
 php artisan up
 echo "Updated successfully."

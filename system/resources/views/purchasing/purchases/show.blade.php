@@ -199,5 +199,6 @@
     </tbody>
 </table></div></div>
 @endif
+<div class="mt-3"><x-attachments :model="$inv" /></div>
 <p class="small text-muted mt-2 no-print">الفاتورة مرحّلة ولا تُعدّل. للتصحيح: مردود مشتريات، أو إلغاء فاتورة الاستيراد قبل استلامها، أو قيد عكسي من المحاسب.</p>
 @endsection

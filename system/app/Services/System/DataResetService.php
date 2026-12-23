@@ -35,9 +35,15 @@ class DataResetService
         'fx_revaluations', 'card_settlements', 'depreciation_runs', 'fixed_assets', 'bank_reconciliations',
         'delivery_orders', 'delivery_settlements', 'maintenance_job_logs', 'maintenance_jobs',
         'warranties', 'purchase_request_lines', 'purchase_requests',
-        'offline_sync_failures', 'number_sequences', 'audit_logs',
+        'offline_sync_failures', 'number_sequences', 'audit_logs', 'attachments',
         'jobs', 'failed_jobs', 'job_batches', 'cache', 'cache_locks',
     ];
+
+    /** ملفات مرفقات المستندات المحذوفة (الصور في النسخ الاحتياطية تبقى كما هي) */
+    private static function purgeAttachmentFiles(): void
+    {
+        \Illuminate\Support\Facades\Storage::disk('local')->deleteDirectory('attachments');
+    }
 
     /** علامة «بدأ العمل الرسمي»: تمنع setup.bat و reset-demo.bat من مسح البيانات الحقيقية. */
     public static function markOfficial(): void
@@ -93,6 +99,7 @@ class DataResetService
         } finally {
             Schema::enableForeignKeyConstraints();
         }
+        self::purgeAttachmentFiles();
         self::markOfficial();
         AuditLog::record('system.reset', 'تصفير الحركات لبدء العمل الرسمي'.($by ? ' — '.$by->name : ''));
 
@@ -128,6 +135,7 @@ class DataResetService
         } finally {
             Schema::enableForeignKeyConstraints();
         }
+        self::purgeAttachmentFiles();
         \Illuminate\Support\Facades\Cache::forget('settings.all');
         (new BaseSeeder)->setContainer(app())->__invoke();
 

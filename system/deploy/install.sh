@@ -127,6 +127,11 @@ NGINX
 ln -sf /etc/nginx/sites-available/raseen /etc/nginx/sites-enabled/raseen
 rm -f /etc/nginx/sites-enabled/default
 nginx -t
+# حد رفع الملفات (مرفقات الفواتير PDF والصور)
+if [ -d /etc/php/8.3/fpm/conf.d ] && [ ! -f /etc/php/8.3/fpm/conf.d/99-raseen.ini ]; then
+    printf 'upload_max_filesize = 10M\npost_max_size = 25M\nmax_file_uploads = 20\n' > /etc/php/8.3/fpm/conf.d/99-raseen.ini
+    systemctl reload php8.3-fpm 2>/dev/null || true
+fi
 systemctl enable --now php8.3-fpm nginx
 systemctl reload nginx
 ufw allow OpenSSH >/dev/null; ufw allow 'Nginx Full' >/dev/null; ufw --force enable >/dev/null

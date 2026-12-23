@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Voucher extends Model
 {
+    use \App\Models\Concerns\HasAttachments;
+
     /** [النوع => [الاسم, بادئة الرقم, الصلاحية]] */
     public const TYPES = [
         'payment' => ['سند صرف', 'PV', 'vouchers.payment'],

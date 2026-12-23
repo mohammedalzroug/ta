@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PurchaseInvoice extends Model
 {
+    use \App\Models\Concerns\HasAttachments;
+
     public const KINDS = ['local' => ['فاتورة مشتريات محلية', 'PL'], 'import' => ['فاتورة استيراد', 'IM']];
 
     public const STATUSES = ['posted' => 'مرحّلة', 'in_transit' => 'في الطريق', 'received' => 'مستلمة', 'cancelled' => 'ملغاة'];

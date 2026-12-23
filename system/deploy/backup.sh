@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # نسخة احتياطية ليلية لرَصين ERP (تُشغَّل من cron الساعة 3 فجراً، ويمكن تشغيلها يدوياً).
 # - نسخة متسقة من قاعدة البيانات أثناء العمل (sqlite .backup) ثم فحص سلامتها قبل الاحتفاظ بها
-# - مضغوطة، ومعها صور الأصناف
+# - مضغوطة، ومعها صور الأصناف (مرفقات المستندات تُنسخ وتُرفع منفصلة: الجديد منها فقط)
 # - يُحتفظ بآخر 30 نسخة يومية، ونسخة أول كل شهر لمدة 12 شهراً، وآخر 10 نسخ «قبل التحديث»
 # - تكتب حالة آخر نسخة ليعرضها المدير في المنظومة
 # - رفع نسخة إلى Google Drive إن كان rclone مُعداً باسم «gdrive» (انظر docs/server-quick-start-ar.md)،
@@ -67,6 +67,32 @@ if command -v rclone >/dev/null 2>&1 && rclone listremotes 2>/dev/null | grep -q
         rclone delete "$REMOTE:$FOLDER/daily" --min-age 60d >/dev/null 2>&1
     else
         CLOUD=failed; CLOUD_MSG="تعذر الرفع إلى Google Drive (تحقق من الإنترنت أو أعد ربط الحساب)"
+    fi
+fi
+
+# المرفقات (صور الفواتير والإيصالات): لا تدخل النسخة اليومية حتى تبقى صغيرة.
+# تُنسخ مرة واحدة إلى مرآة محلية، ويُرفع الجديد منها فقط إلى Google Drive (مشفّراً إن وُجد ملف كلمة المرور)
+ATT="$APP/storage/app/private/attachments"
+if [ -d "$ATT" ]; then
+    mkdir -p "$DIR/attachments"
+    if command -v rsync >/dev/null 2>&1; then rsync -a --ignore-existing "$ATT/" "$DIR/attachments/"; else cp -a -n "$ATT/." "$DIR/attachments/" 2>/dev/null; fi
+    if [ "$CLOUD" = ok ]; then
+        SRC="$DIR/attachments"
+        if [ -s "$PASSFILE" ]; then
+            mkdir -p "$DIR/attachments-enc"
+            (cd "$DIR/attachments" && find . -type f) | while IFS= read -r f; do
+                [ -f "$DIR/attachments-enc/$f.gpg" ] && continue
+                mkdir -p "$(dirname "$DIR/attachments-enc/$f")"
+                gpg --batch --yes --pinentry-mode loopback --passphrase-file "$PASSFILE" --symmetric --cipher-algo AES256 \
+                    -o "$DIR/attachments-enc/$f.gpg" "$DIR/attachments/$f" 2>/dev/null || rm -f "$DIR/attachments-enc/$f.gpg"
+            done
+            SRC="$DIR/attachments-enc"
+        fi
+        if rclone copy "$SRC" "$REMOTE:$FOLDER/attachments" --retries 3 --low-level-retries 5 >>/var/log/raseen-backup.log 2>&1; then
+            CLOUD_MSG="$CLOUD_MSG، والمرفقات ($(find "$DIR/attachments" -type f | wc -l) ملف) في $FOLDER/attachments"
+        else
+            CLOUD=failed; CLOUD_MSG="رُفعت النسخة، لكن تعذر رفع المرفقات إلى Google Drive"
+        fi
     fi
 fi
 
