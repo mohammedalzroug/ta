@@ -58,7 +58,7 @@
     <div class="row g-2 align-items-end">
         <div class="col-md-4"><label class="form-label">كلمة مرورك الحالية</label><input class="form-control" type="password" name="current_password" required autocomplete="current-password"></div>
         <div class="col-md-4"><label class="form-label">للتأكيد اكتب: <b>تصفير</b></label><input class="form-control" name="confirm" required autocomplete="off"></div>
-        <div class="col-md-4"><button class="btn btn-danger w-100" onclick="return confirm('سيتم حذف البيانات نهائياً. هل أنت متأكد؟')"><i class="bi bi-eraser"></i> تصفير البيانات</button></div>
+        <div class="col-md-4"><button class="btn btn-danger w-100" data-confirm="سيتم حذف البيانات نهائياً. هل أنت متأكد؟"><i class="bi bi-eraser"></i> تصفير البيانات</button></div>
     </div>
 </form>
 

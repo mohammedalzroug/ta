@@ -37,7 +37,7 @@
 <div class="small text-muted mt-2">الحركات غير المعلّمة (شيكات لم تُصرف، إيداعات في الطريق) تبقى ظاهرة في المطابقة القادمة.</div>
 @endif
 </form>
-@if ($draft)<form method="POST" action="{{ route('bank-recs.destroy', $rec) }}" id="delrec" onsubmit="return confirm('حذف المطابقة؟')">@csrf @method('DELETE')</form>@endif
+@if ($draft)<form method="POST" action="{{ route('bank-recs.destroy', $rec) }}" id="delrec" data-confirm="حذف المطابقة؟">@csrf @method('DELETE')</form>@endif
 @push('scripts')
 <script>
 (() => {

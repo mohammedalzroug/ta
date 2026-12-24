@@ -20,7 +20,7 @@
             <div class="form-text">قيد: مدين حساب الأصل / دائن الصندوق، بتاريخ الاقتناء.</div></div>
         <div class="col-6 col-md-3 fund fund-opening"><label class="form-label">تاريخ القيد</label><input type="date" class="form-control" name="entry_date" value="{{ old('entry_date', now()->toDateString()) }}"></div>
         <div class="col-6 col-md-3 fund fund-opening"><label class="form-label">مجمع إهلاك سابق</label><input class="form-control num" name="opening_accumulated" value="{{ old('opening_accumulated', 0) }}" inputmode="decimal"></div>
-        <div class="col-12 fund fund-opening form-text mt-0">للأصل الموجود قبل بدء المنظومة: مدين الأصل / دائن الأرصدة الافتتاحية، ومجمع إهلاكه السابق حتى تاريخ القيد.</div>
+        <div class="col-12 fund fund-opening form-text mt-0">للأصل الموجود قبل بدء المنظومة: مدين الأصل / دائن {{ \App\Support\OpeningCounter::account()->name }}، ومجمع إهلاكه السابق حتى تاريخ القيد.</div>
         <div class="col-12 fund fund-existing form-text">لا يُنشأ قيد: الأصل مسجّل بسند صرف على حساب الأصل. يُضاف هنا ليدخل في احتساب الإهلاك.</div>
         <div class="col-12"><label class="form-label">ملاحظات</label><input class="form-control" name="notes" value="{{ old('notes') }}" maxlength="255"></div>
     </div>

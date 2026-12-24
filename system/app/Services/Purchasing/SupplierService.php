@@ -82,7 +82,7 @@ class SupplierService
             'description' => "رصيد افتتاحي للمورد {$supplier->name}",
             'source_type' => 'supplier_opening',
             'source_id' => $supplier->id,
-            'lines' => [$line, ['account' => 'opening_balances', ($side === 'credit' ? 'debit' : 'credit') => $base]],
+            'lines' => [$line, ['account' => \App\Support\OpeningCounter::key(), ($side === 'credit' ? 'debit' : 'credit') => $base]],
         ]);
         AuditLog::record('supplier.opening', "رصيد افتتاحي للمورد {$supplier->name}", $supplier, ['entry' => $entry->number]);
     }

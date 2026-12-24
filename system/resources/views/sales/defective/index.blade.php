@@ -33,8 +33,8 @@
                     @csrf
                     <input class="form-control form-control-sm" name="notes" placeholder="ملاحظة (اختياري)" maxlength="300">
                     <div class="d-flex gap-1 flex-wrap">
-                        <button class="btn btn-sm btn-outline-danger" name="decision" value="damage" onclick="return confirm('إتلاف الجهاز وتحميل تكلفته على مصروف التالف؟')"><i class="bi bi-trash"></i> إتلاف</button>
-                        <button class="btn btn-sm btn-outline-success" name="decision" value="restock" onclick="return confirm('الجهاز صالح للبيع؟')"><i class="bi bi-check2"></i> صالح للبيع</button>
+                        <button class="btn btn-sm btn-outline-danger" name="decision" value="damage" data-confirm="إتلاف الجهاز وتحميل تكلفته على مصروف التالف؟"><i class="bi bi-trash"></i> إتلاف</button>
+                        <button class="btn btn-sm btn-outline-success" name="decision" value="restock" data-confirm="الجهاز صالح للبيع؟"><i class="bi bi-check2"></i> صالح للبيع</button>
                         @can('purchases.return')<button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#sup{{ $l->id }}"><i class="bi bi-truck"></i> للمورد</button>@endcan
                     </div>
                     @can('purchases.return')
@@ -46,7 +46,7 @@
                         </select>
                         @unless ($src)<input class="form-control form-control-sm num mb-1" name="unit_price" placeholder="السعر — فارغ = التكلفة {{ money($l->cost / max(1, $l->qty)) }}" inputmode="decimal">
                         <input class="form-control form-control-sm num mb-1" name="fx_rate" placeholder="سعر الصرف (لمورد بالدولار)" inputmode="decimal">@endunless
-                        <button class="btn btn-sm btn-primary w-100" name="decision" value="supplier" onclick="return confirm('إرجاع الجهاز للمورد وخصم قيمته من حسابه؟')">إرجاع للمورد</button>
+                        <button class="btn btn-sm btn-primary w-100" name="decision" value="supplier" data-confirm="إرجاع الجهاز للمورد وخصم قيمته من حسابه؟">إرجاع للمورد</button>
                     </div></div>
                     @endcan
                 </form>

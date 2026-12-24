@@ -16,7 +16,7 @@
     </div>
     <div class="card p-3">
         <div class="fw-bold mb-2"><span class="badge text-bg-primary rounded-pill">2</span> ارفع الملف وراجع قبل الترحيل</div>
-        <form method="POST" action="{{ route('stock-import.preview') }}" enctype="multipart/form-data" class="row g-2">@csrf
+        <form method="POST" action="{{ route('stock-import.preview') }}" enctype="multipart/form-data" data-no-date-check class="row g-2">@csrf
             <div class="col-12 col-md-6"><label class="form-label">المستودع</label>
                 <select class="form-select" name="warehouse_id" required>@foreach ($warehouses as $w)<option value="{{ $w->id }}" @selected(old('warehouse_id') == $w->id)>{{ $w->name }} — {{ $w->branch->name }}</option>@endforeach</select></div>
             <div class="col-12 col-md-6"><label class="form-label">تاريخ الرصيد</label><input type="date" class="form-control" name="doc_date" value="{{ old('doc_date', now()->toDateString()) }}" required>
@@ -33,8 +33,8 @@
 <div class="col-12 col-lg-5">
     <div class="card p-3 mb-3 small">
         <div class="fw-semibold mb-1"><i class="bi bi-info-circle"></i> القيد المحاسبي</div>
-        مدين المخزون (بتكلفة الوحدة × الكمية) / دائن «الأرصدة الافتتاحية». لا تُنشأ فواتير مشتريات ولا تتأثر أرصدة الموردين.
-        أرصدة الصناديق والمصارف والعملاء والموردين الافتتاحية تُدخل بقيد افتتاحي، وحساب «الأرصدة الافتتاحية» يجب أن يصبح بعدها مساوياً لرأس المال.
+        مدين المخزون (بتكلفة الوحدة × الكمية) / دائن «{{ \App\Support\OpeningCounter::account()->name }}». لا تُنشأ فواتير مشتريات ولا تتأثر أرصدة الموردين.
+        أرصدة الصناديق والمصارف والعملاء والموردين الافتتاحية تُدخل بقيد افتتاحي، ومقابلها نفس الحساب، فلا حاجة لقيد تسوية.
     </div>
     <div class="card"><div class="card-header bg-white fw-semibold small">آخر أرصدة افتتاحية</div>
         <div class="list-group list-group-flush">

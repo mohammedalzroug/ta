@@ -89,7 +89,7 @@ class CustomerService
             'description' => "رصيد افتتاحي للعميل {$customer->name}",
             'source_type' => 'customer_opening',
             'source_id' => $customer->id,
-            'lines' => [$line, ['account' => 'opening_balances', ($side === 'debit' ? 'credit' : 'debit') => $base]],
+            'lines' => [$line, ['account' => \App\Support\OpeningCounter::key(), ($side === 'debit' ? 'credit' : 'debit') => $base]],
         ]);
     }
 

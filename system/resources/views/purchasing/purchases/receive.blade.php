@@ -11,7 +11,7 @@
     عند الاستلام: مدين مخزون الفرع / دائن بضاعة في الطريق بمبلغ <b class="num">{{ money(\App\Support\Money::fromMinor(\App\Support\Money::toMinor($inv->subtotal_base) + \App\Support\Money::toMinor($inv->costs_base))) }}</b>.
     @if ($inv->costs->isEmpty())<div class="text-danger mt-1"><i class="bi bi-exclamation-triangle"></i> لم تُضف أي تكاليف شحن. إن كان هناك شحن أو تخليص <a href="{{ route('purchases.show', $inv) }}">أضفه أولاً</a>.</div>@endif
 </div>
-<form method="POST" action="{{ route('purchases.receive.store', $inv) }}" onsubmit="return confirm('استلام البضاعة وإدخالها للمخزون؟ لا يمكن إضافة تكاليف بعدها.')">
+<form method="POST" action="{{ route('purchases.receive.store', $inv) }}" data-confirm="استلام البضاعة وإدخالها للمخزون؟ لا يمكن إضافة تكاليف بعدها.">
     @csrf
     <div class="card p-3 mb-3"><div class="row g-2">
         <div class="col-6 col-md-3"><label class="form-label">تاريخ الاستلام</label><input type="date" class="form-control" name="received_date" value="{{ old('received_date', now()->toDateString()) }}" required></div>

@@ -42,7 +42,7 @@
 @if ($inv->inTransit())
 @can('purchases.cancel')
 <form method="POST" action="{{ route('purchases.cancel', $inv) }}" class="card p-3 mb-3 border-danger collapse no-print" id="cancelbox"
-      onsubmit="return confirm('إلغاء الفاتورة وعكس قيدها وكل قيود تكاليف الشحن؟ لا يمكن التراجع.')">
+      data-confirm="إلغاء الفاتورة وعكس قيدها وكل قيود تكاليف الشحن؟ لا يمكن التراجع.">
     @csrf
     <div class="fw-semibold text-danger mb-2"><i class="bi bi-x-circle"></i> إلغاء فاتورة استيراد في الطريق</div>
     <div class="small text-muted mb-2">يُعكس قيد الفاتورة (فيرجع رصيد المورد) وقيود كل تكاليف الشحن (فترجع المبالغ للصندوق/الخزنة/شركة الشحن). إن كانت بعض التكاليف لا تُسترد فعلاً سجّلها بعد ذلك مصروفاً بقيد يدوي.</div>

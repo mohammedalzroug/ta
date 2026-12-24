@@ -37,7 +37,7 @@
                     <form method="POST" action="{{ route('delivery.delivered', $o) }}" class="d-inline">@csrf<button class="btn btn-sm btn-outline-success py-0" title="وصلت للزبون"><i class="bi bi-check2"></i> وصلت</button></form>
                 @endif
                 @if ($o->isOpen())@can('delivery.settle')
-                    <form method="POST" action="{{ route('delivery.return', $o) }}" class="d-inline" onsubmit="return confirm('الطلبية لم تُسلَّم ورجعت البضاعة؟ سيُرحَّل مرتجع كامل للفاتورة.')">@csrf<button class="btn btn-sm btn-outline-danger py-0"><i class="bi bi-arrow-return-left"></i> رجعت</button></form>
+                    <form method="POST" action="{{ route('delivery.return', $o) }}" class="d-inline" data-confirm="الطلبية لم تُسلَّم ورجعت البضاعة؟ سيُرحَّل مرتجع كامل للفاتورة.">@csrf<button class="btn btn-sm btn-outline-danger py-0"><i class="bi bi-arrow-return-left"></i> رجعت</button></form>
                 @endcan @endif
             </td>
         </tr>

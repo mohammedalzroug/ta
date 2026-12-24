@@ -15,7 +15,7 @@
             <td class="small text-danger">{{ $f->error }}</td>
             <td class="text-nowrap">
                 <form method="POST" action="{{ route('offline.retry', $f) }}" class="d-inline">@csrf<button class="btn btn-sm btn-brand">أعد المحاولة</button></form>
-                <form method="POST" action="{{ route('offline.dismiss', $f) }}" class="d-inline" onsubmit="return confirm('استبعاد الفاتورة؟')">@csrf<button class="btn btn-sm btn-outline-secondary">استبعاد</button></form></td></tr>
+                <form method="POST" action="{{ route('offline.dismiss', $f) }}" class="d-inline" data-confirm="استبعاد الفاتورة؟">@csrf<button class="btn btn-sm btn-outline-secondary">استبعاد</button></form></td></tr>
     @empty
         <tr><td colspan="5" class="text-center text-muted py-4">لا توجد فواتير معلقة. كل المبيعات دون اتصال رُحّلت.</td></tr>
     @endforelse

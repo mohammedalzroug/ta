@@ -8,10 +8,10 @@
 @endphp
 <x-page-header :title="$opening ? 'قيد افتتاحي (أرصدة أول المدة)' : 'قيد يومية جديد'" />
 @if ($opening)
-    <div class="alert alert-info small py-2"><i class="bi bi-info-circle"></i> أدخل أرصدة الصناديق والمصارف وخزنة الدولار والالتزامات عند بدء استخدام المنظومة، والطرف المقابل حساب <b>«الأرصدة الافتتاحية»</b>.
-        المخزون يُدخل من <a href="{{ route('stock-import.create') }}">استيراد الرصيد الافتتاحي</a>، وأرصدة العملاء والموردين من بطاقة كل منهم. بعد إدخال الكل يُقفل رصيد «الأرصدة الافتتاحية» على رأس المال بقيد أخير.</div>
+    <div class="alert alert-info small py-2"><i class="bi bi-info-circle"></i> أدخل أرصدة الصناديق والمصارف وخزنة الدولار والالتزامات عند بدء استخدام المنظومة، والطرف المقابل حساب <b>«{{ \App\Support\OpeningCounter::account()->name }}»</b> (من الإعدادات).
+        المخزون يُدخل من <a href="{{ route('stock-import.create') }}">استيراد الرصيد الافتتاحي</a>، وأرصدة العملاء والموردين من بطاقة كل منهم، ومقابلها كلها نفس الحساب.</div>
 @endif
-<form method="POST" action="{{ route('journal.store') }}" id="jform" autocomplete="off">
+<form method="POST" action="{{ route('journal.store') }}" id="jform" autocomplete="off" @if ($opening) data-no-date-check @endif>
     @csrf
     <div class="card p-3 mb-3">
         <div class="row g-2">

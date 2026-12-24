@@ -4,7 +4,7 @@
 <x-page-header title="شراء دولار من الصراف" />
 <div class="alert alert-info small py-2" style="max-width:640px">الخطوة 1: دفع الدينار للصراف ← مدين وسيط شراء العملة / دائن الصندوق. الخطوة 2: استلام الدولار ← مدين خزنة الدولار / دائن الوسيط. إذا استلمت الدولار فوراً فعّل "استلمت الدولار الآن".</div>
 <div class="card p-3" style="max-width:640px">
-<form method="POST" action="{{ route('currency.store') }}" onsubmit="return confirm('تسجيل عملية شراء العملة؟')">
+<form method="POST" action="{{ route('currency.store') }}" data-confirm="تسجيل عملية شراء العملة؟">
     @csrf
     <div class="row g-3">
         <div class="col-6"><label class="form-label">التاريخ</label><input type="date" class="form-control" name="exchange_date" value="{{ old('exchange_date', now()->toDateString()) }}" required></div>

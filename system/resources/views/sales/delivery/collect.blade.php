@@ -54,7 +54,7 @@
     }
     form.addEventListener('input', calc); form.addEventListener('change', calc);
     document.getElementById('all')?.addEventListener('change', e => { form.querySelectorAll('.pick').forEach(c => c.checked = e.target.checked); calc(); });
-    form.addEventListener('submit', e => { if (!confirm('ترحيل تحصيل الطلبيات المختارة؟')) e.preventDefault(); });
+    form.dataset.confirm = 'ترحيل تحصيل الطلبيات المختارة؟';
 })();
 </script>
 @endpush

@@ -39,7 +39,7 @@
                     @php
                         $openShift = \App\Models\Shift::openFor(auth()->user());
                     @endphp
-                    <form method="POST" action="{{ route('logout') }}" @if ($openShift) onsubmit="if (!confirm('ورديتك {{ $openShift->number }} لم تُسلَّم بعد.\nإذا انتهى دوامك اضغط «إلغاء» ثم سلّمها من صفحة الوردية.\nاضغط «موافق» للخروج دون تسليم.')) { location.href='{{ route('shifts.show', $openShift) }}'; return false; }" @endif>@csrf
+                    <form method="POST" action="{{ route('logout') }}" @if ($openShift) data-logout-shift="{{ route('shifts.show', $openShift) }}" data-shift-no="{{ $openShift->number }}" @endif>@csrf
                         <button class="dropdown-item text-danger"><i class="bi bi-box-arrow-left"></i> تسجيل الخروج</button>
                     </form>
                 </li>
@@ -271,6 +271,103 @@
     </div>
 </div>
 <script src="{{ asset('vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
+<div class="modal fade" id="uiDialog" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered" style="max-width:440px">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-body p-4 text-center">
+                <div class="ui-dlg-icon mb-2 fs-1"></div>
+                <div class="fw-bold fs-5 mb-2 ui-dlg-title"></div>
+                <div class="ui-dlg-msg text-muted" style="white-space:pre-line"></div>
+                <div class="ui-dlg-extra alert alert-warning small text-start mt-3 mb-0 d-none" style="white-space:pre-line"></div>
+            </div>
+            <div class="modal-footer border-0 pt-0 justify-content-center gap-2">
+                <button type="button" class="btn btn-light px-4 ui-dlg-cancel" data-bs-dismiss="modal">إلغاء</button>
+                <button type="button" class="btn px-4 ui-dlg-ok"></button>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+// نوافذ المنظومة بدل نوافذ المتصفح: التأكيد قبل الحفظ، التنبيه، والحفظ بتاريخ سابق
+(() => {
+    const el = document.getElementById('uiDialog');
+    const q = s => el.querySelector(s);
+    let resolver = null, answer = false;
+    el.addEventListener('shown.bs.modal', () => q('.ui-dlg-ok').focus());
+    el.addEventListener('hidden.bs.modal', () => { const r = resolver; resolver = null; r && r(answer); });
+    q('.ui-dlg-ok').addEventListener('click', () => { answer = true; bootstrap.Modal.getOrCreateInstance(el).hide(); });
+    const DANGER = /حذف|إلغاء|إتلاف|إقفال|عكس|تصفير|استبعاد|نهائي/;
+    window.uiDialog = (o) => new Promise(res => {
+        const prev = resolver; resolver = null; prev && prev(false);
+        const type = o.type || 'confirm';
+        const msg = String(o.message ?? '').replace(/\\n/g, '\n');
+        const danger = o.danger ?? (type === 'confirm' && DANGER.test(msg));
+        q('.ui-dlg-icon').innerHTML = type === 'error' ? '<i class="bi bi-x-octagon text-danger"></i>' : type === 'alert' ? '<i class="bi bi-info-circle text-primary"></i>'
+            : danger ? '<i class="bi bi-exclamation-triangle text-danger"></i>' : '<i class="bi bi-question-circle text-primary"></i>';
+        q('.ui-dlg-title').textContent = o.title || (type === 'error' ? 'تعذر إكمال العملية' : type === 'alert' ? 'تنبيه' : 'تأكيد');
+        q('.ui-dlg-msg').textContent = msg;
+        const extra = q('.ui-dlg-extra');
+        extra.textContent = o.extra || ''; extra.classList.toggle('d-none', !o.extra);
+        q('.ui-dlg-cancel').classList.toggle('d-none', type !== 'confirm');
+        const ok = q('.ui-dlg-ok');
+        ok.className = 'btn px-4 ui-dlg-ok ' + (danger ? 'btn-danger' : 'btn-brand');
+        ok.textContent = o.okText || (type === 'confirm' ? 'نعم، متابعة' : 'حسناً');
+        answer = false; resolver = res;
+        bootstrap.Modal.getOrCreateInstance(el).show();
+    });
+    window.uiConfirm = (message, o = {}) => uiDialog({...o, message, type: 'confirm'});
+    window.uiAlert = (message, o = {}) => uiDialog({...o, message, type: o.type || 'alert'});
+    window.uiError = (message, o = {}) => uiDialog({...o, message, type: 'error'});
+    window.alert = m => { uiAlert(m); };
+
+    // الحفظ بتاريخ سابق لليوم: تأكيد إضافي (حقول تاريخ المستند فقط، لا تواريخ البحث والتقارير)
+    const DOC_DATES = ['date', 'entry_date', 'invoice_date', 'doc_date', 'voucher_date', 'received_date', 'settle_date', 'return_date', 'receipt_date', 'payment_date', 'exchange_date', 'cost_date', 'cancel_date'];
+    const pad = n => String(n).padStart(2, '0');
+    const today = (() => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); })();
+    const backDate = f => {
+        if ((f.method || '').toLowerCase() !== 'post' || f.hasAttribute('data-no-date-check')) return '';
+        const inp = [...f.querySelectorAll('input[type=date]')].find(i => DOC_DATES.includes(i.name) && !i.disabled && i.value && i.value < today);
+        if (!inp) return '';
+        const [y, m, d] = inp.value.split('-');
+        return `التاريخ المختار ${d}/${m}/${y} سابق لتاريخ اليوم. تأكد أنه التاريخ الصحيح للمستند.`;
+    };
+    // نموذج يحتاج تأكيداً: يتوقف الإرسال، تظهر النافذة، وعند الموافقة يُعاد الإرسال (بنفس الزر المضغوط)
+    const ask = (f, submitter, message) => {
+        const extra = backDate(f);
+        if (!message && !extra) return true;
+        if (f.dataset.uiOk === '1') { delete f.dataset.uiOk; return true; }
+        uiConfirm(message || 'حفظ المستند بهذا التاريخ؟', {extra: message ? extra : '', title: !message ? 'تاريخ سابق' : undefined}).then(ok => {
+            if (!ok) return;
+            f.dataset.uiOk = '1';
+            if (submitter && submitter.form === f && !submitter.disabled) f.requestSubmit(submitter); else f.requestSubmit();
+        });
+        return false;
+    };
+    // لاستخدامه داخل مستمع submit في الصفحة (بعد فحوصها الخاصة): if (!confirmSubmit(e, 'ترحيل...؟')) return;
+    window.confirmSubmit = (e, message) => {
+        const ok = ask(e.target, e.submitter, message);
+        if (!ok) { e.preventDefault(); e.stopImmediatePropagation(); }
+        return ok;
+    };
+    document.addEventListener('submit', e => {
+        const f = e.target;
+        if (f.dataset.logoutShift && f.dataset.uiOk !== '1') {
+            // تسجيل الخروج مع وردية مفتوحة: تذكير بتسليمها
+            e.preventDefault(); e.stopImmediatePropagation();
+            uiDialog({type: 'confirm', title: 'ورديتك لم تُسلَّم بعد', message: `الوردية ${f.dataset.shiftNo} ما زالت مفتوحة.\nإذا انتهى دوامك سلّمها أولاً من صفحة الوردية.`,
+                okText: 'تسليم الوردية', danger: false}).then(go => {
+                if (go) { location.href = f.dataset.logoutShift; return; }
+                uiConfirm('الخروج دون تسليم الوردية؟', {okText: 'خروج دون تسليم'}).then(ok => { if (ok) { f.dataset.uiOk = '1'; f.requestSubmit(); } });
+            });
+            return;
+        }
+        if (f.hasAttribute('data-confirm-js')) return; // الصفحة تسأل بنفسها عبر confirmSubmit
+        const b = e.submitter;
+        const msg = (b && b.dataset.confirm) || f.dataset.confirm || '';
+        if (!ask(f, b, msg)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+})();
+</script>
 <script>
 // رصيد الصنف تحت اسمه في كل الشاشات: الرصيد، أو «نفدت الكمية» عند الصفر
 window.stockBadge = qty => {

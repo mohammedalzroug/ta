@@ -71,13 +71,18 @@ class InventoryTest extends TestCase
 
     public function test_opening_stock_posts_journal_against_opening_balances(): void
     {
+        \App\Models\Setting::put('opening_counter', 'opening_balances'); // الخيار البديل في الإعدادات (الافتراضي رأس المال)
         $doc = $this->opening($this->w1, [['item_id' => $this->phone->id, 'qty' => 3, 'unit_cost' => '1000.5']]);
 
         $this->assertSame('3001.500', $doc->total_cost);
         $this->assertSame(3, $this->bal($this->phone, $this->w1)->qty);
         $this->assertSame('3001.500', $this->glInventory($this->w1->branch_id));
         $this->assertSame('3001.500', app(LedgerService::class)->balance(Account::bySystemKey('opening_balances')));
+        $this->assertSame('0.000', app(LedgerService::class)->balance(Account::bySystemKey('capital')));
         $this->assertSame('1000.500', $this->phone->fresh()->last_cost);
+        \App\Models\Setting::put('opening_counter', 'capital');
+        $this->opening($this->w1, [['item_id' => $this->phone->id, 'qty' => 1, 'unit_cost' => '500']]);
+        $this->assertSame('500.000', app(LedgerService::class)->balance(Account::bySystemKey('capital')));
     }
 
     public function test_average_and_fifo_costs_are_tracked_in_parallel(): void

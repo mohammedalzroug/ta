@@ -256,6 +256,6 @@ class PurchasingTest extends TestCase
     {
         $s = app(SupplierService::class)->create(['name' => 'Dubai', 'phone' => '+971', 'currency_code' => 'USD', 'opening_balance' => '250', 'opening_rate' => '7.0', 'opening_date' => now()->subDays(20)->toDateString()]);
         $this->assertSame(['amount' => '250.000', 'base' => '1750.000'], app(SupplierService::class)->balance($s));
-        $this->assertSame('-1750.000', $this->bal('opening_balances'));
+        $this->assertSame('-1750.000', $this->bal('capital'));
     }
 }

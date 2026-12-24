@@ -35,6 +35,11 @@
                     <div class="form-text">الافتراضي (موصى به): المرتجع للمحاسب فقط، ويختار من أي خزينة يُرد المبلغ — وإن كانت خزينة كاشير لم تُقفل ورديته يُنسب المرتجع لورديته. عند التفعيل: موظف المبيعات يرد من خزينته هو فقط، ويراجعه المحاسب عند إقفال الوردية.</div>
                 </div>
                 <div class="col-12 col-md-6">
+                    <label class="form-label">مقابل الأرصدة الافتتاحية</label>
+                    <select class="form-select" name="opening_counter">@foreach (\App\Support\OpeningCounter::OPTIONS as $k => $l)<option value="{{ $k }}" @selected(old('opening_counter', \App\Support\OpeningCounter::key()) === $k)>{{ $l }}</option>@endforeach</select>
+                    <div class="form-text">المخزون الافتتاحي، الأصول، أرصدة العملاء والموردين، وفرق القيد الافتتاحي تُرحَّل مقابل هذا الحساب.</div>
+                </div>
+                <div class="col-12 col-md-6">
                     <label class="form-label">تُعدّ الوردية منتهية بعد توقف (ساعات)</label>
                     <input type="number" min="1" max="24" class="form-control num" name="shift_idle_hours" value="{{ old('shift_idle_hours', setting('shift_idle_hours', '6')) }}">
                     <div class="form-text">إذا لم تُسجَّل أي عملية على وردية الموظف هذه المدة (أُغلق الجهاز دون تسليم)، يُطلب منه تسليمها قبل البيع التالي. البيع المتواصل بعد منتصف الليل لا يتأثر.</div>

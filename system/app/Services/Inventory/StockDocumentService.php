@@ -43,7 +43,7 @@ class StockDocumentService
 
             return $total > 0 ? [
                 ['account' => "inventory.branch.{$wh->branch_id}", 'debit' => Money::fromMinor($total)],
-                ['account' => 'opening_balances', 'credit' => Money::fromMinor($total)],
+                ['account' => \App\Support\OpeningCounter::key(), 'credit' => Money::fromMinor($total)],
             ] : [];
         });
     }

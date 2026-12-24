@@ -100,7 +100,7 @@ class StockImportTest extends TestCase
         $this->assertSame(2, (int) StockBalance::where('item_id', $new->id)->value('qty'));
         $ledger = app(LedgerService::class);
         $this->assertSame('770.000', $ledger->balance(Account::bySystemKey('inventory.branch.'.$this->w1->branch_id)));
-        $this->assertSame('770.000', ltrim($ledger->balance(Account::bySystemKey('opening_balances')), '-'));
+        $this->assertSame('770.000', ltrim($ledger->balance(Account::bySystemKey('capital')), '-'));
         // الرمز يُستخدم مرة واحدة
         $this->post(route('stock-import.store'), ['token' => $r->viewData('token')])->assertSessionHasErrors('file');
     }

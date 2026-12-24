@@ -21,6 +21,8 @@ class OpeningImportController extends Controller
             'date' => $year?->start_date->toDateString() ?? now()->startOfYear()->toDateString(),
             'rate' => ExchangeRate::rateFor('USD', now()->toDateString()),
             'recent' => JournalEntry::where('source_type', 'opening')->latest('id')->limit(10)->get(),
+            'diffAccounts' => app(OpeningEntryImportService::class)->diffAccounts(),
+            'diffDefault' => app(OpeningEntryImportService::class)->defaultDiffAccount()->id,
         ]);
     }
 
@@ -36,14 +38,16 @@ class OpeningImportController extends Controller
 
     public function preview(Request $request, OpeningEntryImportService $service)
     {
-        $data = $request->validate(['file' => 'required|file|max:10240|mimes:xlsx,csv,txt', 'entry_date' => 'required|date', 'rate' => 'nullable|numeric|min:0']);
+        $data = $request->validate(['file' => 'required|file|max:10240|mimes:xlsx,csv,txt', 'entry_date' => 'required|date', 'rate' => 'nullable|numeric|min:0',
+            'diff_account_id' => 'nullable|integer']);
+        $diff = $service->diffAccounts()->firstWhere('id', (int) ($data['diff_account_id'] ?? 0)) ?? $service->defaultDiffAccount();
         $file = $request->file('file');
         $parsed = $service->parse($file->getRealPath(), $file->getClientOriginalExtension(), $data['rate'] ?? null);
         $parsed = $service->checkDates($parsed, $data['entry_date']);
         $token = Str::random(32);
-        Cache::put("opening-import.{$request->user()->id}.{$token}", ['parsed' => $parsed, 'date' => $data['entry_date'], 'file' => $file->getClientOriginalName()], now()->addHour());
+        Cache::put("opening-import.{$request->user()->id}.{$token}", ['parsed' => $parsed, 'date' => $data['entry_date'], 'file' => $file->getClientOriginalName(), 'diff' => $diff->id], now()->addHour());
 
-        return view('journal.opening-preview', ['p' => $parsed, 'token' => $token, 'date' => $data['entry_date'], 'file' => $file->getClientOriginalName()]);
+        return view('journal.opening-preview', ['p' => $parsed, 'token' => $token, 'date' => $data['entry_date'], 'file' => $file->getClientOriginalName(), 'diff' => $diff]);
     }
 
     public function store(Request $request, OpeningEntryImportService $service)
@@ -54,7 +58,7 @@ class OpeningImportController extends Controller
             return redirect()->route('opening-import.create')->withErrors(['file' => 'انتهت صلاحية المراجعة، ارفع الملف من جديد.']);
         }
         try {
-            $entry = $service->import($s['parsed'], $s['date'], $s['file']);
+            $entry = $service->import($s['parsed'], $s['date'], $s['file'], \App\Models\Account::find($s['diff'] ?? 0));
         } catch (\App\Exceptions\AccountingException $e) {
             // صفحة المراجعة لا تُفتح إلا بالرفع: نعود لشاشة الرفع مع سبب الرفض (لم يُرحَّل شيء)
             return redirect()->route('opening-import.create')->withInput(['entry_date' => $s['date']])

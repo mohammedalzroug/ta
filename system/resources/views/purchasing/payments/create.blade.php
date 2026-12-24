@@ -43,7 +43,7 @@
 (() => {
     const sup = document.getElementById('sup');
     sup.addEventListener('change', () => { if (sup.value) location = @json(route('supplier-payments.create')) + '?supplier_id=' + sup.value; });
-    document.getElementById('payform').addEventListener('submit', e => { if (!confirm('تسجيل السداد وترحيل قيده؟')) e.preventDefault(); });
+    document.getElementById('payform').dataset.confirm = 'تسجيل السداد وترحيل قيده؟';
     const pays = document.getElementById('pays');
     if (!pays) return;
     const ACCS = @json($lydAccounts->map(fn ($a) => ['id' => $a->id, 'name' => $a->name])->values());

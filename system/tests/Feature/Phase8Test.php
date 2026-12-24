@@ -359,8 +359,11 @@ class Phase8Test extends TestCase
         $this->assertSame('1500.000', $this->bal($customer->account));
         $this->assertSame('7500.000', $this->bal($usdSafe));
         $this->assertSame(1000000, app(\App\Services\Purchasing\TreasuryService::class)->balance($usdSafe)['fx']);
-        // الفرق 4000 دائن للأرصدة الافتتاحية (مع المخزون الافتتاحي 7500)
-        $this->assertSame('11500.000', $this->bal('opening_balances'));
+        // رأس المال: 30000 من الملف + الفرق 4000 + المخزون الافتتاحي 7500 — مباشرة دون قيد تسوية
+        $this->assertSame('41500.000', $this->bal('capital'));
+        $this->assertSame('0.000', $this->bal('opening_balances'));
+        $lines = $entry->lines()->where('account_id', Account::bySystemKey('capital')->id)->pluck('memo')->all();
+        $this->assertContains('فرق الأرصدة الافتتاحية', $lines);
     }
 
     public function test_year_close_goes_to_profit_and_loss_account(): void

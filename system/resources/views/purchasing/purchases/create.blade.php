@@ -366,8 +366,8 @@
         if (!rows.size) return;
         (await fetchItems({ids: [...rows.keys()].join(',')})).forEach(it => rows.get(it.id) && setInfo(rows.get(it.id), it));
     });
+    document.getElementById('docform').dataset.confirm = IMPORT ? 'حفظ فاتورة الاستيراد؟ ستبقى في الطريق حتى الاستلام.' : 'ترحيل الفاتورة؟ لا يمكن تعديلها بعد الترحيل.';
     document.getElementById('docform').addEventListener('submit', e => {
-        if (!confirm(IMPORT ? 'حفظ فاتورة الاستيراد؟ ستبقى في الطريق حتى الاستلام.' : 'ترحيل الفاتورة؟ لا يمكن تعديلها بعد الترحيل.')) { e.preventDefault(); return; }
         document.getElementById('submit').disabled = true;
     });
     (async () => {

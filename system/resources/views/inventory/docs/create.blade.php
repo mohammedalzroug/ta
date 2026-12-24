@@ -12,7 +12,7 @@
 @elseif ($type === 'transfer')
     <div class="alert alert-info small py-2">تُنقل البضاعة <b>بسعر التكلفة</b>. بين فرعين يُنشأ قيد من مخزون فرع إلى آخر، وداخل نفس الفرع تتحرك الكميات فقط.</div>
 @else
-    <div class="alert alert-info small py-2">للبضاعة الموجودة يوم بدء العمل بالمنظومة: الكمية وتكلفة الوحدة. القيد: مدين المخزون / دائن الأرصدة الافتتاحية.</div>
+    <div class="alert alert-info small py-2">للبضاعة الموجودة يوم بدء العمل بالمنظومة: الكمية وتكلفة الوحدة. القيد: مدين المخزون / دائن {{ \App\Support\OpeningCounter::account()->name }}.</div>
 @endif
 @if ($copy)
     <div class="alert alert-secondary small py-2"><i class="bi bi-copy"></i> منسوخ من {{ $copy['source_label'] }} — راجع الأصناف والكميات{{ $type === 'adjustment' ? ' واكتب الكميات الفعلية' : '' }} قبل الترحيل.</div>
@@ -222,8 +222,8 @@
         (await fetchItems({ids: [...rows.keys()].join(',')})).forEach(it => rows.get(it.id) && setInfo(rows.get(it.id), it));
         update();
     });
+    document.getElementById('docform').dataset.confirm = 'ترحيل المستند؟ لا يمكن تعديله بعد الترحيل.';
     document.getElementById('docform').addEventListener('submit', e => {
-        if (!confirm('ترحيل المستند؟ لا يمكن تعديله بعد الترحيل.')) { e.preventDefault(); return; }
         document.getElementById('submit').disabled = true;
     });
     // إعادة السطور بعد خطأ في الحفظ

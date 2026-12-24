@@ -22,7 +22,7 @@
     </div>
 </form>
 @if (request()->has('rate'))
-<form method="POST" action="{{ route('prices.apply') }}" onsubmit="return confirm('تطبيق الأسعار الجديدة على الأصناف المختارة؟')">@csrf
+<form method="POST" action="{{ route('prices.apply') }}" data-confirm="تطبيق الأسعار الجديدة على الأصناف المختارة؟">@csrf
     <input type="hidden" name="rate" value="{{ $rate }}"><input type="hidden" name="step" value="{{ $step }}"><input type="hidden" name="fallback" value="{{ $fallback }}"><input type="hidden" name="imported" value="{{ $imported ? 1 : 0 }}"><input type="hidden" name="mode" value="{{ $mode }}">
     @foreach ($selected as $c)<input type="hidden" name="categories[]" value="{{ $c }}">@endforeach
     <div class="card mb-3"><div class="table-responsive">

@@ -207,7 +207,7 @@ class QuickAccountHandoverTest extends TestCase
         $this->assertSame('2024-02-10', $assets[1]->acquired_at->toDateString());
         $this->assertSame(20.0, (float) $assets[2]->category->rate);
         // القيمة الدفترية 30600 تذهب للأرصدة الافتتاحية
-        $ob = app(\App\Services\Purchasing\TreasuryService::class)->balance(Account::bySystemKey('opening_balances'));
+        $ob = app(\App\Services\Purchasing\TreasuryService::class)->balance(Account::bySystemKey('capital'));
         $this->assertEquals(30600000, $ob['base']); // دائن 30600 (بالوحدات الصغرى)
     }
 

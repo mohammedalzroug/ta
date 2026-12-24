@@ -43,7 +43,7 @@
     <div class="mt-3 d-flex gap-2"><button class="btn btn-brand">حفظ</button><a href="{{ route('accounts.index') }}" class="btn btn-light">إلغاء</a></div>
 </form>
 @if ($account->exists && ! $account->is_system)
-    <form method="POST" action="{{ route('accounts.destroy', $account) }}" class="mt-3 border-top pt-3" onsubmit="return confirm('حذف الحساب {{ $account->code }} نهائياً؟')">
+    <form method="POST" action="{{ route('accounts.destroy', $account) }}" class="mt-3 border-top pt-3" data-confirm="حذف الحساب {{ $account->code }} نهائياً؟">
         @csrf @method('DELETE')
         <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> حذف الحساب</button>
         <span class="small text-muted">يُسمح فقط إذا لم تكن عليه حركات ولا حسابات فرعية.</span>

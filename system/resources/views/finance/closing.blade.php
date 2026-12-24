@@ -24,7 +24,7 @@
                 @php $net = array_sum(array_column($preview, 'diff')); @endphp
                 <tr class="row-total"><td colspan="4">صافي {{ $net >= 0 ? 'الربح' : 'الخسارة' }} (حساب الأصول موجب = ربح؛ حساب الموردين موجب = نقص التزام)</td><td class="num">{{ amount(\App\Support\Money::fromMinor($net)) }}</td></tr>
             </table></div>
-            <form method="POST" action="{{ route('closing.revalue') }}" onsubmit="return confirm('ترحيل قيد إعادة التقييم؟')">@csrf
+            <form method="POST" action="{{ route('closing.revalue') }}" data-confirm="ترحيل قيد إعادة التقييم؟">@csrf
                 <input type="hidden" name="date" value="{{ $date }}"><input type="hidden" name="rate" value="{{ $rate }}">
                 <button class="btn btn-brand"><i class="bi bi-check2-circle"></i> ترحيل إعادة التقييم</button></form>
         @else
@@ -62,7 +62,7 @@
                 <tr><td class="fw-semibold">{{ $y->name }}</td><td class="small num">{{ $y->start_date->format('Y-m-d') }} → {{ $y->end_date->format('Y-m-d') }}</td>
                     <td>@if ($y->isOpen())<span class="badge text-bg-success">مفتوحة</span>@else<span class="badge text-bg-secondary">مقفلة</span>@endif</td>
                     <td class="text-end">@can('period.close')@if ($y->isOpen() && $y->end_date->lt(now()->startOfDay()))
-                        <form method="POST" action="{{ route('closing.year', $y) }}" onsubmit="return confirm('إقفال السنة {{ $y->name }} نهائياً؟')">@csrf<button class="btn btn-sm btn-outline-danger">إقفال</button></form>
+                        <form method="POST" action="{{ route('closing.year', $y) }}" data-confirm="إقفال السنة {{ $y->name }} نهائياً؟">@csrf<button class="btn btn-sm btn-outline-danger">إقفال</button></form>
                     @endif @endcan</td></tr>
             @endforeach
         </table>

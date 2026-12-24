@@ -80,7 +80,7 @@
         </form>
     </div>
     <div class="card p-3">
-        <form method="POST" action="{{ route('maintenance.close', $job) }}" class="d-flex gap-2" onsubmit="return confirm('تأكيد؟')">@csrf
+        <form method="POST" action="{{ route('maintenance.close', $job) }}" class="d-flex gap-2" data-confirm="تأكيد؟">@csrf
             <select class="form-select form-select-sm" name="status"><option value="returned">أُرجع للزبون دون إصلاح</option><option value="cancelled">إلغاء الاستلام</option></select>
             <input class="form-control form-control-sm" name="note" placeholder="السبب">
             <button class="btn btn-sm btn-outline-danger text-nowrap">تنفيذ</button>
@@ -93,7 +93,7 @@
 <script>
 const pm = document.getElementById('pm'), pacc = document.getElementById('pacc');
 pm?.addEventListener('change', () => pacc.classList.toggle('d-none', pm.value !== 'cash'));
-document.getElementById('delform')?.addEventListener('submit', e => { if (!confirm('تسليم الجهاز وترحيل الفاتورة؟')) e.preventDefault(); });
+{ const f = document.getElementById('delform'); if (f) f.dataset.confirm = 'تسليم الجهاز وترحيل الفاتورة؟'; }
 </script>
 @endpush
 @endsection

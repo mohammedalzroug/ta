@@ -57,7 +57,7 @@
     </div>
 </form>
 @if ($item->exists)
-    <form method="POST" action="{{ route('items.destroy', $item) }}" class="mt-3 border-top pt-3" onsubmit="return confirm('حذف الصنف نهائياً؟')">
+    <form method="POST" action="{{ route('items.destroy', $item) }}" class="mt-3 border-top pt-3" data-confirm="حذف الصنف نهائياً؟">
         @csrf @method('DELETE')
         <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> حذف الصنف</button>
         <span class="small text-muted">يُسمح فقط إذا لم تكن له حركات.</span>

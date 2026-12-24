@@ -6,7 +6,7 @@
     <div class="col-6 col-md-3"><div class="card p-2"><div class="small text-muted">الحسابات</div><div class="fw-bold num">{{ count($p['rows']) }}</div></div></div>
     <div class="col-6 col-md-3"><div class="card p-2"><div class="small text-muted">مجموع المدين</div><div class="fw-bold num">{{ money($p['debit']) }}</div></div></div>
     <div class="col-6 col-md-3"><div class="card p-2"><div class="small text-muted">مجموع الدائن</div><div class="fw-bold num">{{ money($p['credit']) }}</div></div></div>
-    <div class="col-6 col-md-3"><div class="card p-2"><div class="small text-muted">الفرق → الأرصدة الافتتاحية</div><div class="fw-bold num {{ (float) $p['difference'] ? 'text-warning' : 'text-success' }}">{{ money($p['difference']) }}</div></div></div>
+    <div class="col-6 col-md-3"><div class="card p-2"><div class="small text-muted">الفرق → {{ $diff->name }}</div><div class="fw-bold num {{ (float) $p['difference'] ? 'text-warning' : 'text-success' }}">{{ money($p['difference']) }}</div></div></div>
 </div>
 <div class="small text-muted mb-2">{{ $file }} — بتاريخ <span class="num">{{ $date }}</span></div>
 @if ($p['errors'])<div class="alert alert-danger">في الملف <b>{{ $p['errors'] }}</b> سطر به أخطاء (بالأحمر). صحّحها وارفع الملف من جديد.</div>@endif
@@ -26,7 +26,7 @@
     @endforeach
 </table></div></div>
 @unless ($p['errors'])
-<form method="POST" action="{{ route('opening-import.store') }}" onsubmit="if (!confirm('ترحيل القيد الافتتاحي؟')) return false; this.querySelector('button').disabled = true;">@csrf
+<form method="POST" action="{{ route('opening-import.store') }}" data-confirm="ترحيل القيد الافتتاحي؟" onsubmit="this.querySelector('button').disabled = true;">@csrf
     <input type="hidden" name="token" value="{{ $token }}">
     <button class="btn btn-brand btn-lg"><i class="bi bi-check2-circle"></i> ترحيل القيد الافتتاحي</button>
 </form>

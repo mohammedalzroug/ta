@@ -26,7 +26,7 @@
     </tbody>
 </table></div></div>
 @if ($rows)
-    <form method="POST" action="{{ route('depreciation.run') }}" onsubmit="return confirm('ترحيل قيد الإهلاك؟')" class="mb-4">@csrf
+    <form method="POST" action="{{ route('depreciation.run') }}" data-confirm="ترحيل قيد الإهلاك؟" class="mb-4">@csrf
         <input type="hidden" name="to" value="{{ $to }}">
         <button class="btn btn-brand"><i class="bi bi-check2-circle"></i> ترحيل قيد واحد: مدين مصروف الإهلاك / دائن مجمع الإهلاك</button>
     </form>
@@ -39,7 +39,7 @@
     @forelse ($runs as $i => $run)
         <tr><td class="num">{{ $run->number }}</td><td class="num">{{ $run->run_date->format('Y-m-d') }}</td><td class="num">{{ amount($run->total) }}</td><td class="num">{{ count($run->lines) }}</td>
             <td>@if ($run->journalEntry)@can('journal.view')<a href="{{ route('journal.show', $run->journalEntry) }}" class="num">{{ $run->journalEntry->number }}</a>@else<span class="num">{{ $run->journalEntry->number }}</span>@endcan @endif</td>
-            <td>@if ($i === 0 && $runs->currentPage() === 1)<form method="POST" action="{{ route('depreciation.cancel', $run) }}" onsubmit="return confirm('إلغاء آخر قيد إهلاك بقيد عكسي؟')">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger">إلغاء</button></form>@endif</td></tr>
+            <td>@if ($i === 0 && $runs->currentPage() === 1)<form method="POST" action="{{ route('depreciation.cancel', $run) }}" data-confirm="إلغاء آخر قيد إهلاك بقيد عكسي؟">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger">إلغاء</button></form>@endif</td></tr>
     @empty
         <tr><td colspan="6" class="text-center text-muted py-3">لا توجد قيود إهلاك.</td></tr>
     @endforelse

@@ -23,9 +23,12 @@
     </div>
     <div class="card p-3">
         <div class="fw-bold mb-2"><span class="badge text-bg-primary rounded-pill">2</span> ارفع الملف وراجع قبل الترحيل</div>
-        <form method="POST" action="{{ route('opening-import.preview') }}" enctype="multipart/form-data" class="row g-2">@csrf
+        <form method="POST" action="{{ route('opening-import.preview') }}" enctype="multipart/form-data" data-no-date-check class="row g-2">@csrf
             <div class="col-6"><label class="form-label">تاريخ القيد</label><input type="date" class="form-control" name="entry_date" value="{{ old('entry_date', $date) }}" required></div>
             <div class="col-6"><label class="form-label">سعر الدولار (لحسابات الدولار بلا قيمة بالدينار)</label><input class="form-control num" name="rate" value="{{ old('rate', $rate) }}" inputmode="decimal"></div>
+            <div class="col-12"><label class="form-label">حساب الفرق (القيمة الدفترية للأصول وفرق باقي الأرصدة)</label>
+                <select class="form-select" name="diff_account_id">@foreach ($diffAccounts as $a)<option value="{{ $a->id }}" @selected(old('diff_account_id', $diffDefault) == $a->id)>{{ $a->code }} — {{ $a->name }}</option>@endforeach</select>
+                <div class="form-text">رأس المال افتراضياً: يُرحَّل الفرق إليه مباشرة دون تسوية لاحقة. ملف الأصول وملف باقي الحسابات يظهر كل منهما بقيمة مستقلة في رأس المال.</div></div>
             <div class="col-12"><label class="form-label">ملف إكسل (xlsx) أو CSV</label><input type="file" class="form-control" name="file" accept=".xlsx,.csv" required></div>
             <div class="col-12"><button class="btn btn-brand"><i class="bi bi-search"></i> قراءة ومراجعة</button></div>
         </form>
@@ -38,7 +41,7 @@
             <li>أضف العملاء والموردين (ومنهم الموردون بالدولار) من شاشاتهم.</li>
             <li>أدخل المخزون من «المخزون ← استيراد الرصيد الافتتاحي (إكسل)».</li>
             <li>أدخل باقي الأرصدة هنا: الصناديق، المصارف، خزنة الدولار، العملاء، الموردون، الأصول، الالتزامات، رأس المال.</li>
-            <li>الفرق بين المدين والدائن يذهب إلى «الأرصدة الافتتاحية». بعد الخطوتين يجب أن يصبح رصيده صفراً (إن أدخلت رأس المال) أو يُقفل إلى رأس المال بقيد.</li>
+            <li>الفرق بين المدين والدائن يذهب إلى <b>{{ \App\Support\OpeningCounter::account()->name }}</b> مباشرة (يمكن تغييره أعلاه أو من الإعدادات)، وكذلك مقابل المخزون الافتتاحي والأصول — فلا حاجة لقيد تسوية. لا تكتب رأس المال في الملف إن أردت أن يُحسب تلقائياً.</li>
             <li>راجع ميزان المراجعة وقارنه بميزان المنظومة السابقة.</li>
         </ol>
     </div>

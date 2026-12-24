@@ -17,7 +17,7 @@ use OpenSpout\Writer\XLSX\Writer;
 /**
  * القيد الافتتاحي من إكسل: أرصدة آخر المدة من المنظومة السابقة (ميزان المراجعة)
  * تُدخل دفعة واحدة: النقدية والمصارف وخزنة الدولار، العملاء، الموردون، الأصول، الالتزامات، رأس المال...
- * الفرق بين المدين والدائن (إن وُجد) يذهب لحساب «الأرصدة الافتتاحية».
+ * الفرق بين المدين والدائن (إن وُجد) يذهب لرأس المال (أو الحساب المختار في الإعدادات / شاشة الرفع).
  * المخزون لا يُدخل هنا: يُدخل من «استيراد الرصيد الافتتاحي للمخزون» حتى تتطابق الكميات مع القيمة.
  */
 class OpeningEntryImportService
@@ -119,8 +119,8 @@ class OpeningEntryImportService
             'الأصول الثابتة (أثاث، ديكور، أجهزة، سيارات...): سطر لكل أصل. اترك رقم الحساب فارغاً، اكتب اسم الأصل، وفي نوع الطرف «أصل»، والتكلفة في عمود المدين، وفي «رقم الحساب الرئيسي» تصنيفه: اسمه (مثل: الأثاث والديكورات) أو رقم حسابه (مثل 1201)، ثم تاريخ الشراء، ومجمع الإهلاك حتى تاريخ القيد، والفرع.',
             'تصنيف أصول غير موجود: اكتب اسمه الجديد في «رقم الحساب الرئيسي» ونسبة إهلاكه السنوية في «نسبة الإهلاك %» فيُفتح له حساب أصل وحساب مجمع إهلاك تحت الأصول الثابتة. يُسجل كل أصل في سجل الأصول ويُحسب إهلاكه الشهري بعد تاريخ القيد.',
             'العميل مدين لنا (عمود المدين)، والمورد دائن لنا (عمود الدائن). إن كان حسابه بالدولار اكتب المبلغ بالدولار أيضاً فيُنشأ حسابه بالدولار.',
-            'المخزون لا يُدخل هنا: استخدم «المخزون ← استيراد الرصيد الافتتاحي (إكسل)» حتى تتطابق الكميات مع القيمة. مقابله يذهب لحساب «الأرصدة الافتتاحية» أيضاً.',
-            'إذا لم يتوازن المدين والدائن يذهب الفرق إلى «الأرصدة الافتتاحية». بعد إدخال المخزون يجب أن يصبح رصيده صفراً أو يُقفل إلى رأس المال.',
+            'المخزون لا يُدخل هنا: استخدم «المخزون ← استيراد الرصيد الافتتاحي (إكسل)» حتى تتطابق الكميات مع القيمة. مقابله يذهب لنفس حساب الفرق (رأس المال افتراضياً).',
+            'إذا لم يتوازن المدين والدائن يذهب الفرق إلى رأس المال مباشرة (أو الحساب الذي تختاره في شاشة الرفع)، دون حاجة لقيد تسوية.',
             'التاريخ المقترح: أول يوم في السنة المالية.',
         ] as $line) {
             $w->addRow(Row::fromValues([$line]));
@@ -356,15 +356,34 @@ class OpeningEntryImportService
         return $parsed;
     }
 
-    public function import(array $parsed, string $date, string $file): JournalEntry
+    /** حسابات حقوق الملكية التي يمكن أن يُرحَّل لها فرق القيد (رأس المال افتراضياً) */
+    public function diffAccounts()
+    {
+        return Account::where('type', 'equity')->where('is_group', false)->where('is_active', true)
+            ->whereNotIn('system_key', ['current_year_pl', 'capital_reserve'])->orderBy('code')->get()
+            ->reject(fn ($a) => $a->isForeign())->values();
+    }
+
+    public function defaultDiffAccount(): Account
+    {
+        return \App\Support\OpeningCounter::account();
+    }
+
+    /** $diffAccount: حساب الفرق (القيمة الدفترية للأصول وفرق باقي الأرصدة) — رأس المال افتراضياً */
+    public function import(array $parsed, string $date, string $file, ?Account $diffAccount = null): JournalEntry
     {
         if ($parsed['errors'] > 0) {
             throw new AccountingException('صحّح الأخطاء في الملف أولاً.');
         }
-        return \Illuminate\Support\Facades\DB::transaction(fn () => $this->post($parsed, $date, $file));
+        $diffAccount ??= $this->defaultDiffAccount();
+        if (! $this->diffAccounts()->contains('id', $diffAccount->id)) {
+            throw new AccountingException('حساب الفرق يجب أن يكون من حسابات حقوق الملكية.');
+        }
+
+        return \Illuminate\Support\Facades\DB::transaction(fn () => $this->post($parsed, $date, $file, $diffAccount));
     }
 
-    private function post(array $parsed, string $date, string $file): JournalEntry
+    private function post(array $parsed, string $date, string $file, Account $diffAccount): JournalEntry
     {
         $lines = [];
         $created = 0;
@@ -407,9 +426,18 @@ class OpeningEntryImportService
             }
             $lines[] = $line;
         }
+        // الفرق: سطران منفصلان في نفس الحساب — القيمة الدفترية للأصول الثابتة، وفرق باقي الأرصدة
         $diff = Money::toMinor($parsed['difference']);
-        if ($diff !== 0) {
-            $lines[] = ['account' => 'opening_balances', ($diff > 0 ? 'credit' : 'debit') => Money::fromMinor(abs($diff)), 'memo' => 'فرق الأرصدة الافتتاحية'];
+        $assetNet = 0;
+        foreach ($parsed['rows'] as $r) {
+            if (($r['create']['type'] ?? null) === 'asset') {
+                $assetNet += Money::toMinor($r['debit'] ?? 0) - Money::toMinor($r['credit'] ?? 0);
+            }
+        }
+        foreach ([[$assetNet, 'القيمة الدفترية للأصول الثابتة (التكلفة − مجمع الإهلاك)'], [$diff - $assetNet, 'فرق الأرصدة الافتتاحية']] as [$v, $memo]) {
+            if ($v !== 0) {
+                $lines[] = ['account_id' => $diffAccount->id, ($v > 0 ? 'credit' : 'debit') => Money::fromMinor(abs($v)), 'memo' => $memo];
+            }
         }
         $entry = $this->journal->post(['entry_date' => $date, 'description' => "قيد افتتاحي — أرصدة أول المدة من ملف {$file}",
             'source_type' => 'opening', 'lines' => $lines], ['exact' => true]);
@@ -476,7 +504,7 @@ class OpeningEntryImportService
             'تاريخ الشراء: بصيغة 2023-01-15 أو 15/01/2023. يجب أن يكون قبل تاريخ القيد.',
             'التكلفة: قيمة الشراء الأصلية بالدينار.',
             'مجمع الإهلاك: ما أُهلك من الأصل حتى تاريخ القيد (من المنظومة السابقة). أصل جديد لم يُهلك: اتركه فارغاً. يجب أن يكون أقل من التكلفة.',
-            'الناتج: مدين حساب التصنيف بالتكلفة، ودائن مجمع إهلاكه بالمتراكم، والفرق (القيمة الدفترية) يذهب إلى «الأرصدة الافتتاحية». ويُسجل كل أصل في سجل الأصول ويبدأ إهلاكه الشهري بعد تاريخ القيد.',
+            'الناتج: مدين حساب التصنيف بالتكلفة، ودائن مجمع إهلاكه بالمتراكم، والفرق (القيمة الدفترية) يذهب إلى رأس المال في سطر مستقل. ويُسجل كل أصل في سجل الأصول ويبدأ إهلاكه الشهري بعد تاريخ القيد.',
             'لا تُدخل هذه الأصول مرة أخرى من شاشة «أصل جديد»، ولا تكتب رصيداً إجمالياً على حسابات الأصول في قالب القيد الافتتاحي.',
             'يمكن رفع هذا الملف وحده، أو نسخ الأصول إلى قالب القيد الافتتاحي العام (نوع الطرف «أصل»).',
         ] as $line) {

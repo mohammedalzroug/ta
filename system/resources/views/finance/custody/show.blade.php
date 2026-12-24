@@ -17,7 +17,7 @@
         'refund' => ['رد الباقي للصندوق', 'bi-box-arrow-in-down-right', 'btn-outline-success', 'إلى صندوق / مصرف', $boxes],
     ] as $type => [$title, $icon, $btn, $accLabel, $list])
         <div class="col-md-4">
-            <form method="POST" action="{{ route('custody.move', [$account, $type]) }}" class="card p-3 h-100" onsubmit="return confirm('{{ $title }}؟')">
+            <form method="POST" action="{{ route('custody.move', [$account, $type]) }}" class="card p-3 h-100" data-confirm="{{ $title }}؟">
                 @csrf
                 <div class="fw-semibold mb-2"><i class="bi {{ $icon }}"></i> {{ $title }}</div>
                 <div class="row g-2">

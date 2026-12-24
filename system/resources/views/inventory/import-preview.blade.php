@@ -33,7 +33,7 @@
     </tbody>
 </table></div></div>
 @unless ($p['errors'])
-    <form method="POST" action="{{ route('stock-import.store') }}" onsubmit="if (!confirm('ترحيل الرصيد الافتتاحي؟')) return false; this.querySelector('button').disabled = true;">@csrf
+    <form method="POST" action="{{ route('stock-import.store') }}" data-confirm="ترحيل الرصيد الافتتاحي؟" onsubmit="this.querySelector('button').disabled = true;">@csrf
         <input type="hidden" name="token" value="{{ $token }}">
         <button class="btn btn-brand btn-lg"><i class="bi bi-check2-circle"></i> ترحيل الرصيد الافتتاحي</button>
     </form>

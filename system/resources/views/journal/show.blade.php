@@ -52,7 +52,7 @@
         <div class="card p-3 no-print" style="max-width:640px">
             <div class="fw-bold mb-1"><i class="bi bi-arrow-counterclockwise"></i> عكس القيد</div>
             <div class="small text-muted mb-2">القيود المرحّلة لا تُحذف ولا تُعدّل. للتصحيح يُنشأ قيد عكسي يلغي أثر هذا القيد، ثم تُدخل القيد الصحيح.</div>
-            <form method="POST" action="{{ route('journal.reverse', $entry) }}" class="row g-2" onsubmit="return confirm('تأكيد عكس القيد {{ $entry->number }}؟')">
+            <form method="POST" action="{{ route('journal.reverse', $entry) }}" class="row g-2" data-confirm="تأكيد عكس القيد {{ $entry->number }}؟">
                 @csrf
                 <div class="col-5 col-md-4"><input type="date" class="form-control" name="date" value="{{ now()->toDateString() }}" required></div>
                 <div class="col-7 col-md-6"><input class="form-control" name="reason" placeholder="سبب العكس" required></div>

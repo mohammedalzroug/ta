@@ -71,7 +71,7 @@
     const f = n => n.toLocaleString('en-US', {minimumFractionDigits: 3, maximumFractionDigits: 3});
     const calc = () => { const v = parseFloat(g.value) || 0, fee = Math.round(v * rate * 10) / 1000; document.getElementById('fee').textContent = f(fee); document.getElementById('net').textContent = f(v - fee); };
     g.addEventListener('input', calc); calc();
-    document.getElementById('csform').addEventListener('submit', e => { if (!confirm('ترحيل التسوية؟')) e.preventDefault(); });
+    document.getElementById('csform').dataset.confirm = 'ترحيل التسوية؟';
 })();
 </script>
 @endpush

@@ -61,7 +61,7 @@
         @else
             <div class="text-muted small mb-2">يُنشأ المفتاح تلقائياً عند تفعيل الربط.</div>
         @endif
-        <form method="POST" action="{{ route('web-api.key') }}" class="mt-2" onsubmit="return confirm('إنشاء مفتاح جديد؟ سيتوقف المفتاح الحالي في الموقع.')">@csrf
+        <form method="POST" action="{{ route('web-api.key') }}" class="mt-2" data-confirm="إنشاء مفتاح جديد؟ سيتوقف المفتاح الحالي في الموقع.">@csrf
             <button class="btn btn-sm btn-outline-danger"><i class="bi bi-arrow-repeat"></i> {{ $key ? 'إنشاء مفتاح جديد' : 'إنشاء مفتاح' }}</button>
         </form>
     </div>

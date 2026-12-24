@@ -233,8 +233,8 @@
     });
     results.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) pick(last[b.dataset.i]); });
 
+    document.getElementById('retform').dataset.confirm = 'ترحيل {{ $sale ? 'المرتجع' : 'المردود' }}؟ لا يمكن تعديله بعد الترحيل.';
     document.getElementById('retform').addEventListener('submit', e => {
-        if (!confirm('ترحيل {{ $sale ? 'المرتجع' : 'المردود' }}؟ لا يمكن تعديله بعد الترحيل.')) { e.preventDefault(); return; }
         party.disabled = false;
         document.getElementById('submit').disabled = true;
     });

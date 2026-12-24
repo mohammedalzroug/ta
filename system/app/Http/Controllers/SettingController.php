@@ -31,8 +31,9 @@ class SettingController extends Controller
             'salary_days' => 'nullable|integer|min:20|max:31',
             'overtime_rate' => 'nullable|numeric|min:0|max:5',
             'shift_idle_hours' => 'nullable|integer|min:1|max:24',
+            'opening_counter' => ['nullable', Rule::in(array_keys(\App\Support\OpeningCounter::OPTIONS))],
         ], ['work_start.regex' => 'اكتب الوقت مثل 09:00', 'work_end.regex' => 'اكتب الوقت مثل 17:00']);
-        foreach (['work_start', 'work_end', 'salary_days', 'overtime_rate', 'shift_idle_hours'] as $k) {
+        foreach (['work_start', 'work_end', 'salary_days', 'overtime_rate', 'shift_idle_hours', 'opening_counter'] as $k) {
             if (blank($data[$k] ?? null)) {
                 unset($data[$k]); // يبقى الإعداد الحالي
             }

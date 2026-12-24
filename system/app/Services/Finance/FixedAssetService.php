@@ -88,8 +88,8 @@ class FixedAssetService
             ]);
             $lines = match ($funding) {
                 'cash' => [['account_id' => $cat->asset_account_id, 'debit' => $a->cost], ['account' => $money, 'credit' => $a->cost]],
-                'opening' => array_merge([['account_id' => $cat->asset_account_id, 'debit' => $a->cost], ['account' => 'opening_balances', 'credit' => $a->cost]],
-                    $accum > 0 ? [['account' => 'opening_balances', 'debit' => $a->accumulated], ['account_id' => $cat->accum_account_id, 'credit' => $a->accumulated]] : []),
+                'opening' => array_merge([['account_id' => $cat->asset_account_id, 'debit' => $a->cost], ['account' => \App\Support\OpeningCounter::key(), 'credit' => $a->cost]],
+                    $accum > 0 ? [['account' => \App\Support\OpeningCounter::key(), 'debit' => $a->accumulated], ['account_id' => $cat->accum_account_id, 'credit' => $a->accumulated]] : []),
                 default => [],
             };
             if ($lines) {

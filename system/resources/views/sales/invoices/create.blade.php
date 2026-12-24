@@ -654,17 +654,18 @@
             || '<div class="p-3 text-muted small">لا توجد فواتير معلقة.</div>';
     }
     document.getElementById('hold').onclick = () => {
-        if (!box.children.length && !svcBox.children.length) { alert('السلة فارغة.'); return; }
+        if (!box.children.length && !svcBox.children.length) { uiAlert('السلة فارغة.'); return; }
         const list = held();
         list.unshift({at: new Date().toLocaleString('en-GB', {hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit'}), customer, lines: cartData(), services: svcData(), total: totals().total});
         saveHeld(list); resetCart();
     };
-    document.getElementById('clear-cart').onclick = () => { if ((box.children.length || svcBox.children.length) && confirm('إلغاء الفاتورة الحالية وتفريغ السلة؟')) resetCart(); };
-    document.getElementById('held-list').addEventListener('click', e => {
-        const r = e.target.closest('[data-restore]'), d = e.target.closest('[data-drop]'), list = held();
-        if (d && confirm('حذف الفاتورة المعلقة؟')) { list.splice(+d.dataset.drop, 1); saveHeld(list); }
+    document.getElementById('clear-cart').onclick = async () => { if ((box.children.length || svcBox.children.length) && await uiConfirm('إلغاء الفاتورة الحالية وتفريغ السلة؟')) resetCart(); };
+    document.getElementById('held-list').addEventListener('click', async e => {
+        const r = e.target.closest('[data-restore]'), d = e.target.closest('[data-drop]');
+        if (d && await uiConfirm('حذف الفاتورة المعلقة؟')) { const list = held(); list.splice(+d.dataset.drop, 1); saveHeld(list); }
         if (r) {
-            if (box.children.length && !confirm('السلة الحالية ستُستبدل. متابعة؟')) return;
+            if (box.children.length && !(await uiConfirm('السلة الحالية ستُستبدل. متابعة؟'))) return;
+            const list = held();
             const h = list.splice(+r.dataset.restore, 1)[0]; saveHeld(list); resetCart();
             if (h.customer) setCustomer(h.customer);
             h.lines.slice().reverse().forEach(l => addItem(l.item, {...l, force: true}));
@@ -681,7 +682,7 @@
         let stream, running = false;
         const detector = new BarcodeDetector();
         camBtn.onclick = async () => {
-            try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}}); } catch (e) { alert('تعذر فتح الكاميرا: ' + e.message); return; }
+            try { stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}}); } catch (e) { uiError('تعذر فتح الكاميرا: ' + e.message); return; }
             video.srcObject = stream; await video.play(); running = true;
             bootstrap.Modal.getOrCreateInstance(modalEl).show();
             const loop = async () => {
@@ -712,8 +713,9 @@
     const newUuid = () => { const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
         const h = [...b].map(x => x.toString(16).padStart(2, '0')).join(''); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`; };
     document.getElementById('client-uuid').value = newUuid();
+    document.getElementById('saleform').setAttribute('data-confirm-js', '');
     document.getElementById('saleform').addEventListener('submit', async e => {
-        if (!POS && !confirm('حفظ فاتورة الجملة؟ لا يمكن تعديلها بعد الحفظ.')) { e.preventDefault(); return; }
+        if (!confirmSubmit(e, POS ? '' : 'حفظ فاتورة الجملة؟ لا يمكن تعديلها بعد الحفظ.')) return;
         document.getElementById('submit').disabled = true;
         if (!POS || !window.POS_OFFLINE) return;
         // نقطة البيع: إذا لم يتوفر اتصال بالخادم تُحفظ الفاتورة على الجهاز وتُرسل لاحقاً

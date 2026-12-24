@@ -18,7 +18,7 @@
 </div>
 @if ($ex->status === 'pending')
     <div class="card p-3" style="max-width:640px">
-        <form method="POST" action="{{ route('currency.receive', $ex) }}" onsubmit="return confirm('تأكيد استلام الدولار في الخزنة؟')">
+        <form method="POST" action="{{ route('currency.receive', $ex) }}" data-confirm="تأكيد استلام الدولار في الخزنة؟">
             @csrf
             <div class="fw-semibold mb-2">استلام الدولار</div>
             <div class="row g-2">

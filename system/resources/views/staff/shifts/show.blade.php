@@ -176,8 +176,8 @@
 </div>
 @push('scripts')
 <script>
-document.getElementById('closeform')?.addEventListener('submit', e => { if (!confirm('إقفال الوردية وترحيل الفروقات والإيراد؟')) e.preventDefault(); });
-document.getElementById('submitform')?.addEventListener('submit', e => { if (!confirm('تسليم الوردية للمحاسب؟')) e.preventDefault(); });
+{ const f = document.getElementById('closeform'); if (f) f.dataset.confirm = 'إقفال الوردية وترحيل الفروقات والإيراد؟'; }
+{ const f = document.getElementById('submitform'); if (f) f.dataset.confirm = 'تسليم الوردية للمحاسب؟'; }
 const counted = document.getElementById('counted');
 if (counted) {
     const expected = {{ (float) ($s['expected_cash'] ?? 0) }};

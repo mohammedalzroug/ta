@@ -37,7 +37,7 @@
     document.getElementById('curlbl').textContent = cur === 'USD' ? 'دولار' : 'دينار';
     document.getElementById('rate-box').classList.toggle('d-none', cur !== 'USD');
     cust.addEventListener('change', () => { if (cust.value) location = @json(route('customer-receipts.create')) + '?customer_id=' + cust.value; });
-    document.getElementById('rcform').addEventListener('submit', e => { if (!confirm('تسجيل القبض وترحيل قيده؟')) e.preventDefault(); });
+    document.getElementById('rcform').dataset.confirm = 'تسجيل القبض وترحيل قيده؟';
 })();
 </script>
 @endpush

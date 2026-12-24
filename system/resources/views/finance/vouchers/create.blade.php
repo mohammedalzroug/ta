@@ -77,7 +77,7 @@
         const grp = [...sel.querySelectorAll('optgroup')].find(g => g.dataset.type === a.type) || sel;
         const o = new Option(a.label, a.id); grp.appendChild(o); sel.value = a.id; sel.dispatchEvent(new Event('change', {bubbles: true}));
     });
-    document.getElementById('vform').addEventListener('submit', e => { if (!confirm('ترحيل السند؟')) e.preventDefault(); });
+    document.getElementById('vform').dataset.confirm = 'ترحيل السند؟';
 })();
 </script>
 @endpush

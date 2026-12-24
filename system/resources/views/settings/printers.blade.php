@@ -18,7 +18,7 @@
                 <td class="small">{{ collect($p->documents)->map(fn ($d) => \App\Models\Printer::DOCUMENTS[$d] ?? $d)->join('، ') ?: '—' }}</td>
                 <td class="small">{{ $p->branch?->name ?? 'كل الفروع' }}</td>
                 <td class="text-nowrap"><a href="{{ route('printers.edit', $p) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a>
-                    <form method="POST" action="{{ route('printers.destroy', $p) }}" class="d-inline" onsubmit="return confirm('حذف الطابعة؟')">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form></td>
+                    <form method="POST" action="{{ route('printers.destroy', $p) }}" class="d-inline" data-confirm="حذف الطابعة؟">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form></td>
             </tr>
         @empty
             <tr><td colspan="5" class="text-muted text-center py-4">لا توجد طابعات معرّفة. الإيصال يُطبع بمقاس 80 مم افتراضياً.</td></tr>

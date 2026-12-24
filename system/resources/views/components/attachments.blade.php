@@ -34,7 +34,7 @@
                 <div class="d-flex justify-content-center gap-1">
                     <a class="btn btn-sm btn-light py-0" href="{{ route('attachments.show', [$f, 'download' => 1]) }}" title="تنزيل"><i class="bi bi-download"></i></a>
                     @if (\App\Http\Controllers\AttachmentController::canDelete($u, $f))
-                    <form method="POST" action="{{ route('attachments.destroy', $f) }}" onsubmit="return confirm('حذف هذا المرفق؟')">@csrf @method('DELETE')
+                    <form method="POST" action="{{ route('attachments.destroy', $f) }}" data-confirm="حذف هذا المرفق؟">@csrf @method('DELETE')
                         <button class="btn btn-sm btn-light py-0 text-danger" title="حذف"><i class="bi bi-trash"></i></button></form>
                     @endif
                 </div>

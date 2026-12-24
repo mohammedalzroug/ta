@@ -40,7 +40,7 @@
         <form method="POST" action="{{ route('purchase-requests.status', $pr) }}">@csrf<input type="hidden" name="status" value="sent"><button class="btn btn-outline-primary"><i class="bi bi-send"></i> أُرسل للمورد</button></form>
     @endif
     <form method="POST" action="{{ route('purchase-requests.status', $pr) }}">@csrf<input type="hidden" name="status" value="received"><button class="btn btn-outline-success"><i class="bi bi-check2-all"></i> تم الشراء</button></form>
-    <form method="POST" action="{{ route('purchase-requests.status', $pr) }}" onsubmit="return confirm('إلغاء الطلب؟')">@csrf<input type="hidden" name="status" value="cancelled"><button class="btn btn-outline-danger"><i class="bi bi-x-circle"></i> إلغاء</button></form>
+    <form method="POST" action="{{ route('purchase-requests.status', $pr) }}" data-confirm="إلغاء الطلب؟">@csrf<input type="hidden" name="status" value="cancelled"><button class="btn btn-outline-danger"><i class="bi bi-x-circle"></i> إلغاء</button></form>
 </div>
 @if ($pr->lines->whereNull('item_id')->count())<div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> عند التحويل لفاتورة شراء تُنسخ الأصناف المعرّفة تلقائياً، والأصناف الجديدة تُعرض لك لتعريفها بزر «صنف جديد» داخل الفاتورة.</div>@endif
 @endif

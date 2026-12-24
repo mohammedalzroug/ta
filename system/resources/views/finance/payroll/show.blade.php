@@ -60,8 +60,8 @@
 @endif
 </form>
 @if ($draft)
-    <form method="POST" action="{{ route('payroll.post', $p) }}" id="postform" onsubmit="return confirm('ترحيل الكشف؟ لن يمكن تعديله بعد ذلك.')">@csrf</form>
-    <form method="POST" action="{{ route('payroll.destroy', $p) }}" id="delform" onsubmit="return confirm('حذف المسودة؟')">@csrf @method('DELETE')</form>
+    <form method="POST" action="{{ route('payroll.post', $p) }}" id="postform" data-confirm="ترحيل الكشف؟ لن يمكن تعديله بعد ذلك.">@csrf</form>
+    <form method="POST" action="{{ route('payroll.destroy', $p) }}" id="delform" data-confirm="حذف المسودة؟">@csrf @method('DELETE')</form>
 @endif
 @if ($p->status !== 'draft')
 <div class="card mb-3 no-print" style="max-width:760px">
