@@ -156,4 +156,58 @@ class QuickAccountHandoverTest extends TestCase
         // المحاسب يرى كل شيء
         $this->actingAs($this->admin)->get(route('shifts.show', $shift))->assertSee('حركة الخزينة من المبيعات');
     }
+
+    public function test_dedicated_fixed_assets_template_downloads_fills_and_posts(): void
+    {
+        app(\App\Services\Finance\FixedAssetService::class)->seedDefaults();
+        $admin = $this->admin;
+        $res = $this->actingAs($admin)->get(route('opening-import.template', ['scope' => 'assets']))->assertOk();
+        $tpl = $res->baseResponse->getFile()->getPathname();
+        $read = function ($file, $sheetNo = 1) {
+            $r = new \OpenSpout\Reader\XLSX\Reader;
+            $r->open($file);
+            $out = [];
+            foreach ($r->getSheetIterator() as $i => $sheet) {
+                if ($i === $sheetNo) {
+                    foreach ($sheet->getRowIterator() as $row) {
+                        $out[] = $row->toArray();
+                    }
+                }
+            }
+            $r->close();
+
+            return $out;
+        };
+        $rows = $read($tpl);
+        $this->assertSame(array_values(OpeningEntryImportService::ASSET_COLUMNS), $rows[0]);
+        $this->assertStringContainsString('الأثاث والديكورات', implode(' ', array_column($read($tpl, 2), 0)));
+        $this->get(route('assets.index'))->assertSee('قالب إكسل للأصول');
+
+        // تعبئة القالب كما هو (مع ترك سطر المثال) ورفعه
+        $w = new \OpenSpout\Writer\XLSX\Writer;
+        $file = tempnam(sys_get_temp_dir(), 'as').'.xlsx';
+        $w->openToFile($file);
+        foreach ([$rows[0], $rows[1],
+            ['ديكور الفرع', 'الأثاث والديكورات', '', new \DateTimeImmutable('2023-01-15'), 24000, 4800, '', ''],
+            ['كاشير وطابعة', '1212', Branch::first()->name, '10/02/2024', 6000, '', '', 'جهاز جديد'],
+            ['مصاريف تجهيز المحل', 'مصاريف التأسيس', '', '2022-03-01', 9000, 3600, 20, ''],
+        ] as $r) {
+            $w->addRow(\OpenSpout\Common\Entity\Row::fromValues($r));
+        }
+        $w->close();
+        $svc = app(OpeningEntryImportService::class);
+        $p = $svc->parse($file, 'xlsx', null);
+        $this->assertSame(0, $p['errors'], json_encode(array_column($p['rows'], 'errors'), JSON_UNESCAPED_UNICODE));
+        $this->assertCount(3, $p['rows']);
+        $svc->import($p, now()->startOfYear()->toDateString(), 'assets.xlsx');
+        $assets = \App\Models\FixedAsset::with('category')->orderBy('id')->get();
+        $this->assertSame(['ديكور الفرع', 'كاشير وطابعة', 'مصاريف تجهيز المحل'], $assets->pluck('name')->all());
+        $this->assertSame(['24000.000', '4800.000'], [$assets[0]->cost, $assets[0]->accumulated]);
+        $this->assertSame('أجهزة الحاسوب والبرمجيات', $assets[1]->category->name);
+        $this->assertSame('2024-02-10', $assets[1]->acquired_at->toDateString());
+        $this->assertSame(20.0, (float) $assets[2]->category->rate);
+        // القيمة الدفترية 30600 تذهب للأرصدة الافتتاحية
+        $ob = app(\App\Services\Purchasing\TreasuryService::class)->balance(Account::bySystemKey('opening_balances'));
+        $this->assertEquals(30600000, $ob['base']); // دائن 30600 (بالوحدات الصغرى)
+    }
 }

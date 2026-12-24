@@ -3,6 +3,8 @@
 @section('content')
 <x-page-header title="سجل الأصول الثابتة">
     <a href="{{ route('assets.create') }}" class="btn btn-brand"><i class="bi bi-plus-lg"></i> أصل جديد</a>
+    @can('journal.create')<a href="{{ route('opening-import.template', ['scope' => 'assets']) }}" class="btn btn-outline-success" title="لإدخال أصول المنظومة السابقة دفعة واحدة مع مجمع إهلاكها، ثم رفعه من «قيد افتتاحي من إكسل»"><i class="bi bi-file-earmark-excel"></i> قالب إكسل للأصول</a>
+    <a href="{{ route('opening-import.create') }}" class="btn btn-outline-secondary"><i class="bi bi-upload"></i> رفع الأصول (قيد افتتاحي)</a>@endcan
     @can('assets.depreciate')<a href="{{ route('depreciation.index') }}" class="btn btn-outline-secondary"><i class="bi bi-graph-down"></i> الإهلاك</a>@endcan
 </x-page-header>
 <form class="d-flex gap-2 mb-3" method="GET" style="max-width:420px">

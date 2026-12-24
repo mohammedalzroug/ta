@@ -27,10 +27,11 @@ class OpeningImportController extends Controller
     public function template(Request $request, OpeningEntryImportService $service)
     {
         $path = tempnam(sys_get_temp_dir(), 'ope').'.xlsx';
-        $all = $request->query('scope') === 'all';
-        $service->template($path, $all ? 'all' : 'balance');
+        $scope = in_array($request->query('scope'), ['all', 'assets'], true) ? $request->query('scope') : 'balance';
+        $service->template($path, $scope);
+        $name = ['all' => 'قيد-افتتاحي-كل-الحسابات.xlsx', 'assets' => 'قالب-الأصول-الثابتة.xlsx', 'balance' => 'قيد-افتتاحي.xlsx'][$scope];
 
-        return response()->download($path, $all ? 'قيد-افتتاحي-كل-الحسابات.xlsx' : 'قيد-افتتاحي.xlsx')->deleteFileAfterSend();
+        return response()->download($path, $name)->deleteFileAfterSend();
     }
 
     public function preview(Request $request, OpeningEntryImportService $service)

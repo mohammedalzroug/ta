@@ -11,6 +11,7 @@
         <div class="d-flex flex-wrap gap-2">
             <a href="{{ route('opening-import.template') }}" class="btn btn-outline-success"><i class="bi bi-file-earmark-excel"></i> قالب حسابات الميزانية</a>
             <a href="{{ route('opening-import.template', ['scope' => 'all']) }}" class="btn btn-outline-secondary"><i class="bi bi-file-earmark-spreadsheet"></i> كل الحسابات (للنقل أثناء السنة)</a>
+            <a href="{{ route('opening-import.template', ['scope' => 'assets']) }}" class="btn btn-outline-primary"><i class="bi bi-building"></i> قالب الأصول الثابتة</a>
         </div>
         <div class="form-text">الأعمدة: رقم الحساب، اسم الحساب، <b>مدين</b>، <b>دائن</b>، المبلغ بالدولار (لحسابات الدولار)، ملاحظة. العملاء والموردون موجودون في القالب بحساباتهم.</div>
         <div class="border-top mt-2 pt-2 small"><b>حساب غير موجود في دليل الحسابات؟</b> طريقتان:

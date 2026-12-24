@@ -38,6 +38,23 @@ class OpeningEntryImportService
         'asset_rate' => 'نسبة الإهلاك % (لتصنيف أصول جديد)',
     ];
 
+    /** أسماء أعمدة بديلة (قالب الأصول الثابتة) */
+    public const ALIASES = [
+        'name' => ['اسم الأصل'],
+        'parent' => ['التصنيف', 'تصنيف الأصل'],
+        'debit' => ['التكلفة', 'تكلفة الأصل'],
+        'acquired' => ['تاريخ الشراء'],
+        'accum' => ['مجمع الإهلاك'],
+        'branch' => ['الفرع'],
+        'asset_rate' => ['نسبة الإهلاك %', 'نسبة الإهلاك'],
+    ];
+
+    /** أعمدة قالب الأصول الثابتة بالترتيب */
+    public const ASSET_COLUMNS = [
+        'name' => 'اسم الأصل', 'parent' => 'التصنيف', 'branch' => 'الفرع', 'acquired' => 'تاريخ الشراء',
+        'debit' => 'التكلفة', 'accum' => 'مجمع الإهلاك', 'asset_rate' => 'نسبة الإهلاك % (لتصنيف جديد فقط)', 'memo' => 'ملاحظة',
+    ];
+
     public const PARTIES = ['عميل' => 'customer', 'مورد' => 'supplier', 'أصل' => 'asset', 'اصل' => 'asset', 'أصل ثابت' => 'asset', 'اصل ثابت' => 'asset'];
 
     public function __construct(private JournalService $journal) {}
@@ -54,6 +71,11 @@ class OpeningEntryImportService
 
     public function template(string $path, string $scope = 'balance'): void
     {
+        if ($scope === 'assets') {
+            $this->assetTemplate($path);
+
+            return;
+        }
         $w = new Writer;
         $w->openToFile($path);
         $sheet = $w->getCurrentSheet();
@@ -129,11 +151,21 @@ class OpeningEntryImportService
                 // يقبل «مدين» و«دائن» دون (د.ل)
                 $idx = array_search($this->clean(preg_replace('/\s*\(.*\)$/u', '', $title)), $header, true);
             }
+            foreach (self::ALIASES[$key] ?? [] as $alias) {
+                if ($idx === false) {
+                    $idx = array_search($this->clean($alias), $header, true);
+                }
+            }
+            if ($idx === false && $key === 'asset_rate') {
+                $idx = array_search($this->clean(self::ASSET_COLUMNS['asset_rate']), $header, true);
+            }
             if ($idx !== false) {
                 $map[$key] = $idx;
             }
         }
-        foreach (['debit', 'credit'] as $req) {
+        // قالب الأصول الثابتة: لا عمود «نوع الطرف» ولا «دائن» — كل سطر أصل
+        $assetsOnly = ! isset($map['party']) && ! isset($map['code']) && isset($map['acquired']);
+        foreach ($assetsOnly ? ['debit'] : ['debit', 'credit'] as $req) {
             if (! isset($map[$req])) {
                 throw new AccountingException('عمود «'.self::COLUMNS[$req].'» غير موجود. استخدم القالب من نفس الشاشة.');
             }
@@ -165,7 +197,7 @@ class OpeningEntryImportService
                 continue; // حساب بلا رصيد
             }
             $errors = [];
-            if ((self::PARTIES[$this->clean($get('party'))] ?? self::PARTIES[$get('party')] ?? null) === 'asset') {
+            if ($assetsOnly || (self::PARTIES[$this->clean($get('party'))] ?? self::PARTIES[$get('party')] ?? null) === 'asset') {
                 $rows[] = $r = $this->assetRow($r, $get, $d, $c, $u, $categories, $branches);
                 if (! $r['errors']) {
                     $debit += Money::toMinor($r['debit'] ?? 0);
@@ -376,6 +408,65 @@ class OpeningEntryImportService
     }
 
     /** حسابات الأصول الثابتة ومجمعات إهلاكها: تُدخل بسطر لكل أصل */
+    /** قالب مستقل للأصول الثابتة: سطر لكل أصل، مع ورقة بالتصنيفات والفروع */
+    private function assetTemplate(string $path): void
+    {
+        $w = new Writer;
+        $w->openToFile($path);
+        $sheet = $w->getCurrentSheet();
+        $sheet->setName('الأصول الثابتة');
+        $sheet->setSheetView(new SheetView(rightToLeft: true, freezeRow: 2));
+        $sheet->setColumnWidth(36, 1);
+        $sheet->setColumnWidth(28, 2);
+        $sheet->setColumnWidth(18, 3, 4, 5, 6);
+        $sheet->setColumnWidth(24, 7);
+        $sheet->setColumnWidth(30, 8);
+        $w->addRow(Row::fromValuesWithStyle(array_values(self::ASSET_COLUMNS), (new Style)->withFontBold(true)->withBackgroundColor('DDE7FB')));
+        $categories = \App\Models\AssetCategory::with('assetAccount')->where('is_active', true)->orderBy('id')->get();
+        $branches = \App\Models\Branch::where('is_active', true)->orderBy('id')->get();
+        // سطر مثال يُحذف أو يُستبدل (بلا تكلفة فلا يُقرأ)
+        $w->addRow(Row::fromValuesWithStyle(['مثال: ديكور واجهة المحل (احذف هذا السطر)', $categories->first()?->name, $branches->first()?->name, '2023-01-15', null, null, null, 'التكلفة 24000 ومجمع الإهلاك 4800 مثلاً'],
+            (new Style)->withFontItalic(true)->withFontColor('888888')));
+
+        $ref = $w->addNewSheetAndMakeItCurrent();
+        $ref->setName('التصنيفات والفروع');
+        $ref->setSheetView(new SheetView(rightToLeft: true));
+        $ref->setColumnWidth(34, 1);
+        $ref->setColumnWidth(16, 2, 3);
+        $ref->setColumnWidth(30, 4);
+        $bold = (new Style)->withFontBold(true)->withBackgroundColor('DDE7FB');
+        $w->addRow(Row::fromValuesWithStyle(['التصنيف (انسخه كما هو)', 'رقم حسابه', 'نسبة الإهلاك %', 'مجمع إهلاكه'], $bold));
+        foreach ($categories as $c) {
+            $w->addRow(Row::fromValues([$c->name, $c->assetAccount?->code, (float) $c->rate, $c->accumAccount?->code]));
+        }
+        $w->addRow(Row::fromValues([]));
+        $w->addRow(Row::fromValuesWithStyle(['الفرع (انسخه كما هو)', 'رمزه'], $bold));
+        foreach ($branches as $b) {
+            $w->addRow(Row::fromValues([$b->name, $b->code]));
+        }
+
+        $help = $w->addNewSheetAndMakeItCurrent();
+        $help->setName('تعليمات');
+        $help->setSheetView(new SheetView(rightToLeft: true));
+        $help->setColumnWidth(120, 1);
+        foreach ([
+            'سطر لكل أصل. يُرفع الملف من «القيود ← قيد افتتاحي من إكسل» بتاريخ القيد الافتتاحي (أول يوم في السنة المالية).',
+            'اسم الأصل: وصف واضح (مثل: ديكور الفرع الثاني، كاشير وطابعة، مكيف الفرع الرئيسي).',
+            'التصنيف: انسخه من ورقة «التصنيفات والفروع» أو اكتب رقم حسابه (مثل 1201).',
+            'تصنيف غير موجود (مثل: مصاريف التأسيس): اكتب اسمه الجديد واكتب «نسبة الإهلاك %» السنوية (مثلاً 20 = خمس سنوات). يُفتح له حساب أصل وحساب مجمع إهلاك تلقائياً.',
+            'الفرع: اسمه أو رمزه. إن كان للمحل فرع واحد يمكن تركه فارغاً.',
+            'تاريخ الشراء: بصيغة 2023-01-15 أو 15/01/2023. يجب أن يكون قبل تاريخ القيد.',
+            'التكلفة: قيمة الشراء الأصلية بالدينار.',
+            'مجمع الإهلاك: ما أُهلك من الأصل حتى تاريخ القيد (من المنظومة السابقة). أصل جديد لم يُهلك: اتركه فارغاً. يجب أن يكون أقل من التكلفة.',
+            'الناتج: مدين حساب التصنيف بالتكلفة، ودائن مجمع إهلاكه بالمتراكم، والفرق (القيمة الدفترية) يذهب إلى «الأرصدة الافتتاحية». ويُسجل كل أصل في سجل الأصول ويبدأ إهلاكه الشهري بعد تاريخ القيد.',
+            'لا تُدخل هذه الأصول مرة أخرى من شاشة «أصل جديد»، ولا تكتب رصيداً إجمالياً على حسابات الأصول في قالب القيد الافتتاحي.',
+            'يمكن رفع هذا الملف وحده، أو نسخ الأصول إلى قالب القيد الافتتاحي العام (نوع الطرف «أصل»).',
+        ] as $line) {
+            $w->addRow(Row::fromValues([$line]));
+        }
+        $w->close();
+    }
+
     private function assetCategoryAccounts(): array
     {
         return \App\Models\AssetCategory::query()->get(['asset_account_id', 'accum_account_id'])
