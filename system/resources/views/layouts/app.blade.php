@@ -309,6 +309,7 @@
         const extra = q('.ui-dlg-extra');
         extra.textContent = o.extra || ''; extra.classList.toggle('d-none', !o.extra);
         q('.ui-dlg-cancel').classList.toggle('d-none', type !== 'confirm');
+        q('.ui-dlg-cancel').textContent = o.cancelText || 'إلغاء';
         const ok = q('.ui-dlg-ok');
         ok.className = 'btn px-4 ui-dlg-ok ' + (danger ? 'btn-danger' : 'btn-brand');
         ok.textContent = o.okText || (type === 'confirm' ? 'نعم، متابعة' : 'حسناً');
@@ -355,7 +356,7 @@
             // تسجيل الخروج مع وردية مفتوحة: تذكير بتسليمها
             e.preventDefault(); e.stopImmediatePropagation();
             uiDialog({type: 'confirm', title: 'ورديتك لم تُسلَّم بعد', message: `الوردية ${f.dataset.shiftNo} ما زالت مفتوحة.\nإذا انتهى دوامك سلّمها أولاً من صفحة الوردية.`,
-                okText: 'تسليم الوردية', danger: false}).then(go => {
+                okText: 'تسليم الوردية', cancelText: 'خروج دون تسليم', danger: false}).then(go => {
                 if (go) { location.href = f.dataset.logoutShift; return; }
                 uiConfirm('الخروج دون تسليم الوردية؟', {okText: 'خروج دون تسليم'}).then(ok => { if (ok) { f.dataset.uiOk = '1'; f.requestSubmit(); } });
             });
