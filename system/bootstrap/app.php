@@ -26,7 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 return response()->json(['message' => $e->getMessage()], 422);
             }
 
-            return back()->withInput()->withErrors(['accounting' => $e->getMessage()]);
+            return \App\Support\SafeBack::to($request)->withInput()->withErrors(['accounting' => $e->getMessage()]);
         });
         // مبلغ مكتوب خطأً (حروف بدل أرقام): رسالة واضحة بدل صفحة خطأ في الخادم
         $exceptions->render(function (\InvalidArgumentException $e, \Illuminate\Http\Request $request) {
@@ -37,6 +37,6 @@ return Application::configure(basePath: dirname(__DIR__))
                 return response()->json(['message' => $e->getMessage()], 422);
             }
 
-            return back()->withInput()->withErrors(['amount' => $e->getMessage().' — اكتب المبلغ بالأرقام.']);
+            return \App\Support\SafeBack::to($request)->withInput()->withErrors(['amount' => $e->getMessage().' — اكتب المبلغ بالأرقام.']);
         });
     })->create();

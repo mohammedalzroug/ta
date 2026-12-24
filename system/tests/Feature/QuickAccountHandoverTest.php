@@ -210,4 +210,29 @@ class QuickAccountHandoverTest extends TestCase
         $ob = app(\App\Services\Purchasing\TreasuryService::class)->balance(Account::bySystemKey('opening_balances'));
         $this->assertEquals(30600000, $ob['base']); // دائن 30600 (بالوحدات الصغرى)
     }
+
+    public function test_opening_posting_rejection_returns_to_upload_with_reason_not_405(): void
+    {
+        app(\App\Services\Finance\FixedAssetService::class)->seedDefaults();
+        $csv = tempnam(sys_get_temp_dir(), 'as').'.csv';
+        file_put_contents($csv, implode(',', array_values(OpeningEntryImportService::ASSET_COLUMNS))."\n".'ديكور,الأثاث والديكورات,,2000-05-01,5000,1000,,');
+        $file = new \Illuminate\Http\UploadedFile($csv, 'assets.csv', 'text/csv', null, true);
+        // تاريخ بلا سنة مالية: المراجعة تنجح، والترحيل يُرفض
+        $res = $this->from(route('opening-import.create'))->post(route('opening-import.preview'), ['file' => $file, 'entry_date' => '2001-01-01'])->assertOk()->assertSee('ديكور');
+        preg_match('/name="token" value="([^"]+)"/', $res->getContent(), $m);
+        $this->from(route('opening-import.preview'))->post(route('opening-import.store'), ['token' => $m[1]])
+            ->assertRedirect(route('opening-import.create'))->assertSessionHasErrors('accounting');
+        $this->assertStringContainsString('لا توجد سنة مالية', session('errors')->first('accounting'));
+        $this->assertSame(0, \App\Models\FixedAsset::count());
+        // أصل تاريخ شرائه بعد تاريخ القيد: يظهر بالأحمر في المراجعة نفسها قبل الترحيل
+        $file2 = new \Illuminate\Http\UploadedFile($csv, 'assets.csv', 'text/csv', null, true);
+        $this->post(route('opening-import.preview'), ['file' => $file2, 'entry_date' => '1999-12-31'])->assertOk()
+            ->assertSee('تاريخ الشراء 2000-05-01 بعد تاريخ القيد 1999-12-31')->assertDontSee('ترحيل القيد الافتتاحي؟');
+        // تحديث صفحة المراجعة أو الرجوع إليها
+        $this->get(route('opening-import.preview'))->assertRedirect(route('opening-import.create'));
+        // أي خطأ محاسبي مرسَل من صفحة لا تُفتح مباشرة: يعود للرئيسية مع الرسالة بدل 405
+        $this->assertSame(url('/'), \App\Support\SafeBack::target(route('accounts.quick')));
+        $this->assertSame(route('assets.index'), \App\Support\SafeBack::target(route('assets.index')));
+        $this->post(route('opening-import.template'))->assertStatus(405)->assertSee('هذه الصفحة لا تُفتح مباشرة');
+    }
 }

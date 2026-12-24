@@ -258,6 +258,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/opening-import', [\App\Http\Controllers\OpeningImportController::class, 'create'])->name('opening-import.create');
         Route::get('/opening-import/template', [\App\Http\Controllers\OpeningImportController::class, 'template'])->name('opening-import.template');
         Route::post('/opening-import/preview', [\App\Http\Controllers\OpeningImportController::class, 'preview'])->name('opening-import.preview');
+        Route::get('/opening-import/preview', fn () => redirect()->route('opening-import.create')); // تحديث الصفحة أو الرجوع إليها
         Route::post('/opening-import', [\App\Http\Controllers\OpeningImportController::class, 'store'])->name('opening-import.store');
     });
 

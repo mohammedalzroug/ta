@@ -39,6 +39,7 @@ class OpeningImportController extends Controller
         $data = $request->validate(['file' => 'required|file|max:10240|mimes:xlsx,csv,txt', 'entry_date' => 'required|date', 'rate' => 'nullable|numeric|min:0']);
         $file = $request->file('file');
         $parsed = $service->parse($file->getRealPath(), $file->getClientOriginalExtension(), $data['rate'] ?? null);
+        $parsed = $service->checkDates($parsed, $data['entry_date']);
         $token = Str::random(32);
         Cache::put("opening-import.{$request->user()->id}.{$token}", ['parsed' => $parsed, 'date' => $data['entry_date'], 'file' => $file->getClientOriginalName()], now()->addHour());
 
@@ -52,7 +53,13 @@ class OpeningImportController extends Controller
         if (! $s) {
             return redirect()->route('opening-import.create')->withErrors(['file' => 'انتهت صلاحية المراجعة، ارفع الملف من جديد.']);
         }
-        $entry = $service->import($s['parsed'], $s['date'], $s['file']);
+        try {
+            $entry = $service->import($s['parsed'], $s['date'], $s['file']);
+        } catch (\App\Exceptions\AccountingException $e) {
+            // صفحة المراجعة لا تُفتح إلا بالرفع: نعود لشاشة الرفع مع سبب الرفض (لم يُرحَّل شيء)
+            return redirect()->route('opening-import.create')->withInput(['entry_date' => $s['date']])
+                ->withErrors(['accounting' => $e->getMessage().' — لم يُرحَّل شيء. صحّح ثم ارفع الملف من جديد.']);
+        }
         Cache::forget($key);
 
         return redirect()->route('journal.show', $entry)->with('success', "تم ترحيل القيد الافتتاحي {$entry->number}.");

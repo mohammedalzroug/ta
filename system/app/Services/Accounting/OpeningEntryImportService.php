@@ -338,6 +338,24 @@ class OpeningEntryImportService
             'credit' => Money::fromMinor($credit), 'difference' => Money::fromMinor($debit - $credit), 'rate' => $rate];
     }
 
+    /** فحص يحتاج تاريخ القيد (يُعرض في المراجعة قبل الترحيل): أصل تاريخ شرائه بعد تاريخ القيد */
+    public function checkDates(array $parsed, string $date): array
+    {
+        foreach ($parsed['rows'] as &$r) {
+            $c = $r['create'] ?? null;
+            if (($c['type'] ?? null) === 'asset' && ! empty($c['acquired']) && $c['acquired'] > $date && ! $r['errors']) {
+                $r['errors'][] = "تاريخ الشراء {$c['acquired']} بعد تاريخ القيد {$date}. إن اشتُري الأصل بعد بداية السنة فأضفه من «الأصول الثابتة ← أصل جديد» بتاريخه وليس في القيد الافتتاحي، أو صحّح التاريخ (انتبه لترتيب اليوم والشهر).";
+                $parsed['debit'] = Money::fromMinor(Money::toMinor($parsed['debit']) - Money::toMinor($r['debit'] ?? 0));
+                $parsed['credit'] = Money::fromMinor(Money::toMinor($parsed['credit']) - Money::toMinor($r['credit'] ?? 0));
+            }
+        }
+        unset($r);
+        $parsed['difference'] = Money::fromMinor(Money::toMinor($parsed['debit']) - Money::toMinor($parsed['credit']));
+        $parsed['errors'] = count(array_filter($parsed['rows'], fn ($r) => $r['errors']));
+
+        return $parsed;
+    }
+
     public function import(array $parsed, string $date, string $file): JournalEntry
     {
         if ($parsed['errors'] > 0) {
