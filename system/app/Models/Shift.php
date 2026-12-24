@@ -103,8 +103,9 @@ class Shift extends Model
     {
         $times = array_filter([
             $this->opened_at,
-            $this->invoices()->max('created_at'),
-            \App\Models\JournalEntry::where('shift_id', $this->id)->max('created_at'),
+            // عمل صاحب الوردية فقط: فاتورة منسية أو مصروف يضيفه المحاسب صباحاً لا يجعلها «نشطة» من جديد
+            $this->invoices()->where('created_by', $this->user_id)->max('created_at'),
+            \App\Models\JournalEntry::where('shift_id', $this->id)->where('created_by', $this->user_id)->max('created_at'),
         ]);
 
         return collect($times)->map(fn ($t) => \Illuminate\Support\Carbon::parse($t))->max();

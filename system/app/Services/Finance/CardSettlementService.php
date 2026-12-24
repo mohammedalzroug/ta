@@ -46,14 +46,39 @@ class CardSettlementService
         $day = Money::toMinor($row->d) - Money::toMinor($row->c);
         $open = $this->treasury->balance($clearing, $date)['base'];
         if ($branchId) {
-            $b = JournalLine::query()->where('account_id', $clearing->id)->where('branch_id', $branchId)->whereDate('entry_date', '<=', $date)
-                ->selectRaw('COALESCE(SUM(debit),0) d, COALESCE(SUM(credit),0) c')->first();
-            // التسويات القديمة كانت على مستوى الشركة: لا يتجاوز رصيد الفرع رصيد الشركة
-            $open = max(0, min($open, Money::toMinor($b->d) - Money::toMinor($b->c)));
+            $open = min($open, $this->branchOpen($date)[$branchId] ?? 0);
         }
 
         return ['day' => Money::fromMinor($day), 'open' => Money::fromMinor($open), 'rate' => self::rate(),
             'settled' => CardSettlement::whereDate('settle_date', $date)->get()];
+    }
+
+    /**
+     * رصيد الوسيط غير المسوّى لكل ماكينة (فرع) حتى التاريخ.
+     * الحركات بلا فرع (تسويات قديمة على مستوى الشركة) تُخصم من الفروع بالترتيب حتى لا يُسوّى نفس المبلغ مرتين.
+     */
+    public function branchOpen(string $date): array
+    {
+        $clearing = Account::bySystemKey('card_clearing');
+        $rows = JournalLine::query()->where('account_id', $clearing->id)->whereDate('entry_date', '<=', $date)
+            ->groupBy('branch_id')->selectRaw('branch_id, COALESCE(SUM(debit),0) d, COALESCE(SUM(credit),0) c')->get();
+        $open = [];
+        $pool = 0;
+        foreach ($rows as $r) {
+            $net = Money::toMinor($r->d) - Money::toMinor($r->c);
+            $r->branch_id ? $open[(int) $r->branch_id] = $net : $pool += $net;
+        }
+        ksort($open);
+        foreach ($open as $b => $v) {
+            if ($pool >= 0) {
+                break;
+            }
+            $take = min(max(0, $v), -$pool);
+            $open[$b] -= $take;
+            $pool += $take;
+        }
+
+        return array_map(fn ($v) => max(0, $v), $open);
     }
 
     public function post(array $data, User $user): CardSettlement
@@ -88,7 +113,24 @@ class CardSettlementService
                 $lines[] = ['account' => 'exp_card_fees', 'debit' => Money::fromMinor($fee), 'memo' => "عمولة {$rate}%"];
             }
             $lines[] = ['account' => $processor, 'debit' => Money::fromMinor($net), 'memo' => 'صافي مستحق من شركة خدمات الدفع'];
-            $lines[] = ['account' => 'card_clearing', 'credit' => Money::fromMinor($gross)];
+            if ($branch) {
+                $lines[] = ['account' => 'card_clearing', 'credit' => Money::fromMinor($gross), 'branch_id' => $branch->id];
+            } else {
+                // كل الماكينات: يُوزّع الدائن على الفروع حسب رصيد كل ماكينة غير المسوّى (موازنة الفروع تُضاف تلقائياً)
+                $left = $gross;
+                foreach ($this->branchOpen($date) as $b => $v) {
+                    if ($left <= 0) {
+                        break;
+                    }
+                    if (($take = min($v, $left)) > 0) {
+                        $lines[] = ['account' => 'card_clearing', 'credit' => Money::fromMinor($take), 'branch_id' => $b];
+                        $left -= $take;
+                    }
+                }
+                if ($left > 0) {
+                    $lines[] = ['account' => 'card_clearing', 'credit' => Money::fromMinor($left)];
+                }
+            }
             $entry = $this->journal->post(['entry_date' => $date, 'description' => "تسوية مبيعات البطاقات {$s->number} ليوم {$date}".($branch ? " — ماكينة {$branch->name}" : ''),
                 'reference' => $s->number, 'branch_id' => $branch?->id,
                 'source_type' => 'card_settlement', 'source_id' => $s->id, 'lines' => $lines], ['exact' => true]);

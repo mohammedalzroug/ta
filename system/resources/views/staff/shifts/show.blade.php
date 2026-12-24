@@ -41,7 +41,7 @@
     </div>
     <div class="card mb-3"><div class="card-header bg-white fw-semibold">حسب طريقة الدفع</div>
         <table class="table table-sm mb-0">
-            @foreach ($s['methods'] ?? [] as $m)@if ($m['n'] || $m['label'] === 'نقداً')<tr><td>{{ $m['label'] }} <span class="small text-muted">({{ $m['n'] }})</span></td><td class="num text-end">{{ amount($m['total']) }}</td></tr>@endif @endforeach
+            @foreach ($s['methods'] ?? [] as $mk => $m)@if ($m['n'] || $mk === 'cash')<tr><td>{{ $m['label'] }} <span class="small text-muted">({{ $m['n'] }})</span></td><td class="num text-end">{{ ! $see('cash') && in_array($mk, ['cash', 'usd', 'change'], true) ? '—' : amount($m['total']) }}</td></tr>@endif @endforeach
             @if (($s['receipts_n'] ?? 0) > 0)<tr><td>قبض من العملاء <span class="small text-muted">({{ $s['receipts_n'] }})</span></td><td class="num text-end">{{ amount($s['receipts_total']) }}</td></tr>@endif
             @if ($see('cash') && ($s['tech_paid_n'] ?? 0) > 0)<tr><td>نصيب الفنيين المصروف نقداً <span class="small text-muted">({{ $s['tech_paid_n'] }})</span></td><td class="num text-end text-danger">− {{ amount($s['tech_paid']) }}</td></tr>@endif
             @if ($see('cash'))<tr class="row-total"><td>حركة الخزينة من المبيعات (نقدي − مرتجع نقدي + قبض{{ ($s['tech_paid_n'] ?? 0) > 0 ? ' − نصيب الفنيين' : '' }})</td><td class="num text-end">{{ amount($s['box_movement'] ?? 0) }}</td></tr>@endif
@@ -180,11 +180,11 @@
 { const f = document.getElementById('submitform'); if (f) f.dataset.confirm = 'تسليم الوردية للمحاسب؟'; }
 const counted = document.getElementById('counted');
 if (counted) {
-    const expected = {{ (float) ($s['expected_cash'] ?? 0) }};
+    const expected = {{ $manager ? (float) ($s['expected_cash'] ?? 0) : 'null' }}; // العد الأعمى: لا يظهر للموظف في الصفحة
     const hint = document.getElementById('diffhint');
     counted.addEventListener('input', () => {
         const v = parseFloat(counted.value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
-        if (isNaN(v)) { hint.textContent = ''; return; }
+        if (isNaN(v) || expected === null) { hint.textContent = ''; return; }
         const d = Math.round((v - expected) * 1000) / 1000;
         hint.className = 'small mb-2 fw-semibold ' + (d < 0 ? 'text-danger' : d > 0 ? 'text-success' : 'text-success');
         hint.textContent = d === 0 ? 'مطابق ✓' : (d < 0 ? 'عجز ' : 'زيادة ') + Math.abs(d).toFixed(3);

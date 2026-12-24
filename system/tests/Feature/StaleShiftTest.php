@@ -68,6 +68,11 @@ class StaleShiftTest extends TestCase
         // أُغلق الجهاز دون تسليم، وفُتح الساعة 10 صباحاً: يجب التسليم أولاً
         $this->travelTo(now()->addHours(8));
         $this->assertTrue($first->fresh()->isStale());
+        // المحاسب يضيف صباحاً فاتورة منسية على نفس الوردية: تبقى متوقفة ويُطلب التسليم
+        \App\Models\SalesInvoice::where('shift_id', $first->id)->latest('id')->first()->replicate(['number', 'client_uuid'])
+            ->fill(['number' => 'X-FORGOT', 'created_by' => \App\Models\User::where('id', '!=', $this->cashier->id)->value('id'), 'created_at' => now()])->saveQuietly();
+        $this->assertTrue($first->fresh()->isStale());
+        \App\Models\SalesInvoice::where('number', 'X-FORGOT')->delete();
         $this->get(route('sales.create', 'pos'))->assertOk()->assertSee('سلّم ورديتك السابقة')->assertSee($first->number);
         $this->sell()->assertSessionHasErrors('shift');
         $this->assertSame(3, $first->invoices()->count());

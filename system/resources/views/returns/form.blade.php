@@ -189,7 +189,8 @@
         invoice = d; invId.value = d.id; invNo.value = d.number; document.getElementById('mode-inv').checked = true;
         party.value = d.party_id || ''; wh.value = d.warehouse_id;
         if (!d.party_id || (d.cash && (d.currency !== 'USD' || SALE))) document.getElementById('rf-cash').checked = true; else document.getElementById('rf-credit').checked = true;
-        if (d.pay_account_id && [...document.getElementById('acc').options].some(o => o.value == d.pay_account_id)) document.getElementById('acc').value = d.pay_account_id;
+        const accSel = document.getElementById('acc'); // غير موجود لموظف المبيعات (يرد من خزينته)
+        if (accSel && d.pay_account_id && [...accSel.options].some(o => o.value == d.pay_account_id)) accSel.value = d.pay_account_id;
         box.innerHTML = '';
         d.lines.forEach(l => addLine({id: l.item_id, name: l.name, code: l.code, track_imei: l.track_imei}, {...l, imei_hint: l.imei}));
         invInfo.innerHTML = `<span class="text-success"><i class="bi bi-link-45deg"></i> <b class="num">${esc(d.number)}</b> · <span class="num">${esc(d.date)}</span> · ${esc(d.party_name)}${d.currency === 'USD' ? ' · $ @ ' + toNum(d.fx_rate) : ''}</span><div class="text-muted">اكتب الكمية المرتجعة لكل صنف.</div>`;

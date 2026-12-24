@@ -427,20 +427,30 @@ class OpeningEntryImportService
             $lines[] = $line;
         }
         // الفرق: سطران منفصلان في نفس الحساب — القيمة الدفترية للأصول الثابتة، وفرق باقي الأرصدة
+        // كل فرع يتوازن وحده: قيمة أصول كل فرع الدفترية في سطر رأس مال لنفس الفرع،
+        // والحسابات بلا فرع تُنسب للفرع الرئيسي (وليس لفرع أول أصل في الملف)
         $diff = Money::toMinor($parsed['difference']);
-        $assetNet = 0;
+        $assetNet = [];
         foreach ($parsed['rows'] as $r) {
             if (($r['create']['type'] ?? null) === 'asset') {
-                $assetNet += Money::toMinor($r['debit'] ?? 0) - Money::toMinor($r['credit'] ?? 0);
+                $b = $r['create']['branch_id'];
+                $assetNet[$b] = ($assetNet[$b] ?? 0) + Money::toMinor($r['debit'] ?? 0) - Money::toMinor($r['credit'] ?? 0);
             }
         }
-        foreach ([[$assetNet, 'القيمة الدفترية للأصول الثابتة (التكلفة − مجمع الإهلاك)'], [$diff - $assetNet, 'فرق الأرصدة الافتتاحية']] as [$v, $memo]) {
+        $branchNames = \App\Models\Branch::pluck('name', 'id');
+        foreach ($assetNet as $b => $v) {
             if ($v !== 0) {
-                $lines[] = ['account_id' => $diffAccount->id, ($v > 0 ? 'credit' : 'debit') => Money::fromMinor(abs($v)), 'memo' => $memo];
+                $lines[] = ['account_id' => $diffAccount->id, ($v > 0 ? 'credit' : 'debit') => Money::fromMinor(abs($v)), 'branch_id' => $b,
+                    'memo' => 'القيمة الدفترية للأصول الثابتة (التكلفة − مجمع الإهلاك)'.(count($branchNames) > 1 ? ' — '.($branchNames[$b] ?? '') : '')];
             }
         }
+        $rest = $diff - array_sum($assetNet);
+        if ($rest !== 0) {
+            $lines[] = ['account_id' => $diffAccount->id, ($rest > 0 ? 'credit' : 'debit') => Money::fromMinor(abs($rest)), 'memo' => 'فرق الأرصدة الافتتاحية'];
+        }
+        $main = \App\Models\Branch::orderBy('id')->value('id');
         $entry = $this->journal->post(['entry_date' => $date, 'description' => "قيد افتتاحي — أرصدة أول المدة من ملف {$file}",
-            'source_type' => 'opening', 'lines' => $lines], ['exact' => true]);
+            'source_type' => 'opening', 'branch_id' => $main, 'lines' => $lines], ['exact' => true]);
         foreach ($assets as [$c, $cat, $r]) {
             $a = \App\Models\FixedAsset::create(['code' => \App\Models\FixedAsset::nextCode(), 'name' => $c['name'], 'asset_category_id' => $cat->id, 'branch_id' => $c['branch_id'],
                 'acquired_at' => $c['acquired'], 'cost' => $r['debit'], 'salvage' => 0, 'accumulated' => $r['credit'] ?? 0,
@@ -558,7 +568,11 @@ class OpeningEntryImportService
         // التصنيف: اسمه أو رقم حساب الأصل؛ غير الموجود يُنشأ إن كُتبت نسبة الإهلاك
         $catKey = $get('parent');
         $cat = $catKey === '' ? null : $categories->first(fn ($k) => $this->clean($k->name) === $this->clean($catKey) || $k->assetAccount?->code === $catKey);
-        $rate = $this->number($get('asset_rate'));
+        // «20» أو «20%» = عشرون في المئة. خلية إكسل بتنسيق نسبة مئوية تصل رقماً عشرياً (20% = 0.2) فتُحوّل
+        $rate = $this->number(str_replace(['%', '٪'], '', $get('asset_rate')));
+        if ($rate !== null && $rate > 0 && $rate < 1) {
+            $rate = round($rate * 100, 4);
+        }
         $newCat = null;
         if (! $cat) {
             if ($catKey === '' || is_numeric($catKey)) {

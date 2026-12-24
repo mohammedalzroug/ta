@@ -108,4 +108,22 @@ class CardMachineBranchTest extends TestCase
         $this->expectException(\App\Exceptions\AccountingException::class);
         $sell(999);
     }
+
+    public function test_all_machines_settlement_is_split_by_branch_so_no_double_settlement(): void
+    {
+        $sell = fn ($machine, $amt) => app(SalesService::class)->post('pos', ['invoice_date' => now()->toDateString(), 'warehouse_id' => $this->w1->id,
+            'lines' => [['item_id' => $this->phone->id, 'qty' => 1, 'unit_price' => $amt]], 'payments' => [['method' => 'card', 'amount' => $amt, 'machine_branch_id' => $machine]]], $this->admin);
+        $sell(null, '1000');            // ماكينة الفرع الأول
+        $sell($this->b2->id, '1000');   // ماكينة الفرع الثاني
+        $svc = app(CardSettlementService::class);
+        $d = now()->toDateString();
+        // تسوية «كل الماكينات» بـ 1000: تُخصم من الفرع الأول (بالترتيب) ولا يبقى له رصيد يُسوّى مرة ثانية
+        $svc->post(['settle_date' => $d, 'gross' => '1000'], $this->admin);
+        $this->assertSame(0.0, $this->clearing($this->b1));
+        $this->assertSame(1000.0, $this->clearing($this->b2));
+        $this->assertSame('0.000', $svc->preview($d, $this->b1->id)['open']);
+        $this->assertSame('1000.000', $svc->preview($d, $this->b2->id)['open']);
+        $this->expectException(\App\Exceptions\AccountingException::class);
+        $svc->post(['settle_date' => $d, 'gross' => '1000', 'branch_id' => $this->b1->id], $this->admin);
+    }
 }

@@ -7,7 +7,7 @@
     <div class="fw-semibold mb-1"><i class="bi bi-clipboard-data"></i> ملخص ورديتك</div>
     <div class="d-flex justify-content-between"><span>عدد الفواتير</span><b class="num">{{ $s['invoices'] ?? 0 }}</b></div>
     <div class="d-flex justify-content-between"><span>صافي المبيعات</span><b class="num">{{ amount($s['sales_total'] ?? 0) }}</b></div>
-    @foreach ($s['methods'] ?? [] as $m)@if ($m['n'])<div class="d-flex justify-content-between text-muted"><span>— {{ $m['label'] }} ({{ $m['n'] }})</span><span class="num">{{ amount($m['total']) }}</span></div>@endif @endforeach
+    @foreach ($s['methods'] ?? [] as $mk => $m)@if ($m['n'])<div class="d-flex justify-content-between text-muted"><span>— {{ $m['label'] }} ({{ $m['n'] }})</span><span class="num">{{ ! $hs('cash') && in_array($mk, ['cash', 'usd', 'change'], true) ? '—' : amount($m['total']) }}</span></div>@endif @endforeach
     @if (($s['returns_n'] ?? 0) > 0)<div class="d-flex justify-content-between text-danger"><span>مرتجعات ({{ $s['returns_n'] }})</span><span class="num">{{ amount($s['returns_total']) }}</span></div>@endif
     @if ($hs('cash'))
         <div class="d-flex justify-content-between fs-6 fw-bold border-top mt-1 pt-1"><span>رصيد الكاش المفروض تسليمه</span><span class="num">{{ money($s['expected_cash'] ?? 0) }}</span></div>

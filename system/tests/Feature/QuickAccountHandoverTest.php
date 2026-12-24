@@ -135,6 +135,12 @@ class QuickAccountHandoverTest extends TestCase
         $this->assertSame(9000000, $tb->balance($new->assetAccount)['base']);
         $this->assertSame(-3600000, $tb->balance($new->accumAccount)['base']);
         $this->assertSame($entry->id, $assets[0]->journal_entry_id);
+        // كل فرع يتوازن وحده: أصول الفرع الثاني ومقابلها في رأس مال الفرع الثاني، ولا موازنة بين الفروع
+        $this->assertSame(0, $entry->lines()->where('account_id', Account::bySystemKey('inter_branch')->id)->count());
+        foreach ($entry->lines()->get()->groupBy('branch_id') as $b => $ls) {
+            $this->assertSame(0, $ls->sum(fn ($l) => \App\Support\Money::toMinor($l->debit) - \App\Support\Money::toMinor($l->credit)), "branch {$b}");
+        }
+        $this->assertSame(\App\Models\Branch::orderBy('id')->value('id'), $entry->lines()->where('memo', 'رأس المال')->value('branch_id') ?? $entry->lines()->where('account_id', Account::bySystemKey('capital')->id)->where('memo', 'فرق الأرصدة الافتتاحية')->value('branch_id'));
         // الإهلاك يبدأ بعد تاريخ القيد: شهر واحد للديكور = 24000 × 10% × 31/365
         $rows = app(\App\Services\Finance\FixedAssetService::class)->preview(\Illuminate\Support\Carbon::parse($date)->addDays(31)->toDateString());
         $deco = collect($rows)->first(fn ($r) => $r['asset']->id === $assets[0]->id);
@@ -153,6 +159,9 @@ class QuickAccountHandoverTest extends TestCase
         Setting::put('handover_show_cash', '0');
         Setting::put('handover_show_services', '0');
         $this->actingAs($cashier)->get(route('shifts.show', $shift))->assertOk()->assertSee('ملخص ورديتك')->assertDontSee('رصيد الكاش المفروض تسليمه')->assertDontSee('حركة الخزينة من المبيعات');
+        // العد الأعمى: النقد المتوقع لا يظهر في كود الصفحة، ولا إجمالي المبيعات النقدية
+        $this->actingAs($cashier)->get(route('shifts.show', $shift))->assertSee('const expected = null', false);
+        $this->actingAs($this->admin)->get(route('shifts.show', $shift))->assertDontSee('const expected = null', false);
         // المحاسب يرى كل شيء
         $this->actingAs($this->admin)->get(route('shifts.show', $shift))->assertSee('حركة الخزينة من المبيعات');
     }
@@ -190,7 +199,7 @@ class QuickAccountHandoverTest extends TestCase
         foreach ([$rows[0], $rows[1],
             ['ديكور الفرع', 'الأثاث والديكورات', '', new \DateTimeImmutable('2023-01-15'), 24000, 4800, '', ''],
             ['كاشير وطابعة', '1212', Branch::first()->name, '10/02/2024', 6000, '', '', 'جهاز جديد'],
-            ['مصاريف تجهيز المحل', 'مصاريف التأسيس', '', '2022-03-01', 9000, 3600, 20, ''],
+            ['مصاريف تجهيز المحل', 'مصاريف التأسيس', '', '2022-03-01', 9000, 3600, 0.2, ''], // خلية بتنسيق 20%
         ] as $r) {
             $w->addRow(\OpenSpout\Common\Entity\Row::fromValues($r));
         }
