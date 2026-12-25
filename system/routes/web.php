@@ -325,6 +325,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/assets', [\App\Http\Controllers\FixedAssetController::class, 'index'])->name('assets.index');
         Route::get('/assets/new', [\App\Http\Controllers\FixedAssetController::class, 'create'])->name('assets.create');
         Route::post('/assets', [\App\Http\Controllers\FixedAssetController::class, 'store'])->name('assets.store');
+        Route::post('/assets/{asset}/opening-accumulated', [\App\Http\Controllers\FixedAssetController::class, 'openingAccumulated'])->name('assets.opening-accum');
         Route::get('/asset-categories', [\App\Http\Controllers\FixedAssetController::class, 'categories'])->name('asset-categories.index');
         Route::post('/asset-categories', [\App\Http\Controllers\FixedAssetController::class, 'storeCategory'])->name('asset-categories.store');
         Route::put('/asset-categories/{category}', [\App\Http\Controllers\FixedAssetController::class, 'updateCategory'])->name('asset-categories.update');

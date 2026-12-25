@@ -16,11 +16,13 @@ class FixedAssetController extends Controller
 {
     public function index(Request $request)
     {
-        $assets = FixedAsset::with('category', 'branch')
+        $assets = FixedAsset::with('category', 'branch', 'journalEntry')
             ->when($request->query('category_id'), fn ($q, $v) => $q->where('asset_category_id', $v))
             ->orderBy('code')->get();
 
-        return view('finance.assets.index', ['assets' => $assets, 'categories' => AssetCategory::orderBy('name')->get()]);
+        $depreciatedIds = \App\Models\DepreciationRun::query()->get(['lines'])->flatMap(fn ($r) => collect($r->lines)->pluck('asset_id'))->map(fn ($v) => (int) $v)->unique()->values()->all();
+
+        return view('finance.assets.index', ['assets' => $assets, 'categories' => AssetCategory::orderBy('name')->get(), 'depreciatedIds' => $depreciatedIds]);
     }
 
     public function create(Request $request, TreasuryService $treasury)
@@ -50,6 +52,14 @@ class FixedAssetController extends Controller
         $a = $service->register($data, $request->user());
 
         return redirect()->route('assets.index')->with('success', "تم تسجيل الأصل {$a->code} {$a->name}.");
+    }
+
+    public function openingAccumulated(Request $request, FixedAsset $asset, FixedAssetService $service)
+    {
+        $data = $request->validate(['accumulated' => 'required|numeric|gt:0']);
+        $service->setOpeningAccumulated($asset, (string) $data['accumulated'], $request->user());
+
+        return redirect()->route('assets.index')->with('success', "سُجّل مجمع الإهلاك السابق للأصل {$asset->code} {$asset->name}.");
     }
 
     public function categories()

@@ -84,6 +84,7 @@ class FixedAssetService
             $a = FixedAsset::create([
                 'code' => FixedAsset::nextCode(), 'name' => $data['name'], 'asset_category_id' => $cat->id, 'branch_id' => $data['branch_id'] ?? $user->branch_id,
                 'acquired_at' => $acquired, 'cost' => Money::fromMinor($cost), 'salvage' => Money::fromMinor($salvage), 'accumulated' => Money::fromMinor($accum),
+                // بلا مجمع سابق: الإهلاك يُحتسب من تاريخ الاقتناء عند ترحيل إهلاك الفترة (قيد نهاية السنة)
                 'depreciated_to' => $accum > 0 ? $entryDate : null, 'funding' => $funding, 'notes' => $data['notes'] ?? null,
             ]);
             $lines = match ($funding) {
@@ -98,6 +99,51 @@ class FixedAssetService
                 $a->update(['journal_entry_id' => $entry->id]);
             }
             AuditLog::record('asset.create', "تسجيل الأصل {$a->code} {$a->name}", $a, ['cost' => $a->cost]);
+
+            return $a;
+        });
+    }
+
+    /** هل دخل الأصل في ترحيل إهلاك؟ (بعده لا يُعدّل مجمعه السابق) */
+    public function wasDepreciated(FixedAsset $a): bool
+    {
+        return DepreciationRun::query()->get(['lines'])->contains(fn ($r) => collect($r->lines)->contains(fn ($l) => (int) ($l['asset_id'] ?? 0) === $a->id));
+    }
+
+    /**
+     * مجمع إهلاك سابق لأصل قائم أُدخل بدونه: المجموع حتى تاريخ قيده الافتتاحي.
+     * القيد بتاريخ قيد الأصل: مدين مقابل الأرصدة الافتتاحية (رأس المال) / دائن مجمع إهلاك التصنيف.
+     */
+    public function setOpeningAccumulated(FixedAsset $a, string $total, User $user): FixedAsset
+    {
+        if ($a->funding !== 'opening') {
+            throw new AccountingException('مجمع الإهلاك السابق للأصول القائمة (الرصيد الافتتاحي) فقط. الأصل المشترى الآن يُهلك من تاريخ شرائه.');
+        }
+        if ($this->wasDepreciated($a)) {
+            throw new AccountingException('دخل الأصل في ترحيل إهلاك. ألغِ ترحيل الإهلاك أولاً ثم عدّل المجمع السابق.');
+        }
+        $new = Money::toMinor($total);
+        $old = Money::toMinor($a->accumulated);
+        $max = Money::toMinor($a->cost) - Money::toMinor($a->salvage);
+        if ($new <= $old) {
+            throw new AccountingException('أدخل مجمع الإهلاك الكامل حتى تاريخ القيد (أكبر من المسجّل حالياً '.amount($a->accumulated).').');
+        }
+        if ($new > $max) {
+            throw new AccountingException('مجمع الإهلاك أكبر من القيمة القابلة للإهلاك ('.amount(Money::fromMinor($max)).').');
+        }
+        $a->loadMissing('category');
+        $date = $a->journalEntry?->entry_date?->toDateString() ?? $a->depreciated_to?->toDateString() ?? $a->acquired_at->toDateString();
+        $this->journal->assertDateIsOpen($date);
+        $delta = Money::fromMinor($new - $old);
+
+        return DB::transaction(function () use ($a, $date, $delta, $new, $user) {
+            $this->journal->post(['entry_date' => $date, 'description' => "مجمع إهلاك سابق للأصل {$a->code} {$a->name}", 'reference' => $a->code,
+                'branch_id' => $a->branch_id, 'source_type' => 'fixed_asset', 'source_id' => $a->id, 'lines' => [
+                    ['account' => \App\Support\OpeningCounter::key(), 'debit' => $delta, 'memo' => 'مجمع إهلاك ما قبل بدء المنظومة'],
+                    ['account_id' => $a->category->accum_account_id, 'credit' => $delta, 'memo' => $a->name],
+                ]], ['exact' => true]);
+            $a->update(['accumulated' => Money::fromMinor($new), 'depreciated_to' => $date]);
+            AuditLog::record('asset.opening_accum', "مجمع إهلاك سابق للأصل {$a->code}: ".amount($a->accumulated), $a, ['added' => $delta]);
 
             return $a;
         });
